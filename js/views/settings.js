@@ -9,7 +9,7 @@ import { requestPersistence } from '../store.js';
 import { GAMES } from '../games.js';
 
 export const title = 'Settings';
-export const VERSION = '0.8.0';
+export const VERSION = '0.8.1';
 
 export function render() {
   const s = state.settings;

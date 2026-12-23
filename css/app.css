@@ -363,3 +363,11 @@ ul.list li span { flex: 1; }
 
 /* ---------- grid tables + fishing (v0.8.0) ---------- */
 .catch-opt { display: block; width: 100%; text-align: left; margin: 4px 0; min-height: 40px; }
+
+/* ---------- Sword World (v0.8.1) ---------- */
+.sw-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0 10px; align-items: end; }
+.sw-fields label { margin: 6px 0; }
+.sw-weapon { padding: 8px 0; border-top: 1px solid var(--line); }
+.sw-row-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0 8px; }
+.sw-row-grid label { margin: 6px 0; text-align: center; }
+.sw-row-grid input { text-align: center; padding: 9px 2px; }

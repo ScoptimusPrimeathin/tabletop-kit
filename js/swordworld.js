@@ -1,0 +1,203 @@
+// =============================================================
+// swordworld.js — Sword World 2.5 rules (rolls only, v0.8.1)
+// -------------------------------------------------------------
+// No screen code here, just rules. The numbers of the Power Table
+// come from YOUR book: each Power has a row of ten values (2d = 3
+// to 12), typed in or imported once and shared by all campaigns.
+//
+//   Global   : state.sw     = { powers: { '7': [ten numbers], … } }
+//   Campaign : state.swPlay = { active, pcs: [{ id, name, fails,
+//                weapons: [{ id, name, power, crit, extra, acc,
+//                            fencer, magic }],
+//                checks:  [{ id, name, sv, kind }] }] }
+//
+// Page numbers in comments are Core Rulebook I.
+// =============================================================
+
+import { state, save } from './state.js';
+import { rollDie, uid } from './rng.js';
+
+export const XP_PER_FAIL = 50;   // p. 92 and 134
+const MIN_CRIT = 8;              // p. 137: the final Critical Value is never below 8
+const NO_CRIT = 13;              // p. 137: 13 or more never crits
+
+export const KINDS = {
+  check: 'Normal check (tie succeeds)',
+  contest: 'Attack / active side (must beat it)',
+  initiative: 'Initiative (double 6s are just 12)',
+};
+
+/** Whole number from a text box; '' or nonsense → fallback. */
+export function num(v, fallback = 0) {
+  const n = parseInt(String(v ?? '').replace('−', '-'), 10);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+export const signed = (n) => (n < 0 ? `−${-n}` : `+${n}`);
+
+// ---------- characters ----------
+const newPc = (name) => ({ id: uid(), name, fails: 0, weapons: [], checks: [] });
+
+/** This campaign's Sword World data, created on first use. */
+export function play() {
+  if (!state.swPlay) state.swPlay = {};
+  const p = state.swPlay;
+  if (!p.pcs?.length) p.pcs = [newPc('My character')];
+  if (!p.pcs.some((c) => c.id === p.active)) p.active = p.pcs[0].id;
+  return p;
+}
+
+/** The character whose weapons and checks are on screen. */
+export function pc() {
+  const p = play();
+  return p.pcs.find((c) => c.id === p.active);
+}
+
+export function addPc(name) {
+  const c = newPc(name);
+  const p = play();
+  p.pcs.push(c);
+  p.active = c.id;
+  save('swPlay');
+  return c;
+}
+
+export function removePc(id) {
+  const p = play();
+  p.pcs = p.pcs.filter((c) => c.id !== id);
+  play(); // makes sure one character is left and selected
+  save('swPlay');
+}
+
+/** Add or replace a weapon/check. `list` is 'weapons' or 'checks'. */
+export function putItem(list, item) {
+  const items = pc()[list];
+  const i = items.findIndex((x) => x.id === item.id);
+  if (i >= 0) items[i] = item; else items.push({ ...item, id: uid() });
+  save('swPlay');
+}
+
+export function removeItem(list, id) {
+  const c = pc();
+  c[list] = c[list].filter((x) => x.id !== id);
+  save('swPlay');
+}
+
+export function changeFails(c, d) {
+  c.fails = Math.max(0, (c.fails || 0) + d);
+  save('swPlay');
+}
+
+// ---------- Power rows ----------
+export const powerRow = (power) => state.sw.powers?.[power] || null;
+
+/** Ten whole numbers, for 2d results 3 to 12. */
+const validRow = (r) => Array.isArray(r) && r.length === 10 && r.every((n) => Number.isInteger(n) && n >= 0);
+
+export function setPowerRow(power, row) {
+  if (!validRow(row)) throw new Error('A Power row needs ten numbers, for rolls 3 to 12.');
+  state.sw.powers = { ...state.sw.powers, [power]: row };
+  save('sw');
+}
+
+/** Pull ten numbers out of pasted text; null if there aren't exactly ten. */
+export function parseRow(text) {
+  const nums = (String(text).match(/\d+/g) || []).map(Number);
+  return nums.length === 10 ? nums : null;
+}
+
+/** Import a private data file. Returns how many Power rows it held. */
+export function importData(obj) {
+  if (!obj || obj.format !== 'tabletop-kit-swordworld') throw new Error("That file isn't a Sword World data file.");
+  const rows = Object.entries(obj.powers || {}).filter(([p, r]) => /^\d+$/.test(p) && validRow(r));
+  if (!rows.length) throw new Error('No Power rows found in that file.');
+  state.sw.powers = { ...state.sw.powers, ...Object.fromEntries(rows) };
+  save('sw');
+  return rows.length;
+}
+
+// ---------- 2d checks (p. 90–92) ----------
+const twoDice = () => [rollDie(6), rollDie(6)];
+
+/**
+ * Judge a 2d roll.
+ *   sv     Standard Value (class level + ability modifier)
+ *   mod    bonus or penalty for this roll
+ *   target number to reach, or null to just see the Success Value
+ *   kind   see KINDS
+ * Returns { dice, value, auto: 'success'|'failure'|null, success: true|false|null }
+ */
+export function judge(dice, { sv = 0, mod = 0, target = null, kind = 'check' }) {
+  const sum = dice[0] + dice[1];
+  if (sum === 2) return { dice, value: 0, auto: 'failure', success: false };
+  // Double 6s always succeed, and count as 5 higher if a value is
+  // needed (p. 92). Initiative is the exception (p. 105).
+  if (sum === 12 && kind !== 'initiative') {
+    return { dice, value: Math.max(0, sv + 12 + 5 + mod), auto: 'success', success: true };
+  }
+  const value = Math.max(0, sv + sum + mod); // never below 0 (p. 95)
+  const success = target == null ? null : kind === 'contest' ? value > target : value >= target;
+  return { dice, value, auto: null, success };
+}
+
+/** Roll a check for a character; an Automatic Failure earns 50 XP. */
+export function rollCheck(c, opts) {
+  const r = judge(twoDice(), opts);
+  if (r.auto === 'failure') changeFails(c, 1);
+  return r;
+}
+
+// ---------- damage (p. 133–138) ----------
+/** Final Critical Value after modifiers, or null when it can't crit. */
+export function finalCrit(crit, mod = 0) {
+  if (crit == null || crit === '') return null;
+  const c = Math.max(MIN_CRIT, crit + mod);
+  return c >= NO_CRIT ? null : c;
+}
+
+/** The weapon's Critical Value; attacking with Fencer levels lowers it by 1. */
+export const weaponCrit = (w, mod = 0) => finalCrit(w.crit, (w.fencer ? -1 : 0) + mod);
+
+/**
+ * Work out damage.
+ *   row     the Power row
+ *   crit    final Critical Value (null = never)
+ *   extra   Extra Damage, added once however long the chain
+ *   bonus   other damage increases (feats, spells, a Weak Point…)
+ *   defense the target's Defense; `magic` damage ignores it
+ *   lethal  Lethal Strike I: rolls of 3–11 count as 1 higher (p. 259)
+ *   roll    function giving two dice (swapped out by the tests)
+ * Returns { rolls: [{ dice, sum, value, crit }], fumble, table, total, applied }
+ */
+export function damage({ row, crit, extra = 0, bonus = 0, defense = 0, magic = false, lethal = false, roll = twoDice }) {
+  const rolls = [];
+  let table = 0;
+  for (;;) {
+    const dice = roll();
+    let sum = dice[0] + dice[1];
+    if (sum === 2) {
+      rolls.push({ dice, sum, value: 0, crit: false });
+      // Double 1s on the first roll: no damage at all. On a critical
+      // reroll the chain simply ends and earlier damage stays.
+      if (rolls.length === 1) return { rolls, fumble: true, table: 0, total: 0, applied: 0 };
+      break;
+    }
+    if (lethal && sum <= 11) sum += 1;
+    const isCrit = crit != null && sum >= crit;
+    rolls.push({ dice, sum, value: row[sum - 3], crit: isCrit });
+    table += row[sum - 3];
+    if (!isCrit) break;
+  }
+  const total = table + extra + bonus;
+  const applied = Math.max(0, total - (magic ? 0 : defense));
+  return { rolls, fumble: false, table, total, applied };
+}
+
+/** Roll a weapon's damage for a character. Double 1s earn 50 XP. */
+export function rollDamage(c, w, { bonus = 0, defense = 0, critMod = 0, lethal = false } = {}) {
+  const row = powerRow(w.power);
+  if (!row) throw new Error(`Add the numbers for Power ${w.power} first.`);
+  const r = damage({ row, crit: weaponCrit(w, critMod), extra: w.extra, bonus, defense, magic: w.magic, lethal });
+  if (r.fumble) changeFails(c, 1);
+  return r;
+}

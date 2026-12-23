@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.6.0 (Obsidian vault per campaign)
+**Version:** 0.8.1 (Sword World rolls)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -42,6 +42,8 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/games.js` | Game module list + `gameOn(id)`; Settings shows a toggle per module, its tab shows only when on |
 | `js/apoplay.js` | Apothecaria game engine per campaign (`state.apoPlay`): reputation/tier, silver, calendar, tools, stock, patient draw, foraging (events, points, timer), brew check, pay, Witch clues, shop |
 | `js/views/apoplay.js` | Apothecaria Play and Setup screens (`data-change` fields → `onPlayChange`) |
+| `js/swordworld.js` | Sword World 2.5 rules: 2d checks, damage with critical chains, Power rows (user-supplied), characters |
+| `js/views/swordworld.js` | Sword World tab: attack, checks, 50 XP failures, Power rows and import |
 | `js/une.js` | UNE procedures only; tables are user-pasted and linked to slots (auto-matched by name) |
 | `js/views/npcs.js` | NPCs tab: list → card → talk; UNE setup and conversation options sheets |
 | `js/mythic.js` | Mythic 2e procedures only. The book's tables are pasted in by the user |
@@ -56,9 +58,9 @@ Every piece of data is either **global** or **per-campaign**. A new feature MUST
 
 | Scope | What | Stored under |
 |---|---|---|
-| Global | settings, Mythic setup (rules, odds data, table choices), UNE setup (slot → table), campaign list, Apothecaria library (reagents, ailments) | `settings`, `mythic`, `une`, `campaigns`, `apo` |
+| Global | settings, Mythic setup (rules, odds data, table choices), UNE setup (slot → table), campaign list, Apothecaria library (reagents, ailments), Sword World Power rows | `settings`, `mythic`, `une`, `campaigns`, `apo`, `sw` |
 | Global by default | tables (`campaign: null`). A table with `campaign: id` belongs to that campaign only | `tables` |
-| Per-campaign | Apothecaria game (`apoPlay`), log, decks, trackers (counters and lists, including Mythic Threads and Characters), dice favourites, Mythic play state (chaos, scene, tracks, keyed scenes), NPC cards, social options (Let's Talk + KC), the dialogue in progress, NPC↔NPC pairs and faction ties (`relations`), factions | `c:<campaignId>` |
+| Per-campaign | Apothecaria game (`apoPlay`), Sword World characters with their weapons, checks and failures (`swPlay`), log, decks, trackers (counters and lists, including Mythic Threads and Characters), dice favourites, Mythic play state (chaos, scene, tracks, keyed scenes), NPC cards, social options (Let's Talk + KC), the dialogue in progress, NPC↔NPC pairs and faction ties (`relations`), factions | `c:<campaignId>` |
 | Per-campaign overrides | Mythic method, chaos variant (`campaign.overrides`, '' = use global) | in `campaigns` |
 | Per-campaign vault | `campaign.vault` = { name, npcFolder, factionFolder, logMode, logNote, overviewNote, pinned, recent } | in `campaigns` |
 
@@ -283,6 +285,19 @@ that repeat across them are built as general features, and one-off procedures st
   +2), Cast (Timer −1, Jokers are clues) → one option per rod bonus 0…max; picking one applies "Gain N Silver" (Shrewd counts),
   "Gain/Lose N Reputation", a reagent with the catch's name → stock, `[[Table]]` in the cell is rolled (e.g. Pirate Chests),
   "End Fishing" stops fishing until the downtime ends.
+
+## v0.8.1 — Sword World 2.5: rolls
+Rules from Core Rulebook I (page numbers are in `js/swordworld.js`). No book text or Power numbers are in the repo.
+- **Data:** global `state.sw = { powers: { power: [ten values for 2d 3–12] } }`; per campaign `state.swPlay = { active, pcs: [{ id, name, fails,
+  weapons: [{ name, power, crit, extra, acc, fencer, magic }], checks: [{ name, sv, kind }] }] }`. `crit: null` = never crits.
+- **Checks:** 2d + Standard Value ± modifier. Double 1s = automatic failure (+50 XP), double 6s = automatic success, except Initiative.
+  Kinds: `check` (tie succeeds), `contest` (active side must beat the number, used for Accuracy vs Evasion), `initiative`.
+- **Damage:** Power row by 2d, rerolls and adds while the roll ≥ Critical Value (never below 8; 13+ never crits; Fencer −1). Extra Damage once.
+  First-roll double 1s = no damage and +50 XP; on a reroll the chain just ends. Magical damage ignores Defense. Optional Lethal Strike I.
+- **Private data file:** `{ format: 'tabletop-kit-swordworld', version: 1, powers }`, merged on import. Kept out of the repo. Monsters will join it.
+- **Assumption:** a bonus or penalty also applies to the "+5" Success Value of double 6s.
+- **Next:** monster library (0.8.2), encounters and battle (0.8.3), Fellows (0.8.4), session wrap-up (0.8.5).
+- **Service worker:** an error page from the site (404, 5xx) now falls back to the saved copy, not only being offline.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

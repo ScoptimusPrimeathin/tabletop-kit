@@ -21,6 +21,7 @@ import * as mythic from './views/mythic.js';
 import * as track from './views/track.js';
 import * as npcsView from './views/npcs.js';
 import * as apoView from './views/apothecaria.js';
+import * as swView from './views/swordworld.js';
 import * as logView from './views/log.js';
 import * as settings from './views/settings.js';
 import { importPack } from './tables.js';
@@ -37,6 +38,7 @@ const TABS = [
   { id: 'npcs', icon: '👥', view: npcsView },
   // Game tabs only appear when the campaign's Game matches (see view.visible).
   { id: 'apothecaria', icon: '🌿', view: apoView },
+  { id: 'swordworld', icon: '⚔️', view: swView },
   { id: 'track', icon: '📊', view: track },
   { id: 'log', icon: '📖', view: logView },
   { id: 'settings', icon: '⚙︎', view: settings, phone: false },

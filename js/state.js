@@ -81,6 +81,8 @@ const DEFAULT_SOCIAL = {
 const DEFAULT_UNE = { slots: {}, folder: '' };
 // Apothecaria library (pasted from your own book), shared by all campaigns.
 const DEFAULT_APO = { reagents: [], ailments: [] };
+// Sword World Power rows (from your own book), shared by all campaigns.
+const DEFAULT_SW = { powers: {} };
 
 /** A fresh, empty campaign's data. */
 function emptyCampaignData() {
@@ -96,6 +98,7 @@ function emptyCampaignData() {
     social: structuredClone(DEFAULT_SOCIAL),
     dialogue: null,        // a Let's Talk conversation in progress
     apoPlay: null,         // Apothecaria game state (see apoplay.js); created on first use
+    swPlay: null,          // Sword World characters, weapons, checks (see swordworld.js)
   };
 }
 
@@ -115,8 +118,10 @@ export const state = {
   social: structuredClone(DEFAULT_SOCIAL),
   dialogue: null,
   apoPlay: null,          // current campaign's Apothecaria game (reputation, silver, week, stock…)
+  swPlay: null,           // current campaign's Sword World characters
   une: structuredClone(DEFAULT_UNE),      // global
   apo: structuredClone(DEFAULT_APO),      // global: Apothecaria reagents + ailments
+  sw: structuredClone(DEFAULT_SW),        // global: Sword World Power rows
   // Mythic setup + current campaign's play state, merged into one
   // object so the Mythic code can simply read state.mythic.chaos etc.
   mythic: { ...structuredClone(MYTHIC_SETUP), ...structuredClone(MYTHIC_PLAY) },
@@ -128,8 +133,8 @@ export const ui = {
   drafts: {},       // half-typed text in inputs, so re-draws keep it
 };
 
-const GLOBAL_KEYS = ['settings', 'tables', 'campaigns', 'une', 'apo'];
-const CAMPAIGN_KEYS = ['log', 'decks', 'trackers', 'dice', 'npcs', 'relations', 'factions', 'social', 'dialogue', 'apoPlay'];
+const GLOBAL_KEYS = ['settings', 'tables', 'campaigns', 'une', 'apo', 'sw'];
+const CAMPAIGN_KEYS = ['log', 'decks', 'trackers', 'dice', 'npcs', 'relations', 'factions', 'social', 'dialogue', 'apoPlay', 'swPlay'];
 const campaignKey = (id) => `c:${id}`;
 
 // ---------- change notification ----------
@@ -156,6 +161,7 @@ function applyCampaignData(data) {
   state.social = { ...structuredClone(DEFAULT_SOCIAL), ...d.social };
   state.dialogue = d.dialogue || null;
   state.apoPlay = d.apoPlay || null;
+  state.swPlay = d.swPlay || null;
   const setup = pick(state.mythic, SETUP_FIELDS);
   state.mythic = { ...structuredClone(MYTHIC_PLAY), ...d.play, ...setup };
 }
@@ -165,7 +171,7 @@ function currentCampaignData() {
   return {
     log: state.log, decks: state.decks, trackers: state.trackers, dice: state.dice,
     npcs: state.npcs, relations: state.relations, factions: state.factions,
-    social: state.social, dialogue: state.dialogue, apoPlay: state.apoPlay,
+    social: state.social, dialogue: state.dialogue, apoPlay: state.apoPlay, swPlay: state.swPlay,
     play: pick(state.mythic, PLAY_FIELDS),
   };
 }
@@ -177,6 +183,7 @@ export async function load() {
   state.tables = (await store.get('tables')) || [];
   state.une = { ...structuredClone(DEFAULT_UNE), ...((await store.get('une')) || {}) };
   state.apo = { ...structuredClone(DEFAULT_APO), ...((await store.get('apo')) || {}) };
+  state.sw = { ...structuredClone(DEFAULT_SW), ...((await store.get('sw')) || {}) };
   // v0.7.1 showed the Apothecaria tab based on a campaign's Game; keep
   // it on for anyone who already has Apothecaria data.
   if (!settings?.games && (state.apo.reagents.length || state.apo.ailments.length)) state.settings.games = { apothecaria: true };
@@ -351,7 +358,7 @@ export async function exportBackup() {
     version: 2,
     exported: new Date().toISOString(),
     data: {
-      settings: state.settings, tables: state.tables, campaigns: state.campaigns, une: state.une, apo: state.apo,
+      settings: state.settings, tables: state.tables, campaigns: state.campaigns, une: state.une, apo: state.apo, sw: state.sw,
       mythic: pick(state.mythic, SETUP_FIELDS), campaignData,
     },
   };
@@ -366,6 +373,7 @@ export async function importBackup(obj) {
     await store.set('mythic', d.mythic || {});
     await store.set('une', d.une || {});
     await store.set('apo', d.apo || {});
+    await store.set('sw', d.sw || {});
     for (const [id, data] of Object.entries(d.campaignData || {})) await store.set(campaignKey(id), data);
     await store.set('campaigns', d.campaigns);
   } else {
