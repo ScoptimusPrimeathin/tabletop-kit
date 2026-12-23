@@ -131,7 +131,7 @@ export const actions = {
     const result = { ...res, spread, question: (ui.drafts.tarotQ || '').trim() };
     ui.results.tarot = result;
     addLog('tarot', `Tarot · ${spread.name}${result.question ? `: ${result.question}` : ''}`,
-      tarotMarkdown(result));
+      tarotMarkdown(result), result.cards.map((c, i) => `${result.spread.positions[i]}: ${TAROT_BY_ID[c.id].name}${c.rev ? ' (reversed)' : ''}`).join('\n'));
   },
 
   reshuffle: (el) => {

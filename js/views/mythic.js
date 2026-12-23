@@ -5,7 +5,7 @@
 
 import { state, ui, save, emit } from '../state.js';
 import * as M from '../mythic.js';
-import { addLog } from '../log.js';
+import { addLog, startScene } from '../log.js';
 import { folderPaths, visibleTables } from '../tables.js';
 import { syncCharacters, getNpc, attitudeName } from '../npcs.js';
 import { esc, toast, sheet, closeSheet, askConfirm } from '../ui.js';
@@ -105,6 +105,19 @@ function renderPlay() {
       <button class="primary" data-act="meaning">💡 Roll</button></div>`
       : '<p class="muted small">Pick your Actions, Descriptions and Elements tables in setup.</p>'}
   </section>`;
+}
+
+/** Test the expected scene and open it in the scene log (also used by the Log). */
+export function testNewScene(name, goal = '') {
+  const r = M.testScene();
+  show({ type: 'scene', name, ...r });
+  startScene({ n: r.scene, place: name, goal });
+  let story = '';
+  if (r.adjustments) story += '\n' + r.adjustments.map((a) => `Adjustment (${a.roll}): ${a.text}`).join('\n');
+  if (r.event) story += `\n${M.eventText(r.event)}`;
+  if (r.keyedHits.length) story += `\nKeyed scene due: ${r.keyedHits.map((k) => k.name).join(', ')}`;
+  if (r.flashpoint) story += `\nFlashpoint: ${M.eventText(r.flashpoint)}`;
+  addLog('mythic', `Scene test: **${r.result}**`, `d10 ${r.roll} vs Chaos ${r.chaos}${story}`, story);
 }
 
 // ---------------------------------------------------------------
@@ -429,22 +442,13 @@ export const actions = {
     let body = M.fateDetail(r);
     if (kind !== 'normal') body += `\n${M.INTERPRET[kind][r.answer]}`;
     body += extra;
-    if (res.event) body += `\n**Random event**\n${M.eventText(res.event)}`;
-    addLog('mythic', `${label}${question ? question + ' ' : ''}**${r.answer}**`, body);
+    const event = res.event ? `\n**Random event**\n${M.eventText(res.event)}` : '';
+    addLog('mythic', `${label}${question ? question + ' ' : ''}**${r.answer}**`, body + event, extra + event);
   },
 
   testScene: () => {
-    const name = (ui.drafts.sceneName || '').trim();
-    const r = M.testScene();
-    show({ type: 'scene', name, ...r });
+    testNewScene((ui.drafts.sceneName || '').trim());
     ui.drafts.sceneName = '';
-    addLog('scene', `Scene ${r.scene}${name ? `: ${name}` : ''}`);
-    let body = `d10 ${r.roll} vs Chaos ${r.chaos}`;
-    if (r.adjustments) body += '\n' + r.adjustments.map((a) => `Adjustment (${a.roll}): ${a.text}`).join('\n');
-    if (r.event) body += `\n${M.eventText(r.event)}`;
-    if (r.keyedHits.length) body += `\nKeyed scene due: ${r.keyedHits.map((k) => k.name).join(', ')}`;
-    if (r.flashpoint) body += `\nFlashpoint: ${M.eventText(r.flashpoint)}`;
-    addLog('mythic', `Scene test: **${r.result}**`, body);
   },
 
   endScene: (el) => {
@@ -456,7 +460,7 @@ export const actions = {
   event: () => {
     const ev = M.randomEvent();
     show({ type: 'event', event: ev });
-    addLog('mythic', 'Random event', M.eventText(ev));
+    addLog('mythic', 'Random event', M.eventText(ev), M.eventText(ev));
   },
 
   meaning: () => {
@@ -523,7 +527,7 @@ export const actions = {
     if (r.forced.length) body += `Phase ${r.forced.join(', ')} ended without a Flashpoint: one is triggered${r.flashpoint ? '' : ' next scene'}.`;
     if (r.flashpoint) body += `\n${M.eventText(r.flashpoint)}`;
     if (r.conclusion) body += '\nConclusion reached!';
-    addLog('mythic', `${t.thread}: ${title} (${t.points}/${t.length})`, body.trim());
+    addLog('mythic', `${t.thread}: ${title} (${t.points}/${t.length})`, body.trim(), body.trim());
   },
   bookkeeping: (el) => { ui.drafts.bookkeeping = el.checked; },
   clearTrack: async () => {

@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.2 (Sword World monster library)
+**Version:** 0.8.3 (scene log)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -49,7 +49,8 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/une.js` | UNE procedures only; tables are user-pasted and linked to slots (auto-matched by name) |
 | `js/views/npcs.js` | NPCs tab: list → card → talk; UNE setup and conversation options sheets |
 | `js/mythic.js` | Mythic 2e procedures only. The book's tables are pasted in by the user |
-| `js/log.js` | Session log, Markdown export, `obsidian://` URIs |
+| `js/log.js` | Session log, scenes, Markdown export, what still needs sending |
+| `js/views/scenes.js` | Scene pop-ups: start, edit/end/send, edit a note, Lonelog symbol reminder |
 | `js/ui.js` | Helpers: escaping, toast, clipboard, file save/open, sheets |
 | `js/data/tarot.js` | 78 cards, original plain-English meanings, spreads, reading guide |
 | `js/data/examples.js` | Starter pack installed on first launch |
@@ -310,6 +311,22 @@ Rules from Core Rulebook I (page numbers are in `js/swordworld.js`). No book tex
 - **Creator:** new, copy, or edit. The books have no creation rules, so "typical numbers" are medians of one-section book monsters at that level
   (widening by up to 2 levels when there are fewer than 5). They only fill blanks.
 - **Attack a section:** copies its Evasion (Fixed Value) and Defense to Rolls. Unique Skills are text only.
+
+## v0.8.3 — scene log
+A general tool, not a game module, so it has no Settings toggle. Without an open scene the Log works as before.
+- **Data (per campaign):** scenes are entries in `state.log`: `{ kind: 'scene', n, place, goal, next, diary, open, sent, nextSent, diarySent }`.
+  `addLog` stamps `scene: id` on every entry made while one is open. `skip: true` = left out of the note. Older scene entries have no `n`
+  and stay plain dividers, so nothing is migrated.
+- **Flow:** ＋ Scene (place, goal; offers the last scene's Next as the goal) → play, one bullet per line you add → End scene (Next, optional diary)
+  → send picker. A new scene or session ends the open one. An ended scene can be picked up again.
+- **Numbering** is Mythic's `scene` counter. `nextScene()` advances it without a test; a scene test (Mythic screen or the ＋ Scene sheet) opens the scene.
+- **Note:** `### Scene n: place`, *goal*, bullets, **Next:**, `> diary`. A roll is its title only. `addLog(kind, title, body, story)`: `story` = body
+  lines worth keeping as sub-bullets (events, adjustments, motivations). Leave it out and NPC/Apothecaria entries keep their whole body, others none.
+  **New features should pass `story` when the body holds more than dice math.**
+- **Nothing is sent twice:** only unsent parts go, under "(continued)" when the heading was sent before. "Send again" sends the whole scene.
+  "Session to…" and Copy always use the whole session.
+- **Lonelog reminder** (link under the note box): notation by Roberto Bisceglie, CC BY-SA 4.0, described in our own words. The app doesn't write in this
+  notation. If that is wanted later, add a `mark` per entry and use it in `sceneMarkdown`.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

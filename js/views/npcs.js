@@ -519,7 +519,7 @@ export function onChange(el) {
       if (h.level && ui.drafts.kcSides !== false && (level === 'slight' || level === 'lot')) {
         for (const enemy of KC.enemiesOf(h.id)) {
           const e = KC.disapprove(enemy, level === 'slight' ? 'slight' : 'clear');
-          addLog('npc', `${enemy.name} disapproves (choosing sides): AR ${e.after}`, e.roll ? `d6 ${e.roll}` : '');
+          addLog('npc', `${enemy.name} disapproves (choosing sides): AR ${e.after}`, e.roll ? `d6 ${e.roll}` : '', '');
         }
       }
     } else r = KC.disapprove(h, level);
@@ -555,7 +555,7 @@ function finishKc(h, title, r) {
   h.updatedAt = Date.now();
   const bits = [r.roll ? `d6 ${r.roll}` : '', r.dice?.length ? `2d6 [${r.dice.join('+')}]${r.mod ? ` ${r.mod > 0 ? '+' : ''}${r.mod}` : ''} = ${r.total}` : '',
     r.after !== undefined ? `AR ${r.before} → ${r.after}` : '', ...(r.notes || []), r.text || ''].filter(Boolean);
-  addLog('npc', title, bits.join(' · '));
+  addLog('npc', title, bits.join(' · '), [...(r.notes || []), r.text || ''].filter(Boolean).join('\n'));
   ui.results.npcs = h.level ? null : { npcId: h.id, html: `<div class="answer small-answer">${esc(title)}</div><p class="small">${bits.map(esc).join('<br>')}</p>` };
   if (h.level) toast(bits.slice(-1)[0] || title);
   saveKc(); emit();
@@ -685,7 +685,7 @@ export const actions = {
   kcPair: (el) => {
     const p = state.relations.find((x) => x.id === el.dataset.id);
     const r = KC.pairAction(p, el.dataset.a);
-    addLog('npc', `${KC.pairName(p)}: ${KC.PAIR_ACTIONS[el.dataset.a]}`, `2d6 [${r.dice.join('+')}]${r.mod ? ` ${r.mod > 0 ? '+' : ''}${r.mod}` : ''} = ${r.total}${r.d6 ? ` · d6 ${r.d6}` : ''} · ${r.text}`);
+    addLog('npc', `${KC.pairName(p)}: ${KC.PAIR_ACTIONS[el.dataset.a]}`, `2d6 [${r.dice.join('+')}]${r.mod ? ` ${r.mod > 0 ? '+' : ''}${r.mod}` : ''} = ${r.total}${r.d6 ? ` · d6 ${r.d6}` : ''} · ${r.text}`, r.text);
     toast(r.text.slice(0, 110));
     saveKc(); emit();
   },
@@ -816,7 +816,9 @@ export const actions = {
     const s = LT.summary();
     const p = ui.drafts.ltPersuade;
     const n = getNpc(state.dialogue.npcId);
-    addLog('npc', s.title, s.body + (p ? `\nAsked for something: **${p.answer}** (d10 ${p.roll})` : '') + (n ? `\nAttitude now: ${attitudeName(n.attitude)}` : ''));
+    addLog('npc', s.title, s.body + (p ? `\nAsked for something: **${p.answer}** (d10 ${p.roll})` : '') + (n ? `\nAttitude now: ${attitudeName(n.attitude)}` : ''),
+      // The scene note already has each exchange, so only the outcome goes there.
+      [p ? `Asked for something: **${p.answer}**` : '', n ? `Attitude now: ${attitudeName(n.attitude)}` : ''].filter(Boolean).join('\n'));
     const id = state.dialogue.npcId;
     LT.closeDialogue();
     ui.drafts.npcTalk = false; ui.drafts.ltPersuade = null; ui.drafts.npcOpen = id;
@@ -828,7 +830,7 @@ function logExchange(r) {
   ui.drafts.ltLie = false;
   const n = getNpc(state.dialogue.npcId);
   addLog('npc', `${n?.name || 'NPC'}: ${r.tone} → **${r.reaction}**`,
-    [`${LEVEL_NAMES[r.level]}${r.roll != null ? ` (d10 ${r.roll})` : ''}`, ...r.notes].join(' · '));
+    [`${LEVEL_NAMES[r.level]}${r.roll != null ? ` (d10 ${r.roll})` : ''}`, ...r.notes].join(' · '), r.notes.join('\n'));
 }
 
 function cap(s) { return s ? s[0].toUpperCase() + s.slice(1) : s; }
