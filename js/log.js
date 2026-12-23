@@ -25,6 +25,7 @@
 import { state, save, emit } from './state.js';
 import { logURI, go } from './obsidian.js';
 import { uid } from './rng.js';
+import { sceneHeading, lonelogBody } from './lonelog.js';
 
 const MAX_ENTRIES = 3000; // old entries roll off so storage never balloons
 
@@ -144,20 +145,18 @@ const CALLOUT = {
 const storyOf = (e) => e.story ?? (['npc', 'apo'].includes(e.kind) ? e.body : '');
 
 /**
- * One scene as a short note: heading, goal, a bullet per line, Next, diary.
+ * One scene as a short note in Lonelog notation (lonelog.js): heading, goal,
+ * lines, Next, diary.
  * onlyNew: the parts Obsidian already has are left out, under a
  * "(continued)" heading.
  */
 function sceneMarkdown(scene, entries, onlyNew) {
   const hasHeading = entries.includes(scene);
   const continued = !hasHeading || (onlyNew && scene.sent);
-  const out = [`### ${sceneTitle(scene)}${continued ? ' (continued)' : ''}`];
+  const out = [sceneHeading(scene, continued)];
   if (!continued && scene.goal) out[0] += `\n${scene.goal.includes('*') ? scene.goal : `*${scene.goal}*`}`;
-  const bullets = entries.filter((e) => e !== scene && !e.skip).flatMap((e) => [
-    `- ${e.title.replace(/\n/g, '\n  ')}`,
-    ...storyOf(e).split('\n').map((l) => l.replace(/^\s*↳?\s*/, '')).filter(Boolean).map((l) => `  - ${l}`),
-  ]);
-  if (bullets.length) out.push(bullets.join('\n'));
+  const body = lonelogBody(entries.filter((e) => e !== scene && !e.skip), storyOf);
+  if (body) out.push(body);
   if (hasHeading) {
     if (scene.next && !(onlyNew && scene.next === scene.nextSent)) out.push(`**Next:** ${scene.next}`);
     if (scene.diary && !(onlyNew && scene.diary === scene.diarySent)) out.push(scene.diary.split('\n').map((l) => `> ${l}`).join('\n'));
