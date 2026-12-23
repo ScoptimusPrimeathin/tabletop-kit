@@ -47,6 +47,19 @@ export function addLog(kind, title, body = '', story) {
   return entry;
 }
 
+/**
+ * Log a table roll (the result of rollTable). Pass the entry of an earlier
+ * roll to replace it, unless it's gone or Obsidian already has it.
+ */
+export function addTableRoll(r, name = r.table.name, replace = null) {
+  const title = `${name} (${r.shown}): ${r.text}`;
+  const old = replace && state.log.find((e) => e.id === replace.id && !e.sent);
+  if (old) { updateEntry(old.id, { title, die: r.size }); return old; }
+  const entry = addLog('table', title);
+  entry.die = r.size; // for "d20=7" in a scene note
+  return entry;
+}
+
 export function startSession(name) {
   const title = name || `Session — ${new Date().toLocaleDateString()}`;
   return addLog('session', title);

@@ -1,0 +1,53 @@
+// =============================================================
+// general.js — uses the general tables that come with the app
+// -------------------------------------------------------------
+// The tables (data/general.js) are copied into Tables → General once.
+// After that they are ordinary tables, shared by all campaigns: edit,
+// rename, move or delete them. The NPC cards, conversations and the
+// scene log roll YOUR copy; if you deleted it, the original is used.
+// =============================================================
+
+import { state, save, emit } from './state.js';
+import { rollTable, columnTable, visibleTables } from './tables.js';
+import { GENERAL_TABLES } from './data/general.js';
+
+const missing = () => GENERAL_TABLES.filter((g) => !state.tables.some((t) => t.id === g.id));
+export const anyMissing = () => missing().length > 0;
+
+/** Put back the tables you don't have. Never touches ones you do. */
+export function addGeneralTables() {
+  const add = missing();
+  state.tables.push(...structuredClone(add));
+  state.settings.generalTables = true;
+  save('tables', 'settings'); emit();
+  return add.length;
+}
+
+/** At start-up and after restoring a backup: add them the first time only, so deleted ones stay deleted. */
+export function installGeneralTables() {
+  if (!state.settings.generalTables) addGeneralTables();
+}
+
+/** Roll a general table by id, in one column if it's a grid. */
+export function rollGeneral(id, col) {
+  const t = visibleTables().find((x) => x.id === id) || GENERAL_TABLES.find((x) => x.id === id);
+  return rollTable(t.columns ? columnTable(t, col) : t);
+}
+
+// ---------------------------------------------------------------
+// What an NPC says
+// ---------------------------------------------------------------
+export const SAY_MOODS = ['Warm', 'Curious', 'Guarded', 'Hostile', 'Troubled'];
+
+/** Let's Talk reaction → column. */
+const BY_REACTION = {
+  Happy: 'Warm', Helpful: 'Warm', Satisfaction: 'Warm', Flirting: 'Warm', Romantic: 'Warm',
+  Questioning: 'Curious', Surprised: 'Curious',
+  Neutral: 'Guarded', Disagreement: 'Guarded', Reject: 'Guarded',
+  Rude: 'Hostile', Hostile: 'Hostile', Malevolent: 'Hostile', Furious: 'Hostile',
+  Sad: 'Troubled', Worried: 'Troubled',
+};
+export const moodForReaction = (reaction) => BY_REACTION[reaction] || 'Guarded';
+
+/** Attitude (−2..+2) → the column a card starts with. */
+export const moodForAttitude = (v) => (v >= 1 ? 'Warm' : v === 0 ? 'Curious' : v === -1 ? 'Guarded' : 'Hostile');

@@ -10,7 +10,7 @@ import {
 } from '../log.js';
 import { esc, richText, copy, time, toast, askText } from '../ui.js';
 import { openSendPicker } from './send.js';
-import { openStartScene, openSceneSheet, openLineSheet, openSymbols } from './scenes.js';
+import { openStartScene, openSceneSheet, openLineSheet, openSymbols, openComplications } from './scenes.js';
 
 export const title = 'Log';
 
@@ -38,7 +38,10 @@ export function render() {
     <textarea rows="2" placeholder="${scene ? 'What happened? One line each' : 'Add a note…'}" data-draft="note">${esc(ui.drafts.note || '')}</textarea>
     <button data-act="addNote">Add</button>
   </div>
-  <button class="link-btn small" data-act="symbols">@ ? -&gt; Lonelog symbols</button>`;
+  <div class="row spread">
+    <button class="link-btn small" data-act="symbols">@ ? -&gt; Lonelog symbols</button>
+    <button class="link-btn small" data-act="complication">🎲 Complication</button>
+  </div>`;
 }
 
 /** Entries in order, with a thin divider where a scene ends or is picked up again. */
@@ -107,6 +110,7 @@ export const actions = {
   editScene: (el) => openSceneSheet(el.dataset.id, !!el.dataset.end),
   editLine: (el) => openLineSheet(byId(el.dataset.id)),
   symbols: () => openSymbols(),
+  complication: () => openComplications(),
   skipEntry: (el) => {
     const e = byId(el.dataset.id);
     updateEntry(e.id, { skip: !e.skip });

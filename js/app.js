@@ -25,6 +25,7 @@ import * as swView from './views/swordworld.js';
 import * as logView from './views/log.js';
 import * as settings from './views/settings.js';
 import { importPack } from './tables.js';
+import { installGeneralTables } from './general.js';
 import { upgradeLibrary } from './apothecaria.js';
 import { EXAMPLES_PACK } from './data/examples.js';
 import { closeSheet } from './ui.js';
@@ -181,6 +182,7 @@ async function start() {
     state.log.push({ id: 'welcome', ts: Date.now(), kind: 'session', title: `Session — ${new Date().toLocaleDateString()}`, sent: true });
     save('log');
   }
+  installGeneralTables(); // after the first-launch check, which looks for an empty Tables tab
   settings.checkPersistence();
   render();
 

@@ -18,7 +18,8 @@ import * as OB from '../obsidian.js';
 import { toMarkdown, currentSession } from '../log.js';
 import { STYLES, nameSettings, saveNameSettings, randomNames } from '../names.js';
 import { visibleTables, folderPaths } from '../tables.js';
-import { addLog } from '../log.js';
+import { addLog, addTableRoll } from '../log.js';
+import { rollGeneral, SAY_MOODS, moodForReaction, moodForAttitude } from '../general.js';
 import { esc, toast, sheet, closeSheet, askConfirm } from '../ui.js';
 
 export const title = 'NPCs';
@@ -108,6 +109,9 @@ function renderCard(n) {
       <button class="icon-btn" data-act="kcFirstImpression" title="Check your hunch (1d6) and roll a first impression">🎲</button></div></label>
     <div class="row spread">
       <button data-act="talk" class="primary">💬 Talk (Let's Talk)</button>
+      <button data-act="npcSay">🗣 What do they say?</button>
+    </div>
+    <div class="row spread">
       <button data-act="mythicToggle">${inMythic(n.id) ? '🌀 Remove from Mythic list' : '🌀 Add to Mythic Characters'}</button>
     </div>
     <div class="row spread">
@@ -311,6 +315,8 @@ function renderTalk() {
     <div class="answer">${REACTIONS[h.reaction]?.icon || ''} ${esc(h.reaction)}</div>
     <div class="muted small">${esc(LEVEL_NAMES[h.level])}${h.roll != null ? ` · d10 ${h.roll}` : ''}${h.mod ? ` · attitude ${h.mod > 0 ? '+' : ''}${h.mod}` : ''}</div>
     <p class="small">${esc(REACTIONS[h.reaction]?.hint || '')}</p>
+    ${h.says ? `<p class="interp">🗣 ${esc(h.says.text)}</p>` : ''}
+    <button class="link-btn small" data-act="ltSay" data-n="${h.n}">${h.says ? '↻ Something else' : '🗣 What do they say?'}</button>
     ${h.notes.length ? `<p class="muted small">${h.notes.map(esc).join(' · ')}</p>` : ''}
   </section>`).join('')}
 
@@ -357,7 +363,9 @@ function renderAftermath(dl, n) {
       <button data-act="ltPersuade" data-adj="0">So-so</button>
       <button data-act="ltPersuade" data-adj="1">It went well</button>
     </div>
-    ${p ? `<p class="answer">${esc(p.answer)}</p><p class="muted small">d10 ${p.roll} vs ${esc(attitudeName(p.attitude))}</p>` : ''}
+    ${p ? `<p class="answer">${esc(p.answer)}</p><p class="muted small">d10 ${p.roll} vs ${esc(attitudeName(p.attitude))}</p>
+      ${p.but ? `<p class="interp">${esc(p.but)}</p>` : ''}
+      ${p.answer.includes('but') ? `<button data-act="ltBut">${p.but ? '↻ Something else' : '🎲 But what?'}</button>` : ''}` : ''}
     ${n && !n.mood ? `<button class="wide" data-act="ltKeepMood">Keep "${esc(dl.mood.name)}" as their personality mood</button>` : ''}
     <button class="primary wide" data-act="ltFinish">Done: log it and close</button>
   </section>`;
@@ -779,6 +787,22 @@ export const actions = {
     show(n, `<div class="muted">${esc(x.demeanor)}</div><div class="answer">${esc(x.bearing.text)} · ${esc(x.focus.text)}</div><p class="small">${esc(text)}</p>`);
   },
 
+  // ----- What they say (general table) -----
+  npcSay: () => sayOnCard(moodForAttitude(current().attitude)),
+  npcSayAs: (el) => sayOnCard(el.dataset.mood, ui.results.npcs?.entry),
+  ltSay: (el) => {
+    const h = state.dialogue.history.find((x) => x.n === +el.dataset.n);
+    const r = rollGeneral('general-npc-says', moodForReaction(h.reaction));
+    const entry = addTableRoll(r, sayTitle(getNpc(state.dialogue.npcId)), h.says && { id: h.says.entry });
+    h.says = { text: r.text, entry: entry.id };
+    save('dialogue'); emit();
+  },
+  ltBut: () => {
+    const p = ui.drafts.ltPersuade;
+    p.but = rollGeneral('general-complications', p.answer.startsWith('Yes') ? 'NPC: yes, but' : 'NPC: no, but').text;
+    emit();
+  },
+
   // ----- Let's Talk -----
   talk: () => {
     const n = current();
@@ -816,15 +840,27 @@ export const actions = {
     const s = LT.summary();
     const p = ui.drafts.ltPersuade;
     const n = getNpc(state.dialogue.npcId);
-    addLog('npc', s.title, s.body + (p ? `\nAsked for something: **${p.answer}** (d10 ${p.roll})` : '') + (n ? `\nAttitude now: ${attitudeName(n.attitude)}` : ''),
+    addLog('npc', s.title, s.body + (p ? `\nAsked for something: **${p.answer}** (d10 ${p.roll})${p.but ? `\nBut: ${p.but}` : ''}` : '') + (n ? `\nAttitude now: ${attitudeName(n.attitude)}` : ''),
       // The scene note already has each exchange, so only the outcome goes there.
-      [p ? `Asked for something: **${p.answer}**` : '', n ? `Attitude now: ${attitudeName(n.attitude)}` : ''].filter(Boolean).join('\n'));
+      [p ? `Asked for something: **${p.answer}**` : '', p?.but ? `But: ${p.but}` : '', n ? `Attitude now: ${attitudeName(n.attitude)}` : ''].filter(Boolean).join('\n'));
     const id = state.dialogue.npcId;
     LT.closeDialogue();
     ui.drafts.npcTalk = false; ui.drafts.ltPersuade = null; ui.drafts.npcOpen = id;
     emit();
   },
 };
+
+const sayTitle = (n) => `What ${n?.name || 'the NPC'} says`;
+/** Roll what the open card's NPC says, and offer the other moods. */
+function sayOnCard(mood, replace = null) {
+  const n = current();
+  const r = rollGeneral('general-npc-says', mood);
+  const entry = addTableRoll(r, sayTitle(n), replace);
+  show(n, `<div class="muted">🗣 ${esc(mood)}</div><div class="answer small-answer">${esc(r.text)}</div>
+    <div class="muted small">d${r.size} ${r.shown}</div>
+    <div class="chip-row">${SAY_MOODS.map((m) => `<button class="chip ${m === mood ? 'primary' : ''}" data-act="npcSayAs" data-mood="${m}">${m === mood ? '↻ ' : ''}${m}</button>`).join('')}</div>`);
+  ui.results.npcs.entry = entry;
+}
 
 function logExchange(r) {
   ui.drafts.ltLie = false;

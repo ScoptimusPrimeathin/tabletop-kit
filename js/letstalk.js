@@ -284,7 +284,7 @@ export function summary() {
   const npc = getNpc(dl.npcId);
   const lines = [
     `Attitude: ${attitudeName(dl.attitude)} · Mood: ${dl.mood.name} · Topic: ${dl.topic.text}`,
-    ...dl.history.map((h) => `${h.n}. ${h.tone}${h.lie ? ' (lie)' : ''} → **${h.reaction}**${h.roll != null ? ` (d10 ${h.roll})` : ''}`),
+    ...dl.history.map((h) => `${h.n}. ${h.tone}${h.lie ? ' (lie)' : ''} → **${h.reaction}**${h.roll != null ? ` (d10 ${h.roll})` : ''}${h.says ? ` · ${h.says.text}` : ''}`),
     dl.endReason,
   ];
   return { title: `Talked with ${npc ? npc.name : 'NPC'}`, body: lines.join('\n') };

@@ -7,9 +7,10 @@ import { obsidianURI } from '../log.js';
 import { esc, toast, saveJSON, openJSON, askConfirm } from '../ui.js';
 import { requestPersistence } from '../store.js';
 import { GAMES } from '../games.js';
+import { installGeneralTables } from '../general.js';
 
 export const title = 'Settings';
-export const VERSION = '0.8.4';
+export const VERSION = '0.8.5';
 
 export function render() {
   const s = state.settings;
@@ -84,6 +85,7 @@ export const actions = {
       const obj = await openJSON();
       if (!(await askConfirm('Replace everything on this device with this backup?', 'Restore'))) return;
       await importBackup(obj);
+      installGeneralTables(); // backups from before v0.8.5 don't have them
       toast('Backup restored');
       emit();
     } catch (e) { toast(e.message); }

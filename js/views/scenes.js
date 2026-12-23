@@ -8,9 +8,10 @@
 import { ui } from '../state.js';
 import {
   startScene, endScene, reopenScene, updateScene, removeScene, sceneById, lastScene,
-  sceneEntries, markEntriesSent, toMarkdown, updateEntry,
+  sceneEntries, markEntriesSent, toMarkdown, updateEntry, addTableRoll,
 } from '../log.js';
 import { nextScene } from '../mythic.js';
+import { rollGeneral } from '../general.js';
 import { testNewScene } from './mythic.js';
 import { openSendPicker } from './send.js';
 import { esc, toast, sheet, closeSheet, askConfirm } from '../ui.js';
@@ -23,6 +24,8 @@ export function openStartScene() {
       <input type="text" id="sc-place" placeholder="Old mill, night" value="${esc(ui.drafts.scenePlace || '')}"></label>
     <label>What do you want? <span class="muted small">(optional)</span>
       <input type="text" id="sc-goal" placeholder="Find the missing courier" value="${esc(ui.drafts.sceneGoal ?? last?.next ?? '')}"></label>
+    <button class="wide" data-opener>🎲 Suggest an opening</button>
+    <div id="sc-trouble"></div>
     <div class="row spread">
       <button data-go="test">🌀 Test with Mythic</button>
       <button class="primary" data-go="start">Start</button>
@@ -33,17 +36,38 @@ export function openStartScene() {
   // Keep half-typed text if the sheet is closed by accident.
   place.addEventListener('input', () => { ui.drafts.scenePlace = place.value; });
   goal.addEventListener('input', () => { ui.drafts.sceneGoal = goal.value; });
+  // Suggested opening: the place goes in the box, the trouble joins the scene as its first line.
+  const showTrouble = () => {
+    const t = ui.drafts.sceneTrouble;
+    el.querySelector('#sc-trouble').innerHTML = t ? `<p class="interp"><span class="muted small">Already going wrong</span><br>${esc(t.text)}
+      <button class="link-btn small" data-drop>Leave this out</button></p>` : '';
+  };
+  let suggested = null; // the last place we filled in; a place you typed is never replaced
+  el.addEventListener('click', (e) => {
+    if (e.target.closest('[data-opener]')) {
+      if (!place.value.trim() || place.value === suggested) {
+        place.value = suggested = ui.drafts.scenePlace = rollGeneral('general-place').text;
+      }
+      const { table, shown, size, text } = rollGeneral('general-trouble');
+      ui.drafts.sceneTrouble = { table: { name: table.name }, shown, size, text };
+      showTrouble();
+    }
+    if (e.target.closest('[data-drop]')) { delete ui.drafts.sceneTrouble; showTrouble(); }
+  });
+  showTrouble();
   const go = (test) => {
     const p = place.value.trim();
     if (!p) { toast('Say where you are first'); place.focus(); return; }
     closeSheet();
-    delete ui.drafts.scenePlace; delete ui.drafts.sceneGoal;
+    const trouble = ui.drafts.sceneTrouble;
+    delete ui.drafts.scenePlace; delete ui.drafts.sceneGoal; delete ui.drafts.sceneTrouble;
     if (test) {
       // The result shows on the Mythic screen.
       ui.tab = 'mythic'; ui.drafts.mythicSub = 'play';
       testNewScene(p, goal.value.trim());
       document.getElementById('main').scrollTop = 0;
     } else startScene({ n: nextScene(), place: p, goal: goal.value });
+    if (trouble) addTableRoll(trouble);
   };
   el.addEventListener('click', (e) => {
     const b = e.target.closest('[data-go]');
@@ -111,6 +135,26 @@ export function openLineSheet(entry) {
     if (!text) return toast('Use ✕ in the log to delete a line');
     updateEntry(entry.id, { title: text });
     closeSheet();
+  });
+}
+
+/** A complication for the last roll, without leaving the log. */
+export function openComplications() {
+  const el = sheet('Complication', `
+    <p class="small">What did you get?</p>
+    <div class="chip-row">${['Yes, but', 'No, but', 'Failed roll'].map((c) => `<button class="chip" data-col="${c}">${c}</button>`).join('')}</div>
+    <div id="comp-result"></div>`);
+  let entry = null, col = '';
+  el.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-col]');
+    if (!b) return;
+    // Rolling the same column again replaces the line you didn't like.
+    const old = b.dataset.col === col ? entry : null;
+    col = b.dataset.col;
+    const r = rollGeneral('general-complications', col);
+    entry = addTableRoll(r, r.table.name, old);
+    el.querySelector('#comp-result').innerHTML = `<p class="interp">${esc(r.text)}</p>
+      <div class="row spread"><button data-col="${esc(col)}">↻ Another one</button><button class="primary" data-close>Keep it</button></div>`;
   });
 }
 
