@@ -3,14 +3,15 @@
 // -------------------------------------------------------------
 // On first visit the browser installs this worker, which downloads
 // every file below into a cache. After that, every request is
-// answered from the cache first, so the app opens with no internet.
+// tried online first and falls back to the cache, so the app opens
+// with no internet and also when the website is broken.
 //
 // IMPORTANT when updating the app: bump VERSION. That makes the
 // browser fetch fresh copies of everything and delete the old cache.
 // (Your saved data is in IndexedDB, not this cache, so it's safe.)
 // =============================================================
 
-const VERSION = 'tk-v0.8.0';
+const VERSION = 'tk-v0.8.1';
 
 const FILES = [
   './',
@@ -31,6 +32,7 @@ const FILES = [
   './js/npcs.js',
   './js/apothecaria.js',
   './js/apoplay.js',
+  './js/swordworld.js',
   './js/games.js',
   './js/names.js',
   './js/letstalk.js',
@@ -41,6 +43,7 @@ const FILES = [
   './js/views/npcs.js',
   './js/views/apothecaria.js',
   './js/views/apoplay.js',
+  './js/views/swordworld.js',
   './js/ui.js',
   './js/data/tarot.js',
   './js/data/examples.js',
@@ -74,7 +77,8 @@ self.addEventListener('activate', (event) => {
 // Fetch: NETWORK FIRST, cache as the fallback.
 // When the server (or GitHub Pages) is reachable you always get the
 // newest files, even if VERSION wasn't bumped. When it isn't (offline,
-// server stopped) the cached copy is used. Each successful download
+// server stopped) or it answers with an error page (site down, 404)
+// the cached copy is used. Each successful download
 // also refreshes the cache. A 3-second limit stops a bad connection
 // from hanging the app.
 self.addEventListener('fetch', (event) => {
@@ -87,8 +91,12 @@ self.addEventListener('fetch', (event) => {
         fetch(req, { cache: 'no-cache' }), // ask the server, don't trust the browser's HTTP cache
         new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 3000)),
       ]);
-      if (res.ok) cache.put(req, res.clone());
-      return res;
+      if (res.ok) {
+        cache.put(req, res.clone());
+        return res;
+      }
+      // An error page: prefer our saved copy, if there is one.
+      return (await caches.match(req, { ignoreSearch: true })) || res;
     } catch {
       const hit = await caches.match(req, { ignoreSearch: true });
       return hit || Response.error();
