@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.3 (scene log)
+**Version:** 0.8.4 (Lonelog scene notes)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -50,6 +50,7 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/views/npcs.js` | NPCs tab: list → card → talk; UNE setup and conversation options sheets |
 | `js/mythic.js` | Mythic 2e procedures only. The book's tables are pasted in by the user |
 | `js/log.js` | Session log, scenes, Markdown export, what still needs sending |
+| `js/lonelog.js` | Log entries and typed lines → Lonelog notation for scene notes |
 | `js/views/scenes.js` | Scene pop-ups: start, edit/end/send, edit a note, Lonelog symbol reminder |
 | `js/ui.js` | Helpers: escaping, toast, clipboard, file save/open, sheets |
 | `js/data/tarot.js` | 78 cards, original plain-English meanings, spreads, reading guide |
@@ -320,13 +321,22 @@ A general tool, not a game module, so it has no Settings toggle. Without an open
 - **Flow:** ＋ Scene (place, goal; offers the last scene's Next as the goal) → play, one bullet per line you add → End scene (Next, optional diary)
   → send picker. A new scene or session ends the open one. An ended scene can be picked up again.
 - **Numbering** is Mythic's `scene` counter. `nextScene()` advances it without a test; a scene test (Mythic screen or the ＋ Scene sheet) opens the scene.
-- **Note:** `### Scene n: place`, *goal*, bullets, **Next:**, `> diary`. A roll is its title only. `addLog(kind, title, body, story)`: `story` = body
+- **Note (0.8.3, format replaced in 0.8.4):** heading, *goal*, lines, **Next:**, `> diary`. A roll is its title only. `addLog(kind, title, body, story)`: `story` = body
   lines worth keeping as sub-bullets (events, adjustments, motivations). Leave it out and NPC/Apothecaria entries keep their whole body, others none.
   **New features should pass `story` when the body holds more than dice math.**
 - **Nothing is sent twice:** only unsent parts go, under "(continued)" when the heading was sent before. "Send again" sends the whole scene.
   "Session to…" and Copy always use the whole session.
-- **Lonelog reminder** (link under the note box): notation by Roberto Bisceglie, CC BY-SA 4.0, described in our own words. The app doesn't write in this
-  notation. If that is wanted later, add a `mark` per entry and use it in `sceneMarkdown`.
+- **Lonelog reminder** (link under the note box): notation by Roberto Bisceglie, CC BY-SA 4.0, described in our own words. Scene notes
+  use it since 0.8.4.
+
+## v0.8.4 — scenes in Lonelog format
+- Follows the [Lonelog document](https://lonelog.org/docs/en/lonelog.html): `### S2 *Old mill, night*`, notation in ` ```lonelog ` blocks, narration as
+  ordinary text between them. Goal, **Next:** and the diary quote stay as ordinary Markdown. Log entries outside a scene keep the callout/plain style.
+- `js/lonelog.js` works from each entry's `kind` and `title`, so existing scenes convert and no saved data changes. Table entries now also store `die`.
+  A new `addLog` title format needs a matching rule in `headline()`; unknown kinds become `(note: …)`.
+- Fate question → `? …` / `-> Yes`; dice → `d: 2d6=7`; tables → `tbl: Loot d100=42 -> …`; cards → `tbl: draw=7h`; NPC and Apothecaria results → `=>`;
+  bookkeeping → `(note: …)`; kept story lines are indented as `Label -> value`.
+- Typed lines: a leading symbol makes it notation, `Marta: "…"` becomes `N (Marta): "…"`, `Me: "…"` becomes `PC: "…"`, the rest is narration.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

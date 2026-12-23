@@ -120,23 +120,27 @@ const SYMBOLS = [
   ['@', 'What you do'],
   ['?', 'A question for the oracle'],
   ['d:', 'A dice roll'],
+  ['tbl:', 'A table roll or card'],
   ['->', 'The result'],
   ['=>', 'What changes because of it'],
+  ['N (Marta): "…"', 'Someone speaks'],
+  ['PC: "…"', 'You speak'],
+  ['(note: …)', 'A note to yourself'],
 ];
 export function openSymbols() {
   const row = ([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`;
   sheet('Lonelog symbols', `
     <table class="symbols">${SYMBOLS.map(row).join('')}</table>
-    <h3>Not part of Lonelog, but handy</h3>
-    <table class="symbols">${[['Plain text', 'Narration'], ['Marta: "…"', 'Someone speaks']].map(row).join('')}</table>
+    <p class="small">Type anything else as normal text: it's narration. You can also just type <b>Marta: "Hello"</b>
+      or <b>Me: "Hi"</b>, and the app writes it the Lonelog way.</p>
     <h3>Example</h3>
     <pre class="send-preview">${esc(`Old mill, night. The door is locked.
 @ Force the door
-d: 2d6+3 = 11 -> Success, but loud
+d: 2d6+3=11 -> Success, but loud
 ? Is anyone inside?
 -> Yes, and they heard me
-Kid: "He paid me to wait here."
+N (Kid): "He paid me to wait here."
 => Someone is hunting the courier`)}</pre>
-    <p class="muted small">Using them is up to you. In Obsidian, the Lonelog plugin colors them inside a code block
-      that starts with <b>&#96;&#96;&#96;lonelog</b>. Lonelog is by Roberto Bisceglie, CC BY-SA 4.0.</p>`);
+    <p class="muted small">Your app rolls get their symbols by themselves when a scene goes to Obsidian. The Lonelog plugin
+      colors them there. Lonelog is by Roberto Bisceglie, CC BY-SA 4.0 (lonelog.org).</p>`);
 }

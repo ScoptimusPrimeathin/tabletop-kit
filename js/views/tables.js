@@ -211,7 +211,8 @@ function doRoll(t, col) {
   ui.results.tables = { id: t.id, name: tt.name, folder: t.folder, size: r.size, roll: r.roll, shown: r.shown,
     card: t.die === 'card' ? r.card : undefined, text: r.text, steps: r.steps,
     col, columns: t.columns?.map((c) => c.name) };
-  addLog('table', `${tt.name} (${r.shown}): ${r.text}`);
+  const entry = addLog('table', `${tt.name} (${r.shown}): ${r.text}`);
+  if (t.die !== 'card') entry.die = r.size; // for "d100=42" in a scene note
 }
 
 export const actions = {
