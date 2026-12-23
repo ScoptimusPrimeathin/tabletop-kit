@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.1 (Sword World rolls)
+**Version:** 0.8.2 (Sword World monster library)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -44,6 +44,8 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/views/apoplay.js` | Apothecaria Play and Setup screens (`data-change` fields → `onPlayChange`) |
 | `js/swordworld.js` | Sword World 2.5 rules: 2d checks, damage with critical chains, Power rows (user-supplied), characters |
 | `js/views/swordworld.js` | Sword World tab: attack, checks, 50 XP failures, Power rows and import |
+| `js/swmonsters.js` | Monster library: import, search, Monster Knowledge, typical numbers by level |
+| `js/views/swmonsters.js` | Monsters screen: list, monster page, knowledge roll, creator |
 | `js/une.js` | UNE procedures only; tables are user-pasted and linked to slots (auto-matched by name) |
 | `js/views/npcs.js` | NPCs tab: list → card → talk; UNE setup and conversation options sheets |
 | `js/mythic.js` | Mythic 2e procedures only. The book's tables are pasted in by the user |
@@ -58,9 +60,9 @@ Every piece of data is either **global** or **per-campaign**. A new feature MUST
 
 | Scope | What | Stored under |
 |---|---|---|
-| Global | settings, Mythic setup (rules, odds data, table choices), UNE setup (slot → table), campaign list, Apothecaria library (reagents, ailments), Sword World Power rows | `settings`, `mythic`, `une`, `campaigns`, `apo`, `sw` |
+| Global | settings, Mythic setup (rules, odds data, table choices), UNE setup (slot → table), campaign list, Apothecaria library (reagents, ailments), Sword World Power rows and monsters | `settings`, `mythic`, `une`, `campaigns`, `apo`, `sw` |
 | Global by default | tables (`campaign: null`). A table with `campaign: id` belongs to that campaign only | `tables` |
-| Per-campaign | Apothecaria game (`apoPlay`), Sword World characters with their weapons, checks and failures (`swPlay`), log, decks, trackers (counters and lists, including Mythic Threads and Characters), dice favourites, Mythic play state (chaos, scene, tracks, keyed scenes), NPC cards, social options (Let's Talk + KC), the dialogue in progress, NPC↔NPC pairs and faction ties (`relations`), factions | `c:<campaignId>` |
+| Per-campaign | Apothecaria game (`apoPlay`), Sword World characters with their weapons, checks and failures, and identified monsters (`swPlay`), log, decks, trackers (counters and lists, including Mythic Threads and Characters), dice favourites, Mythic play state (chaos, scene, tracks, keyed scenes), NPC cards, social options (Let's Talk + KC), the dialogue in progress, NPC↔NPC pairs and faction ties (`relations`), factions | `c:<campaignId>` |
 | Per-campaign overrides | Mythic method, chaos variant (`campaign.overrides`, '' = use global) | in `campaigns` |
 | Per-campaign vault | `campaign.vault` = { name, npcFolder, factionFolder, logMode, logNote, overviewNote, pinned, recent } | in `campaigns` |
 
@@ -296,8 +298,18 @@ Rules from Core Rulebook I (page numbers are in `js/swordworld.js`). No book tex
   First-roll double 1s = no damage and +50 XP; on a reroll the chain just ends. Magical damage ignores Defense. Optional Lethal Strike I.
 - **Private data file:** `{ format: 'tabletop-kit-swordworld', version: 1, powers }`, merged on import. Kept out of the repo. Monsters will join it.
 - **Assumption:** a bonus or penalty also applies to the "+5" Success Value of double 6s.
-- **Next:** monster library (0.8.2), encounters and battle (0.8.3), Fellows (0.8.4), session wrap-up (0.8.5).
+- **Next:** encounters and battle (0.8.3), Fellows (0.8.4), session wrap-up (0.8.5).
 - **Service worker:** an error page from the site (404, 5xx) now falls back to the saved copy, not only being offline.
+
+## v0.8.2 — Sword World monsters
+- **Data:** global `state.sw.monsters` (shape in `js/swmonsters.js`; `null` = blank). Per campaign `swPlay.known[id] = { stats, weak, tried }`,
+  `swPlay.gmView`, and `know: { sv, sage }` on each character. No monster data is in the repo.
+- **Import:** the private file gains `monsters: [...]` with stable ids. Importing again replaces book monsters, never ones you made or changed.
+- **Monster Knowledge:** 2d + Standard Value ≥ Reputation shows the stats for good; ≥ Weakness also shows the Weak Point, only with Sage levels.
+  Double 6s succeed at both (Weak Point still needs Sage). The Weak Point lasts until the next session divider in the log.
+- **Creator:** new, copy, or edit. The books have no creation rules, so "typical numbers" are medians of one-section book monsters at that level
+  (widening by up to 2 levels when there are fewer than 5). They only fill blanks.
+- **Attack a section:** copies its Evasion (Fixed Value) and Defense to Rolls. Unique Skills are text only.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

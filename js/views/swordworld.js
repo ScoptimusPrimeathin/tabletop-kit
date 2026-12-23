@@ -11,6 +11,8 @@ import { addLog } from '../log.js';
 import { esc, toast, sheet, closeSheet, openJSON, askConfirm, askText } from '../ui.js';
 import { gameOn } from '../games.js';
 import * as SW from '../swordworld.js';
+import { importMonsters, monsters } from '../swmonsters.js';
+import * as monView from './swmonsters.js';
 
 export const title = 'Sword World';
 export const visible = () => gameOn('swordworld');
@@ -19,7 +21,18 @@ const d = (key) => esc(ui.drafts[key] ?? '');
 const field = (key, label, hint = '') => `<label>${label}
   <input type="number" inputmode="numeric" data-draft="${key}" value="${d(key)}" placeholder="${hint}"></label>`;
 
+const TABS = [['rolls', '⚔️ Rolls'], ['monsters', '👹 Monsters']];
+
 export function render() {
+  const tab = ui.swTab || 'rolls';
+  return `<div class="segmented">${TABS.map(([id, label]) => `<button class="${id === tab ? 'on' : ''}" data-act="swTab" data-id="${id}">${label}</button>`).join('')}</div>
+  ${tab === 'monsters' ? monView.render() : renderRolls()}`;
+}
+
+/** Fields that react as soon as they change (called by app.js). */
+export const onChange = (el) => monView.onChange(el);
+
+function renderRolls() {
   const p = SW.play();
   const c = SW.pc();
   return `
@@ -93,10 +106,10 @@ function weaponRow(w) {
 function powersCard() {
   const powers = Object.keys(state.sw.powers || {}).sort((a, b) => a - b);
   return `<section class="card">
-    <h3>Power rows <span class="muted small">(shared by all campaigns)</span></h3>
-    <p class="muted small">${powers.length ? `${powers.length} saved.` : 'None yet.'} Import your private Sword World file, or type a row from your book.</p>
-    <div class="row"><button class="grow" data-act="importData">Import file</button><button class="grow" data-act="newRow">＋ Type a row</button></div>
-    ${powers.length ? `<details class="help"><summary>Show saved rows</summary><div class="chip-row">
+    <h3>Data from your books <span class="muted small">(shared by all campaigns)</span></h3>
+    <p class="muted small">${powers.length} Power rows and ${monsters().length} monsters saved. Import your private Sword World file, or type a Power row from your book.</p>
+    <div class="row"><button class="grow" data-act="importData">Import file</button><button class="grow" data-act="newRow">＋ Type a Power row</button></div>
+    ${powers.length ? `<details class="help"><summary>Show saved Power rows</summary><div class="chip-row">
       ${powers.map((n) => `<button class="chip" data-act="editRow" data-power="${n}">${n}</button>`).join('')}</div></details>` : ''}
   </section>`;
 }
@@ -148,6 +161,8 @@ function doCheck(name, sv, kind) {
 const find = (list, el) => SW.pc()[list].find((x) => x.id === el.dataset.id);
 
 export const actions = {
+  ...monView.actions,
+  swTab: (el) => { ui.swTab = el.dataset.id; ui.monId = null; document.getElementById('main').scrollTop = 0; emit(); },
   pickPc: (el) => { SW.play().active = el.dataset.id; ui.results.swordworld = null; save('swPlay'); emit(); },
   addPc: async () => {
     const name = (await askText('Character name'))?.trim();
@@ -217,8 +232,12 @@ export const actions = {
   editRow: (el) => openRow(+el.dataset.power),
   importData: async () => {
     try {
-      const n = SW.importData(await openJSON());
-      toast(`${n} Power rows imported`);
+      const file = await openJSON();
+      if (file?.format !== 'tabletop-kit-swordworld') throw new Error("That file isn't a Sword World data file.");
+      const rows = SW.importPowers(file);
+      const { added, kept } = importMonsters(Array.isArray(file.monsters) ? file.monsters : []);
+      if (!rows && !added && !kept) throw new Error('Nothing to import in that file.');
+      toast(`${rows} Power rows, ${added} monsters${kept ? ` (kept ${kept} you changed)` : ''}`);
       emit();
     } catch (e) { toast(e.message); }
   },

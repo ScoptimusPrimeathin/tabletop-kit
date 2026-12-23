@@ -13,7 +13,7 @@ export const GAMES = [
   { id: 'apothecaria', name: 'Apothecaria', icon: '🌿',
     desc: 'Patients, foraging, brewing, reputation and calendar; reagent and ailment library you paste from your book.' },
   { id: 'swordworld', name: 'Sword World 2.5', icon: '⚔️',
-    desc: 'Accuracy and damage rolls with critical chains, 2d checks, and a count of 50 XP failures.' },
+    desc: 'Accuracy and damage rolls with critical chains, 2d checks, 50 XP failures, and a monster library with its own creator.' },
 ];
 
 /** Is this game module switched on? */

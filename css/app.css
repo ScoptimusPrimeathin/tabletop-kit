@@ -371,3 +371,16 @@ ul.list li span { flex: 1; }
 .sw-row-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0 8px; }
 .sw-row-grid label { margin: 6px 0; text-align: center; }
 .sw-row-grid input { text-align: center; padding: 9px 2px; }
+
+/* ---------- Sword World monsters (v0.8.2) ---------- */
+.mon-row { display: flex; gap: 10px; align-items: center; width: 100%; text-align: left; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; padding: 8px 2px; }
+.mon-level { min-width: 2em; text-align: center; font-weight: 700; color: var(--accent); }
+.mon-scroll { overflow-x: auto; }
+.mon-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.mon-table th { color: var(--muted); font-weight: 500; font-size: 0.75rem; }
+.mon-table th, .mon-table td { padding: 6px 3px; text-align: center; border-bottom: 1px solid var(--line); }
+.mon-table th:first-child, .mon-table td:first-child { text-align: left; }
+.mon-lines > div { padding: 3px 0; }
+.mon-skill { margin-top: 8px; }
+.card h4 { margin: 12px 0 0; color: var(--accent); }
+.mon-part { border: 1px solid var(--line); border-radius: 10px; padding: 4px 10px; margin: 8px 0; }

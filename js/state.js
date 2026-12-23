@@ -81,8 +81,8 @@ const DEFAULT_SOCIAL = {
 const DEFAULT_UNE = { slots: {}, folder: '' };
 // Apothecaria library (pasted from your own book), shared by all campaigns.
 const DEFAULT_APO = { reagents: [], ailments: [] };
-// Sword World Power rows (from your own book), shared by all campaigns.
-const DEFAULT_SW = { powers: {} };
+// Sword World Power rows and monsters (from your own books), shared by all campaigns.
+const DEFAULT_SW = { powers: {}, monsters: [] };
 
 /** A fresh, empty campaign's data. */
 function emptyCampaignData() {
@@ -121,7 +121,7 @@ export const state = {
   swPlay: null,           // current campaign's Sword World characters
   une: structuredClone(DEFAULT_UNE),      // global
   apo: structuredClone(DEFAULT_APO),      // global: Apothecaria reagents + ailments
-  sw: structuredClone(DEFAULT_SW),        // global: Sword World Power rows
+  sw: structuredClone(DEFAULT_SW),        // global: Sword World Power rows + monsters
   // Mythic setup + current campaign's play state, merged into one
   // object so the Mythic code can simply read state.mythic.chaos etc.
   mythic: { ...structuredClone(MYTHIC_SETUP), ...structuredClone(MYTHIC_PLAY) },

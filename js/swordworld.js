@@ -1,12 +1,13 @@
 // =============================================================
-// swordworld.js — Sword World 2.5 rules (rolls only, v0.8.1)
+// swordworld.js — Sword World 2.5 rules for rolls (v0.8.1)
 // -------------------------------------------------------------
 // No screen code here, just rules. The numbers of the Power Table
 // come from YOUR book: each Power has a row of ten values (2d = 3
 // to 12), typed in or imported once and shared by all campaigns.
 //
 //   Global   : state.sw     = { powers: { '7': [ten numbers], … } }
-//   Campaign : state.swPlay = { active, pcs: [{ id, name, fails,
+//   Campaign : state.swPlay = { active, known, gmView, pcs: [{ id, name, fails,
+//                know: { sv, sage } (Monster Knowledge, see swmonsters.js),
 //                weapons: [{ id, name, power, crit, extra, acc,
 //                            fencer, magic }],
 //                checks:  [{ id, name, sv, kind }] }] }
@@ -106,11 +107,10 @@ export function parseRow(text) {
   return nums.length === 10 ? nums : null;
 }
 
-/** Import a private data file. Returns how many Power rows it held. */
-export function importData(obj) {
-  if (!obj || obj.format !== 'tabletop-kit-swordworld') throw new Error("That file isn't a Sword World data file.");
+/** Import the Power rows of a private data file. Returns how many it held. */
+export function importPowers(obj) {
   const rows = Object.entries(obj.powers || {}).filter(([p, r]) => /^\d+$/.test(p) && validRow(r));
-  if (!rows.length) throw new Error('No Power rows found in that file.');
+  if (!rows.length) return 0;
   state.sw.powers = { ...state.sw.powers, ...Object.fromEntries(rows) };
   save('sw');
   return rows.length;
