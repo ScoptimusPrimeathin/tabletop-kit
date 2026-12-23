@@ -223,6 +223,18 @@ ul.list li span { flex: 1; }
 .log-session { font-weight: 700; color: var(--accent); margin: 14px 0 6px; }
 .log-scene { font-weight: 600; margin: 10px 0 4px; border-bottom: 1px solid var(--line); }
 .note-row { margin-top: 8px; }
+.scene-bar { display: flex; gap: 6px; margin-bottom: 8px; }
+.scene-bar button { flex: 1; min-width: 0; }
+.scene-bar .scene-now { flex: 2; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.log-scene.has-edit { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.scene-goal { color: var(--muted); font-style: italic; font-size: 0.9rem; margin-bottom: 6px; }
+.log-scene-end { color: var(--muted); font-size: 0.75rem; text-align: center; margin: 8px 0; border-top: 1px solid var(--line); padding-top: 4px; }
+.log-entry.skipped .log-head > :first-child, .log-entry.skipped .log-body { text-decoration: line-through; opacity: 0.6; }
+.line-text { flex: 1; min-width: 0; min-height: 0; padding: 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; }
+.link-btn { background: none; border: 0; color: var(--muted); text-align: left; padding: 6px 0; min-height: 36px; }
+.symbols td { padding: 5px 8px 5px 0; vertical-align: top; }
+.symbols td:first-child { white-space: nowrap; font-family: ui-monospace, monospace; color: var(--accent); }
+.sheet-body textarea { width: 100%; }
 
 /* sheets (pop-up panels) */
 .sheet-wrap {
@@ -384,3 +396,7 @@ ul.list li span { flex: 1; }
 .mon-skill { margin-top: 8px; }
 .card h4 { margin: 12px 0 0; color: var(--accent); }
 .mon-part { border: 1px solid var(--line); border-radius: 10px; padding: 4px 10px; margin: 8px 0; }
+
+.symbols + p, .symbols ~ .send-preview { max-height: none; }
+/* Phone: the note box stays in reach however long the log gets. */
+@media (max-width: 899px) { #main .note-row { position: sticky; bottom: 0; background: var(--bg); padding: 8px 0; z-index: 1; } }

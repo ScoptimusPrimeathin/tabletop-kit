@@ -248,6 +248,15 @@ export const INTERPRET = {
 // ---------------------------------------------------------------
 // Scenes
 // ---------------------------------------------------------------
+/** Next scene number, without a scene test. */
+export function nextScene() {
+  const s = m();
+  s.scene = (s.scene || 0) + 1;
+  s.noDiscovery = false; // a dead end only lasts one scene
+  save('mythic');
+  return s.scene;
+}
+
 /** Test the expected scene. Also advances the scene counter. */
 export function testScene() {
   const s = m();
