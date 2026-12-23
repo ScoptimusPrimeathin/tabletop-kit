@@ -9,6 +9,7 @@ import {
   parseFor, textFor, looksLikeCards, rankLabel, applyText, columnTable,
 } from '../tables.js';
 import { addLog } from '../log.js';
+import { anyMissing, addGeneralTables } from '../general.js';
 import { esc, toast, sheet, closeSheet, saveJSON, openJSON, askConfirm, askText } from '../ui.js';
 
 export const title = 'Tables';
@@ -47,6 +48,7 @@ export function render() {
       <button data-act="bulk">⧉ Bulk paste tables</button>
       <button data-act="importPack">⇩ Import pack (.json)</button>
     </div>
+    ${anyMissing() ? '<button class="wide" data-act="addGeneral">↺ Put back the app\'s General tables</button>' : ''}
     <details class="help"><summary>Table syntax</summary>
       <p><code>[[Other Table]]</code> rolls another table inside an entry. <code>[[Folder/Table]]</code> if names clash.
       <code>{2d6}</code> rolls dice inline. A one-entry table like <code>[[Name]] the [[Job]]</code> works as a generator.</p>
@@ -212,7 +214,7 @@ function doRoll(t, col) {
     card: t.die === 'card' ? r.card : undefined, text: r.text, steps: r.steps,
     col, columns: t.columns?.map((c) => c.name) };
   const entry = addLog('table', `${tt.name} (${r.shown}): ${r.text}`);
-  if (t.die !== 'card') entry.die = r.size; // for "d100=42" in a scene note
+  if (t.die !== 'card' && r.size > 1) entry.die = r.size; // for "d100=42" in a scene note
 }
 
 export const actions = {
@@ -261,6 +263,7 @@ export const actions = {
     const f = el.dataset.folder;
     saveJSON(`${f.replace(/[^\w -]+/g, '')}.pack.json`, exportPack(f));
   },
+  addGeneral: () => { const n = addGeneralTables(); toast(`Added ${n} table${n === 1 ? '' : 's'} to General`); },
   bulk: () => openBulk(),
   renameFolder: async (el) => {
     const from = el.dataset.folder;

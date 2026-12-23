@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.4 (Lonelog scene notes)
+**Version:** 0.8.5 (general random tables)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -30,6 +30,8 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/dice.js` | Dice notation: `NdM`, `+/-`, `kh/kl`, `d%`, `dF` |
 | `js/decks.js` | Stateful decks (draw/discard piles). Playing cards (± jokers), tarot (± reversals) |
 | `js/tables.js` | Table parse (book paste formats), roll, `[[nested]]` + `{dice}`, packs |
+| `js/general.js` | The app's own General tables: installs them once, rolls them for NPC cards, conversations and scenes |
+| `js/data/general.js` | Those tables' text, original to this app |
 | `js/npcs.js` | NPC hub: cards, shared −2..+2 Attitude, UNE relationship mapping, Mythic Characters link (`item.npcId`) |
 | `js/letstalk.js` | Let's Talk dialogue engine (greetings, tone deck, reactions, mood effects, wildcard, Err…hmm, hardcore, lying, persuading) |
 | `js/data/letstalk.js` | Let's Talk rules data, used under the author's non-commercial permission (credited), descriptions in our own words |
@@ -337,6 +339,19 @@ A general tool, not a game module, so it has no Settings toggle. Without an open
 - Fate question → `? …` / `-> Yes`; dice → `d: 2d6=7`; tables → `tbl: Loot d100=42 -> …`; cards → `tbl: draw=7h`; NPC and Apothecaria results → `=>`;
   bookkeeping → `(note: …)`; kept story lines are indented as `Label -> value`.
 - Typed lines: a leading symbol makes it notation, `Marta: "…"` becomes `N (Marta): "…"`, `Me: "…"` becomes `PC: "…"`, the rest is narration.
+
+## v0.8.5 — general random tables
+General tools, not a game module, so no Settings toggle. All text is original (`js/data/general.js`).
+- **Tables (global):** What an NPC Says (grid: Warm, Curious, Guarded, Hostile, Troubled), Scene Opener (= Scene Place + Scene Trouble), Complications
+  (grid: Yes, but / No, but / Failed roll / NPC: yes, but / NPC: no, but). Copied into Tables → General once (`settings.generalTables`), then the
+  user's to edit. Deleted ones stay deleted until "Put back the app's General tables".
+- **Fixed ids** (`general-…`) are how features find them, so renaming or moving is safe. Deleted → the original in the code is rolled. Renamed
+  columns fall back to the first column.
+- **NPC card:** 🗣 What do they say? Column from Attitude (+1/+2 Warm, 0 Curious, −1 Guarded, −2 Hostile), chips for the others.
+- **Let's Talk:** same button under each reaction, column from the reaction (`moodForReaction`). Kept on the exchange as `h.says` (per campaign). A
+  "but…" answer when asking for something offers 🎲 But what? These only describe results; the Let's Talk rules are unchanged.
+- **Scene log:** ＋ Scene → 🎲 Suggest an opening (fills an empty Where, trouble becomes the first line); 🎲 Complication under the note box.
+- Rolls are ordinary `table` log entries (per campaign) via `addTableRoll`; rerolling replaces the entry unless it was already sent.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

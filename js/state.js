@@ -37,6 +37,7 @@ const DEFAULT_SETTINGS = {
   obsidianFile: 'Solo/Session Log',
   exportStyle: 'callout',   // 'callout' | 'plain'
   games: {},                // game modules switched on, e.g. { apothecaria: true } (see games.js)
+  generalTables: false,     // the app's own tables were copied into Tables → General (see general.js)
 };
 
 // Mythic is split in two: SETUP is global (you paste the book's
