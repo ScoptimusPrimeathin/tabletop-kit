@@ -9,7 +9,8 @@
 //     now    = { hurt, spent, out, dead, slept, extra: [names] }
 //              hurt/spent are the HP/MP MISSING, so raising the
 //              maximum (level up, new gear) raises what you have.
-//     ledger = [{ id, ts, what, xp, g, rep, shards, growths, rank }]
+//     ledger = [{ id, ts, what, xp, g, rep, shards, growths, rank,
+//                workXp, workUp, to, job, tie, stage (see swextras.js) }]
 //              everything gained or paid since creation. Totals are
 //              added up each time, so deleting a line undoes it.
 //     used   = { g, rep }  what used-up or sold items had cost
@@ -162,11 +163,13 @@ export function revive(b, days) {
 // ---------- the ledger ----------
 export function post(b, entry) {
   const line = { id: uid(), ts: Date.now(), ...entry };
-  for (const k of ['xp', 'g', 'rep', 'shards', 'growths']) if (!line[k]) delete line[k];
+  for (const k of ['xp', 'g', 'rep', 'shards', 'growths', 'workXp']) if (!line[k]) delete line[k];
   (b.ledger ??= []).push(line);
   return line;
 }
 export const unpost = (b, id) => { b.ledger = (b.ledger || []).filter((l) => l.id !== id); };
+/** Why a line can't be removed on its own ('' = it can). */
+export const unpostBlock = (l) => (l.workUp ? `Lower ${l.workUp} on the sheet instead` : '');
 
 /**
  * Close a session (p. 188–192, 361, 384).
