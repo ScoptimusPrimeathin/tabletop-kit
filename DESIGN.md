@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.9 (Sword World story creation)
+**Version:** 0.8.10 (Sword World items, mounts and optional rules)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -53,6 +53,8 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/views/swlibrary.js` | Library screens: class and race pages, searchable lists, casting a spell |
 | `js/swstory.js` | Story creation rules: rolling a life, level 4 start, gear sets, names, personality, Sword's Grace |
 | `js/views/swstory.js` | Story creation page, the choosers, name ideas, Sword's Grace card |
+| `js/swextras.js` | Optional rules: work skills, daily events, treasure drops; a Rider's mounts |
+| `js/views/swextras.js` | Work skill and mount cards on the sheet, daily events sheet, treasure drops card |
 | `js/swmonsters.js` | Monster library: import, search, Monster Knowledge, typical numbers by level |
 | `js/views/swmonsters.js` | Monsters screen: list, monster page, knowledge roll, creator |
 | `js/swbuilder.js` | Character builder rules: choices → every number, feats, gear, filling the Rolls screen |
@@ -410,7 +412,22 @@ An optional way through the builder, under the same Settings toggle. Rules in `j
 - **Level 4** uses the core higher start for growth, money, reputation and shards. A feat can't be learned twice.
 - **Gear sets** are priced from the item list. Going over budget is allowed, as the book does: it shows as money owed.
 - **Sword's Grace** is off until turned on. Once per session: +4 before an own check (kept if it fails) or +2 after seeing another character's. `endSession` gives it back.
-- **Next:** 0.8.10 planner and compare, then one release per extra book.
+
+## v0.8.10 — Sword World items, mounts and optional rules
+Everything is under the same Settings toggle. Rules in `js/swextras.js`, screens in `js/views/swextras.js`. All book data is in the private file.
+- **Data (global):** `state.sw.extras` = `{ pointBuy, work, days, treasure }` from the private file's `extras` key. Mounts are library entries
+  (`kind: 'mount'`, a row per section and level); a gear entry with `mount` points at one. Without this data nothing new shows.
+- **Data (per campaign):** `build.work`, `build.buy` (with `build.kept`, the rolled sets to go back to), on a mount in `build.gear`: `rented` and
+  `parts` (HP lost and mount gear per section), on treasure: `found`, and `swPlay.treasure` = `{ points, finds }`. Older characters need no change.
+- **New item fields** (see the top of `swbuilder.js`): `otherSlot`, `set`, `dock`, `emptyHands`, and `also` on a weapon mode. `tidySlots` runs on
+  every change and takes off what lost its place; an item can't make room for itself.
+- **Point buy** picks each dice result. The total must be 0 or less, counted apart for base scores that are normally rolled.
+- **Work skills:** up to 5 levels each and 10 in all, unless the character may break the rules. The player picks the ability for each check.
+- **Daily events** move money only when rolled, as the book says, and the amount can be changed first.
+- **Treasure drops:** points buy a roll on a table. A find costs nothing (`paid: 0`) but sells for half its price (`saleValue`).
+- **Mounts** use the adventurer level, up to the mount's highest, once the Rider level allows it. Mount gear is added up; stunts are not.
+- **Not included:** advanced combat and the extended Fellow table (they wait for battles and Fellows), weapon and armor enhancements.
+- **Next:** 0.8.11 planner and compare, then one release per extra book.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

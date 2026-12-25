@@ -21,6 +21,8 @@ import * as ST from '../swstory.js';
 import * as storyView from './swstory.js';
 import * as monView from './swmonsters.js';
 import * as buildView from './swbuilder.js';
+import { importExtras } from '../swextras.js';
+import * as extraView from './swextras.js';
 
 export const title = 'Sword World';
 export const visible = () => gameOn('swordworld');
@@ -34,11 +36,11 @@ const TABS = [['rolls', '⚔️ Rolls'], ['sheet', '📜 Characters'], ['library
 export function render() {
   const tab = ui.swTab || 'rolls';
   return `<div class="segmented">${TABS.map(([id, label]) => `<button class="${id === tab ? 'on' : ''}" data-act="swTab" data-id="${id}"><span class="ico">${label.split(' ')[0]} </span>${label.split(' ')[1]}</button>`).join('')}</div>
-  ${tab === 'monsters' ? monView.render() : tab === 'library' ? libView.render() : tab === 'sheet' ? buildView.render() : renderRolls()}`;
+  ${tab === 'monsters' ? (ui.monId ? '' : extraView.treasureCard()) + monView.render() : tab === 'library' ? libView.render() : tab === 'sheet' ? buildView.render() : renderRolls()}`;
 }
 
 /** Fields that react as soon as they change (called by app.js). */
-export const onChange = (el) => { monView.onChange(el); buildView.onChange(el); storyView.onChange(el); };
+export const onChange = (el) => { monView.onChange(el); buildView.onChange(el); storyView.onChange(el); extraView.onChange(el); };
 
 function renderRolls() {
   const p = SW.play();
@@ -136,6 +138,7 @@ export const actions = {
   ...playView.actions,
   ...libView.actions,
   ...storyView.actions,
+  ...extraView.actions,
   ...rollActions,
   swTab: (el) => { ui.swTab = el.dataset.id; ui.monId = null; ui.swbEdit = false; document.getElementById('main').scrollTop = 0; emit(); },
   pickPc: (el) => { SW.play().active = el.dataset.id; ui.results.swordworld = null; ui.swbEdit = false; save('swPlay'); emit(); },
@@ -195,8 +198,9 @@ export const actions = {
       const built = SWB.importBuilder(file.builder);
       const entries = importLibrary(file.library);
       const lives = ST.importStory(file.story);
-      if (!rows && !added && !kept && !built && !entries && !lives) throw new Error('Nothing to import in that file.');
-      toast(`${rows} Power rows, ${added} monsters${kept ? ` (kept ${kept} you changed)` : ''}${built ? `, ${built.classes} classes, ${built.feats} feats, ${built.gear} items` : ''}${entries ? `, ${entries} spells and techniques` : ''}${lives ? ', life story tables' : ''}`);
+      const more = importExtras(file.extras);
+      if (!rows && !added && !kept && !built && !entries && !lives && !more) throw new Error('Nothing to import in that file.');
+      toast(`${rows} Power rows, ${added} monsters${kept ? ` (kept ${kept} you changed)` : ''}${built ? `, ${built.classes} classes, ${built.feats} feats, ${built.gear} items` : ''}${entries ? `, ${entries} spells and techniques` : ''}${lives ? ', life story tables' : ''}${more ? ', optional rules' : ''}`);
       emit();
     } catch (e) { toast(e.message); }
   },

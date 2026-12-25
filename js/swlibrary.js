@@ -9,11 +9,13 @@
 //     entry = { id, name, kind, cls, group?, lvl, mark?, sum, text,
 //               src, rolls?, npc?, …fields shown by FACTS }
 //       kind  = spell | technique | spellsong | finale | evocation | stunt
+//               | mount (with table: one row per section at each level)
 //       group = the god or fairy element ('Basic' = every caster of
 //               the class), npc = only for Barbarous priests
 //       rolls = [{ label?, power, crit, mp? }]
 //     note  = { cls, title, text, src }
-//   Races, classes, feats and items are read from state.sw.builder.
+//   Races, classes, feats and items are read from state.sw.builder,
+//   and work skills from state.sw.extras (see swextras.js).
 // =============================================================
 
 import { state, save } from './state.js';
@@ -24,10 +26,10 @@ export const library = () => state.sw.library || null;
 /** The sections of the library, in menu order. */
 export const SECTIONS = [
   ['classes', 'Classes'], ['races', 'Races'], ['spells', 'Spells'], ['techniques', 'Techniques'], ['songs', 'Songs'],
-  ['evocations', 'Evocations'], ['stunts', 'Stunts'], ['feats', 'Combat feats'], ['items', 'Items'],
+  ['evocations', 'Evocations'], ['stunts', 'Stunts'], ['mounts', 'Mounts'], ['feats', 'Combat feats'], ['items', 'Items'], ['work', 'Work skills'],
 ];
-const KINDS = { spells: ['spell'], techniques: ['technique'], songs: ['spellsong', 'finale'], evocations: ['evocation'], stunts: ['stunt'] };
-export const KIND_NAMES = { spell: 'Spell', technique: 'Technique', spellsong: 'Spellsong', finale: 'Finale', evocation: 'Evocation', stunt: 'Stunt' };
+const KINDS = { spells: ['spell'], techniques: ['technique'], songs: ['spellsong', 'finale'], evocations: ['evocation'], stunts: ['stunt'], mounts: ['mount'] };
+export const KIND_NAMES = { spell: 'Spell', technique: 'Technique', spellsong: 'Spellsong', finale: 'Finale', evocation: 'Evocation', stunt: 'Stunt', mount: 'Mount' };
 
 /** Labels of an entry's fields, in the order they are shown. */
 export const FACTS = [
@@ -48,8 +50,8 @@ export function importLibrary(lib) {
 /** One searchable row per thing: { id, sec, name, cls, group, lvl, sum, src, of }. */
 let cache = null;
 export function rows() {
-  const lib = library(); const book = B.book();
-  if (cache && cache.lib === lib && cache.book === book) return cache.rows;
+  const lib = library(); const book = B.book(); const work = state.sw.extras?.work;
+  if (cache && cache.lib === lib && cache.book === book && cache.work === work) return cache.rows;
   const out = [];
   for (const [sec, kinds] of Object.entries(KINDS)) {
     for (const e of lib?.entries || []) if (kinds.includes(e.kind)) out.push({ ...pick(e), id: e.id, sec, of: e });
@@ -60,8 +62,9 @@ export function rows() {
   for (const g of book?.gear || []) {
     out.push({ id: `item-${g.id}`, sec: 'items', name: g.name, group: g.cat || g.group || g.modes?.[0]?.cat || ITEM_KINDS[g.kind], sum: '', src: g.src, text: [g.note, ...(g.notes || []), g.detail].filter(Boolean).join('\n'), of: g });
   }
+  for (const w of work?.skills || []) out.push({ id: `work-${w.name}`, sec: 'work', name: w.name, sum: w.job === w.name ? '' : w.job, src: w.src, text: w.text, of: w });
   for (const r of out) r.find = fold([r.name, r.cls, r.group, r.sum, r.text, r.of.type].filter(Boolean).join(' '));
-  cache = { lib, book, rows: out };
+  cache = { lib, book, work, rows: out };
   return out;
 }
 const pick = ({ name, cls, group, lvl, sum, src, text }) => ({ name, cls, group, lvl, sum, src, text });
@@ -93,7 +96,10 @@ export function groups(sec, cls = '') {
 /** Classes that have entries in a section. */
 export const classesIn = (sec) => [...new Set(rows().filter((r) => r.sec === sec && r.cls).map((r) => r.cls))];
 
-/** Everything a class can learn, by section: [[sec, rows], …]. */
+/** The sections your data file has something for. */
+export const sections = () => SECTIONS.filter(([id]) => !['mounts', 'work'].includes(id) || rows().some((r) => r.sec === id));
+
+/** Everything for a class, by section: [[sec, rows], …]. */
 export const learnedBy = (cls) => Object.keys(KINDS).map((sec) => [sec, search({ sec, cls })]).filter(([, r]) => r.length);
 export const notesFor = (cls) => (library()?.notes || []).filter((n) => n.cls === cls);
 

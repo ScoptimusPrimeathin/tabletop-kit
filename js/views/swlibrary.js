@@ -35,7 +35,7 @@ export function render() {
   return `${ui.results.swordworld && isList ? resultCard(ui.results.swordworld) : ''}
   <section class="card">
     <input type="search" placeholder="Search everything" aria-label="Search the library" data-draft="libQ" data-live value="${esc(q)}">
-    <div class="chip-row">${L.SECTIONS.map(([id, label]) => `<button class="chip ${id === s.sec ? 'primary' : ''}" data-act="libSec" data-id="${id}">${label}</button>`).join('')}</div>
+    <div class="chip-row">${L.sections().map(([id, label]) => `<button class="chip ${id === s.sec ? 'primary' : ''}" data-act="libSec" data-id="${id}">${label}</button>`).join('')}</div>
     ${L.library() ? '' : '<p class="warn small">Import your private Sword World file again to add spells, techniques, songs, evocations and stunts.</p><button class="wide" data-act="importData">Import file</button>'}
   </section>
   ${isList ? list(s, q) : s.sec === 'classes' ? classes() : races()}`;
@@ -118,7 +118,7 @@ function list(s, q) {
     ...B.book().races.filter((r) => L.fold(r.name).includes(words)).map((r) => card('race', r.id, r.name, 'Race'))];
   const select = (key, label, options, all) => `<label>${label}<select data-draft="${key}" data-rerender><option value="">${all}</option>${options.map((o) => `<option ${ui.drafts[key] === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
   const level = (key, label) => `<label>${label}<input type="number" inputmode="numeric" min="1" max="15" data-draft="${key}" data-rerender value="${esc(ui.drafts[key] || '')}"></label>`;
-  const filters = [cls.length > 1 && select('libCls', 'Class', cls, 'All'), groups.length > 1 && select('libGroup', { spells: 'God or element', items: 'Category' }[sec] || 'Kind', groups, 'All'),
+  const filters = [cls.length > 1 && select('libCls', 'Class', cls, 'All'), groups.length > 1 && select('libGroup', { spells: 'God or element', items: 'Category', mounts: 'Type' }[sec] || 'Kind', groups, 'All'),
     leveled && level('libMin', 'Level from'), leveled && level('libMax', 'Level to')].filter(Boolean);
   return `${filters.length ? `<section class="card"><div class="sw-fields">${filters.join('')}</div>${DRAFTS.some((k) => ui.drafts[k]) ? '<button class="chip" data-act="libClear">Clear</button>' : ''}</section>` : ''}
   <section class="card"><h3>${N(found.length + pages.length)} ${sec ? `in ${secName(sec)}` : 'found'}</h3>
@@ -143,11 +143,25 @@ function body(r) {
     const f = r.of;
     return `${factList([f.prer && ['Needs', f.prer], f.use && ['Use', f.use], f.appl && ['Applies to', f.appl], f.risk && ['Risk', f.risk]].filter(Boolean))}<p class="small">${para(f.text)}</p><p class="muted small">${esc(f.src)}</p>`;
   }
+  if (r.sec === 'work') return `<p class="small">${para(r.of.text)}</p><p class="muted small">${esc(r.of.src)}</p>`;
   return entryBody(r.of);
+}
+
+/** A mount: the numbers at every level, then its skills. */
+export function mountBody(m) {
+  const facts = [['Buy', `${N(m.buy)}G${m.rep ? ` + ${m.rep} reputation` : ''}`], ['Rent', m.rent ? `${N(m.rent)}G` : 'Purchase only'], m.medicine && ['Restore a section', `${N(m.medicine)}G`],
+    ['Rider level', `${m.lvl} to ${m.maxLvl}`], ['Movement', m.move], ['Weak Point', m.weak], ['Intelligence', m.intel], ['Perception', m.perc], ['Languages', m.lang], m.parts && ['Sections', m.parts], m.main && ['Main section', m.main]].filter(Boolean);
+  const cell = (x) => esc(x ?? '—');
+  return `${factList(facts)}
+    <div class="mon-scroll"><table class="mon-table"><tr><th>Level</th><th>Acc</th><th>Dmg</th><th>Eva</th><th>Def</th><th>HP</th><th>MP</th><th>Fort</th><th>Will</th></tr>
+    ${m.table.map((t) => t.rows.map((r, i) => `<tr><td>${i ? '' : `<b>${t.level}</b> `}${t.rows.length > 1 ? `<span class="small">${esc(r.style)}</span>` : ''}</td><td>${cell(r.acc)}</td><td>${cell(r.dmg)}</td><td>${cell(r.eva)}</td><td>${cell(r.def)}</td><td>${cell(r.hp)}</td><td>${cell(r.mp)}</td><td>${cell(r.fort)}</td><td>${cell(r.will)}</td></tr>`).join('')).join('')}</table></div>
+    <p class="small">${para(m.text)}</p><p class="small">${para(m.look || '')}</p>${m.note ? `<p class="muted small">${esc(m.note)}</p>` : ''}
+    <p class="muted small">${esc([m.group, m.src, m.see && `see also ${m.see}`].filter(Boolean).join(' · '))}</p>`;
 }
 
 /** A spell, technique, song, evocation or stunt in full. */
 export function entryBody(e) {
+  if (e.kind === 'mount') return mountBody(e);
   const c = SW.pc();
   const can = L.caster(c.build, e);
   const cost = L.mpCost(e);
