@@ -15,6 +15,8 @@ import { importMonsters, monsters } from '../swmonsters.js';
 import * as SWB from '../swbuilder.js';
 import { resultCard, doCheck, rollHit, rollDmg } from './swrolls.js';
 import * as playView from './swplay.js';
+import * as libView from './swlibrary.js';
+import { importLibrary } from '../swlibrary.js';
 import * as monView from './swmonsters.js';
 import * as buildView from './swbuilder.js';
 
@@ -25,12 +27,12 @@ const d = (key) => esc(ui.drafts[key] ?? '');
 const field = (key, label, hint = '') => `<label>${label}
   <input type="number" inputmode="numeric" data-draft="${key}" value="${d(key)}" placeholder="${hint}"></label>`;
 
-const TABS = [['rolls', '⚔️ Rolls'], ['sheet', '📜 Characters'], ['monsters', '👹 Monsters']];
+const TABS = [['rolls', '⚔️ Rolls'], ['sheet', '📜 Characters'], ['library', '📚 Library'], ['monsters', '👹 Monsters']];
 
 export function render() {
   const tab = ui.swTab || 'rolls';
-  return `<div class="segmented">${TABS.map(([id, label]) => `<button class="${id === tab ? 'on' : ''}" data-act="swTab" data-id="${id}">${label}</button>`).join('')}</div>
-  ${tab === 'monsters' ? monView.render() : tab === 'sheet' ? buildView.render() : renderRolls()}`;
+  return `<div class="segmented">${TABS.map(([id, label]) => `<button class="${id === tab ? 'on' : ''}" data-act="swTab" data-id="${id}"><span class="ico">${label.split(' ')[0]} </span>${label.split(' ')[1]}</button>`).join('')}</div>
+  ${tab === 'monsters' ? monView.render() : tab === 'library' ? libView.render() : tab === 'sheet' ? buildView.render() : renderRolls()}`;
 }
 
 /** Fields that react as soon as they change (called by app.js). */
@@ -128,6 +130,7 @@ export const actions = {
   ...monView.actions,
   ...buildView.actions,
   ...playView.actions,
+  ...libView.actions,
   swTab: (el) => { ui.swTab = el.dataset.id; ui.monId = null; ui.swbEdit = false; document.getElementById('main').scrollTop = 0; emit(); },
   pickPc: (el) => { SW.play().active = el.dataset.id; ui.results.swordworld = null; ui.swbEdit = false; save('swPlay'); emit(); },
   addPc: async () => {
@@ -184,8 +187,9 @@ export const actions = {
       const rows = SW.importPowers(file);
       const { added, kept } = importMonsters(Array.isArray(file.monsters) ? file.monsters : []);
       const built = SWB.importBuilder(file.builder);
-      if (!rows && !added && !kept && !built) throw new Error('Nothing to import in that file.');
-      toast(`${rows} Power rows, ${added} monsters${kept ? ` (kept ${kept} you changed)` : ''}${built ? `, ${built.classes} classes, ${built.feats} feats, ${built.gear} items` : ''}`);
+      const entries = importLibrary(file.library);
+      if (!rows && !added && !kept && !built && !entries) throw new Error('Nothing to import in that file.');
+      toast(`${rows} Power rows, ${added} monsters${kept ? ` (kept ${kept} you changed)` : ''}${built ? `, ${built.classes} classes, ${built.feats} feats, ${built.gear} items` : ''}${entries ? `, ${entries} spells and techniques` : ''}`);
       emit();
     } catch (e) { toast(e.message); }
   },

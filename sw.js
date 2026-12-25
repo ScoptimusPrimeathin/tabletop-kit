@@ -11,7 +11,7 @@
 // (Your saved data is in IndexedDB, not this cache, so it's safe.)
 // =============================================================
 
-const VERSION = 'tk-v0.8.7';
+const VERSION = 'tk-v0.8.8';
 
 const FILES = [
   './',
@@ -39,6 +39,7 @@ const FILES = [
   './js/swmonsters.js',
   './js/swbuilder.js',
   './js/swplay.js',
+  './js/swlibrary.js',
   './js/games.js',
   './js/names.js',
   './js/letstalk.js',
@@ -53,6 +54,7 @@ const FILES = [
   './js/views/swmonsters.js',
   './js/views/swbuilder.js',
   './js/views/swplay.js',
+  './js/views/swlibrary.js',
   './js/views/swrolls.js',
   './js/ui.js',
   './js/data/tarot.js',

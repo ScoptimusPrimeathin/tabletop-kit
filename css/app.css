@@ -426,3 +426,14 @@ ul.list li span { flex: 1; }
 .swp-bar { flex: 1; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
 .swp-bar > span { display: block; height: 100%; background: var(--accent); }
 .sheet-body .wide { margin-top: 8px; }
+
+/* ---------- Sword World library (v0.8.8) ---------- */
+.swl-title { margin: 0; font-size: 1.25rem; text-align: right; }
+.swl-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px 12px; margin: 8px 0; }
+.swl-facts > div { min-width: 0; }
+.swl-facts dt { color: var(--muted); font-size: 0.8rem; }
+.swl-facts dd { margin: 0; overflow-wrap: anywhere; }
+.swl-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.swl-table th, .swl-table td { text-align: left; padding: 5px 6px 5px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+/* Four tabs on a phone: the words fit without their icons. */
+@media (max-width: 480px) { .segmented .ico { display: none; } }
