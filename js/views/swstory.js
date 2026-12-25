@@ -57,19 +57,21 @@ export function storyPage(c) {
 }
 
 function typeCard(s, t) {
-  const list = S.CATEGORIES.map(([cat, name]) => `<h4>${name}</h4>${S.tables().types.filter((x) => x.cat === cat).map((x) => `<button class="mon-row ${x.id === s.type ? 'swb-on' : ''}" data-act="styType" data-id="${esc(x.id)}">
+  const list = S.CATEGORIES.map(([cat, name]) => `<h4>${name}</h4>${S.allTypes().filter((x) => x.cat === cat).map((x) => `<button class="mon-row ${x.id === s.type ? 'swb-on' : ''}" data-act="styType" data-id="${esc(x.id)}">
     <span class="grow"><b>${x.id === s.type ? '✓ ' : ''}${esc(x.name)}</b> <span class="muted small">${esc(classLine(x))}</span><br><span class="muted small">${esc(x.about || '')}</span></span></button>`).join('')}`).join('');
   return `<section class="card"><h3>1. Type${t ? `: ${esc(t.name)}` : ''}</h3>
     ${t ? `<p class="muted small">${esc(classLine(t))}</p><details class="help"><summary>Change type</summary>${list}</details>` : `<p class="muted small">What the character is good at. It sets the main class.</p>${list}`}</section>`;
 }
-const classLine = (t) => `${t.primary.join(' ')}${t.sub ? `, ${t.sub.options.length > 1 ? 'a wizard class' : t.sub.options[0]} ${t.sub.lvl}` : ''}, ${t.xp.toLocaleString('en-US')} XP left`;
+const classLine = (t) => `${t.mains ? t.mains.map((m) => `${m[0]} ${m[1]}`).join(' or ') : t.primary.join(' ')}${t.sub ? `, ${t.sub.options.length > 1 ? 'a wizard class' : t.sub.options[0]} ${t.sub.lvl}` : ''}, ${[...new Set((t.mains || [[0, 0, t.xp]]).map((m) => m[2].toLocaleString('en-US')))].join(' or ')} XP left`;
 
 function raceCard(s, t) {
   const magic = S.magicOptions(s);
+  const mains = S.mainOptions(s);
   const r = S.raceRow(s);
   return `<section class="card"><h3>2. Race${r ? `: ${esc(B.raceById(s.race)?.name)}` : ''}</h3>
     <div class="chip-row">${t.races.map((x) => `<button class="chip ${x.race === s.race ? 'primary' : ''}" data-act="styRace" data-id="${esc(x.race)}">${esc(B.raceById(x.race)?.name || x.race)}</button>`).join('')}</div>
     ${r ? `<p class="muted small">Skill ${r.base[0]} · Body ${r.base[1]} · Mind ${r.base[2]} · ${esc(B.raceById(s.race).abilities.map((a) => a.name).join(', '))}</p>` : '<p class="muted small">These races suit the type.</p>'}
+    ${mains.length ? `<label>Main class<select data-sty="main">${mains.map((m) => option(m, m, m === t.primary[0])).join('')}</select></label>` : ''}
     ${s.race && magic.length ? `<label>Wizard class<select data-sty="magic">${option('', 'Choose…', !s.magic)}${magic.map((m) => option(m, m, m === s.magic)).join('')}</select></label>` : ''}
     ${s.race === 'meria' ? `<label>Lifespan<select data-sty="long">${option('', 'Short-lived (about 10 years)', !s.long)}${option('1', 'Long-lived (about 300 years)', s.long)}</select></label>` : ''}
     ${s.race === 'nightmare' ? `<label>Ages like<select data-sty="coef">${[1, 1.5, 2, 2.5, 3].map((n) => option(n, n === 1 ? 'a Human' : `a Human, ${n} times slower`, s.coef === n)).join('')}</select></label>` : ''}</section>`;
@@ -89,29 +91,34 @@ const catSelect = (feat, value, name, attrs = '') => {
 };
 
 function lifeCard(s) {
-  const t = S.tables(); const l = s.life;
+  const l = s.life;
   const a = S.ages(s);
+  const kinds = S.kinds(s);
   const more = S.moreTable(s);
   const from = S.origins(s);
   const child = S.childRow(s);
   const adol = l.adol && S.adolTable(s)?.rows[l.adol.row];
+  const feat = S.adolFeat(s);
+  const other = S.adolFeats(s);
   const yearly = (h, key) => (h ? `at age ${S.ageText(a[key])}` : '');
   return `<section class="card"><h3>3. Life so far</h3>
     <div class="row">${S.blanks(s).length ? `<button class="grow primary" data-act="styRest">🎲 ${Object.keys(l).length ? "Roll what's open" : 'Roll my whole life'}</button>` : ''}
       ${Object.keys(l).length ? '<button class="grow" data-act="styLife">🎲 A whole new life</button>' : ''}</div>
+    ${S.canBeVagrant() ? `<label class="toggle"><input type="checkbox" data-act="styVagrant" ${s.vagrant ? 'checked' : ''}><span>Vagrant <span class="muted small">Outside the Adventurer's Guild. Can take Vagrant feats and has other reasons to leave.</span></span></label>` : ''}
     ${part('Childhood home', S.envRow(s), 'env')}
+    ${kinds.length ? `<label>Parents<select data-sty="kind">${option('', 'Rolled with the home', !S.kindOf(s))}${kinds.map((k) => option(k, k, k === S.kindOf(s))).join('')}</select></label>` : ''}
     ${from.length > 1 && l.env != null ? `<div class="row spread"><span class="small">Parents: <b>${esc(from[l.origin]?.name || '')}</b></span><button class="chip" data-act="styRoll" data-id="origin">🎲</button></div>` : ''}
     ${more ? part(more.name, more.rows[l.more], 'more', null, { note: s.race === 'nightmare' && l.more == null ? 'Only if they were locked away.' : '' }) : ''}
     ${part('Childhood: sets the ability scores', child, 'child', null, { note: child ? esc(child.lean) : '' })}
     ${part(`First event ${yearly(l.h1, 'h1')}`, eventName(l.h1), 'h1')}
-    ${S.singleMinded(s) ? `<div class="swb-item"><span class="muted small">Youth</span><br><b>${esc(t.single.name)}</b><p class="small">${esc(t.single.text)}</p></div>` : youthPart(s, 'Youth: can bring another class', l.juv, 'juv')}
+    ${S.singleMinded(s) ? `<div class="swb-item"><span class="muted small">Youth</span><br><b>${esc(S.singleMinded(s).name)}</b><p class="small">${esc(S.singleMinded(s).text)}</p></div>` : youthPart(s, 'Youth: can bring another class', l.juv, 'juv')}
     ${part(`Second event ${yearly(l.h2, 'h2')}`, eventName(l.h2), 'h2')}
-    ${child ? part('Coming of age: the first combat feat', adol, 'adol', null, { extra: adol ? `<p>Feat: <b>${esc(B.featName(B.featById(adol.feat), adol.pick || l.adol.pick))}</b><br><span class="muted small">${esc(B.featById(adol.feat).sum || '')}</span></p>${adol.pick ? '' : catSelect(adol.feat, l.adol.pick, 'adolPick')}` : '' })
+    ${child ? part('Coming of age: the first combat feat', adol, 'adol', null, { extra: adol ? `${other.length > 1 ? `<div class="chip-row">${other.map((x) => `<button class="chip ${x.alt === feat.alt ? 'primary' : ''}" data-act="styAlt" data-id="${x.alt}">${esc(B.featName(B.featById(x.feat), ''))}</button>`).join('')}</div>` : ''}<p>Feat: <b>${esc(B.featName(B.featById(feat.feat), feat.pick || l.adol.pick))}</b><br><span class="muted small">${esc(B.featById(feat.feat).sum || '')}</span></p>${feat.pick ? '' : catSelect(feat.feat, l.adol.pick, 'adolPick')}` : '' })
     : '<div class="swb-item"><span class="muted small">Coming of age: roll a childhood first</span></div>'}
     ${s.later.map((h, i) => (h.go === 'juvenile' ? youthPart(s, `At age ${S.ageText(a.later[i])}: something new to learn`, h, 'later', i) : part(`Another event at age ${S.ageText(a.later[i])}`, eventName(h), 'later', i))
       + `<button class="chip" data-act="styDrop" data-i="${i}">Remove this event</button>`).join('')}
     <button class="chip" data-act="styMore" ${l.h2 ? '' : 'disabled'}>＋ One more event before setting out</button>
-    ${part('Why they went on an adventure', l.why && t.why.rows[l.why.row], 'why', null, { note: l.why ? `Sets out at age ${S.ageText(a.why)}.${a.human > S.START_AGE[1] + 0.5 || a.human < S.START_AGE[0] ? ` The book suggests 15 to 50 in human years; this is about ${Math.round(a.human)}. Roll an event again, or change the age later.` : ''}` : '' })}
+    ${part(s.vagrant ? 'Why they became a Vagrant' : 'Why they went on an adventure', l.why && S.whyTable(s).rows[l.why.row], 'why', null, { note: l.why ? `Sets out at age ${S.ageText(a.why)}.${a.human > S.START_AGE[1] + 0.5 || a.human < S.START_AGE[0] ? ` The book suggests 15 to 50 in human years; this is about ${Math.round(a.human)}. Roll an event again, or change the age later.` : ''}` : '' })}
   </section>`;
 }
 
@@ -124,21 +131,21 @@ function youthPart(s, title, at, act, i = null) {
 
 /** Ability scores as they will be. */
 function scoreCard(s) {
-  const base = S.raceRow(s).base; const ab = S.childRow(s).ab;
+  const base = S.raceRow(s).base; const ab = S.childRow(s).ab; const more = S.raceBonus(s);
   const { classes, left } = S.classesOf(s);
   return `<section class="card"><h3>Ability scores</h3>
-    <div class="swb-grid swb-six">${B.ABILITIES.map(([, n, k], i) => { const v = base[k] + ab[i] + (s.level === 4 ? s.growth[i] : 0); return `<div class="swb-tile"><span class="muted small">${n}</span><b>${v}</b><span class="small">${SW.signed(Math.floor(v / 6))}</span></div>`; }).join('')}</div>
+    <div class="swb-grid swb-six">${B.ABILITIES.map(([, n, k], i) => { const v = base[k] + ab[i] + more[i] + (s.level === 4 ? s.growth[i] : 0); return `<div class="swb-tile"><span class="muted small">${n}</span><b>${v}</b><span class="small">${SW.signed(Math.floor(v / 6))}</span></div>`; }).join('')}</div>
     <p>${esc((s.level === 4 ? S.finalClasses(s) : classes).map((x) => x.join(' ')).join(', '))}${s.level === 2 ? ` <span class="muted small">${left} XP left</span>` : ''}</p></section>`;
 }
 
 function fourCard(s) {
   const list = S.patterns(s);
   const { classes } = S.classesOf(s);
-  const p = S.tables().four.patterns[s.pattern];
+  const p = S.tables(s).four.patterns[s.pattern];
   const third = p && p.lv[2] ? S.supportOptions(s) : [];
   const sum = s.growth.reduce((n, x) => n + x, 0);
   const row = (x) => [`${classes[0][0]} ${x.lv[0]}`, `${classes[1][0]} ${x.lv[1]}`, x.lv[2] ? `${classes[2]?.[0] || 'a new class'} ${x.lv[2]}` : ''].filter(Boolean).join(', ');
-  const suggested = (S.tables().four.feats[s.type] || []).map((f) => (Array.isArray(f) ? { id: f[0], pick: f[1] } : { id: f, pick: '' }));
+  const suggested = S.suggestedFeats(s).map((f) => (Array.isArray(f) ? { id: f[0], pick: f[1] } : { id: f, pick: '' }));
   return `<section class="card"><h3>4. Growing to level 4</h3>
     <h4>Ability growth: ${sum} of 5</h4><p class="muted small">Raise five scores by 1, or one by 2 and three by 1.</p>
     ${B.ABILITIES.map(([, n], i) => `<div class="counter"><span class="cname">${n}</span><button class="round" data-act="styGrow" data-i="${i}" data-d="-1" aria-label="${n}: one fewer">−</button><span class="cval">${s.growth[i]}</span><button class="round" data-act="styGrow" data-i="${i}" data-d="1" aria-label="${n}: one more">＋</button></div>`).join('')}
@@ -176,7 +183,7 @@ function gearCard(s) {
 /** A list of rows to tap. `rows` = [{ row, i, off }]; done(i) gets the answer. */
 function chooser(title, rows, done) {
   const el = sheet(title, rows.map(({ row, i, off }) => `<button class="mon-row" data-take="${i}" ${off ? 'disabled' : ''}><span class="mon-level">${row.r ? span(row.r) : ''}</span>
-    <span class="grow"><b>${esc(row.name || '')}</b>${row.lean ? ` <span class="muted small">${esc(row.lean)}</span>` : ''}${row.cls ? ` <span class="muted small">${esc(row.cls)}, ${row.xp} XP</span>` : ''}${row.feat ? ` <span class="muted small">${esc(B.featName(B.featById(row.feat), row.pick))}</span>` : ''}
+    <span class="grow"><b>${esc(row.name || '')}</b>${row.origin ? ` <span class="muted small">${esc(row.origin)}</span>` : ''}${row.lean ? ` <span class="muted small">${esc(row.lean)}</span>` : ''}${row.cls ? ` <span class="muted small">${esc(row.cls)}, ${row.xp} XP</span>` : ''}${row.feat ? ` <span class="muted small">${esc(B.featName(B.featById(row.feat), row.pick))}</span>` : ''}
     ${row.ab ? `<br><span class="small">${B.ABILITIES.map(([, n], k) => `${n.slice(0, 3)} ${row.ab[k]}`).join(' · ')}</span>` : ''}${row.text || row.does ? `<br><span class="muted small">${esc(S.tidy(row.text) || row.does)}</span>` : ''}</span></button>`).join(''));
   el.addEventListener('click', (e) => {
     const t = e.target.closest('[data-take]');
@@ -216,13 +223,13 @@ function chooseEvent(s, h, put) {
 }
 
 function choose(key, i) {
-  const s = draft(); const l = s.life; const t = S.tables();
+  const s = draft(); const l = s.life;
   const set = (k, after) => (n) => { l[k] = n; after?.(); keep(); };
-  if (key === 'env') chooser('Childhood home', all(t.env[s.race].rows), set('env', () => S.settle(s)));
+  if (key === 'env') chooser('Childhood home', all(S.homes(s)), set('env', () => S.settle(s)));
   if (key === 'more') chooser(S.moreTable(s).name, all(S.moreTable(s).rows), set('more'));
   if (key === 'child') chooser('Childhood', all(S.childTable(s).rows, (r) => S.childOk(s, r)), set('child', () => S.afterChild(s)));
-  if (key === 'adol') chooser('Coming of age', all(S.adolTable(s).rows), (row) => { l.adol = { row, pick: '' }; S.noDouble(s); keep(); });
-  if (key === 'why') chooser('Why adventure?', all(t.why.rows), (row) => { if (!l.why) S.roll(s, 'why'); l.why.row = row; keep(); });
+  if (key === 'adol') chooser('Coming of age', all(S.adolTable(s).rows), (row) => { S.takeAdol(s, row); keep(); });
+  if (key === 'why') chooser(s.vagrant ? 'Why become a Vagrant?' : 'Why adventure?', all(S.whyTable(s).rows), (row) => { if (!l.why) S.roll(s, 'why'); l.why.row = row; keep(); });
   if (key === 'juv') chooseYouth(s, l.juv, (y) => { l.juv = y; });
   if (key === 'h1' || key === 'h2') { if (!l[key]) S.roll(s, key); chooseEvent(s, l[key], (h) => { l[key] = h; }); }
   if (key === 'later') chooseEvent(s, s.later[i], (h) => { s.later[i] = h; S.forget(s, []); });
@@ -235,9 +242,11 @@ const NAME_KINDS = [['m', 'Masculine'], ['f', 'Feminine']];
 function openNames() {
   const c = SW.pc();
   const race = c.build.race || c.build.story?.race || 'human';
+  const given = !!S.givenName(race);
   const el = sheet('Name ideas', '<div id="sty-names"></div><button class="wide" data-again>🎲 More</button>');
   const draw = () => {
-    el.querySelector('#sty-names').innerHTML = NAME_KINDS.map(([k, label]) => `<h4>${label}</h4><div class="chip-row">${Array.from({ length: 4 }, () => { const n = `${S.randomName(race, k)} ${S.randomName(race, 's')}`; return `<button class="chip" data-name="${esc(n)}">${esc(n)}</button>`; }).join('')}</div>`).join('');
+    el.querySelector('#sty-names').innerHTML = NAME_KINDS.map(([k, label]) => `<h4>${label}</h4><div class="chip-row">${Array.from({ length: 4 }, () => { const n = `${S.randomName(race, k)} ${S.randomName(race, 's')}`; return `<button class="chip" data-name="${esc(n)}">${esc(n)}</button>`; }).join('')}</div>`).join('')
+      + (given ? `<h4>Given by other Barbarous</h4><div class="chip-row">${Array.from({ length: 4 }, () => { const n = S.givenName(race); return `<button class="chip" data-name="${esc(n.name)}">${esc(n.name)} <span class="small">${esc(n.mean)}</span></button>`; }).join('')}</div>` : '');
   };
   draw();
   el.addEventListener('click', (e) => {
@@ -288,6 +297,13 @@ export const actions = {
   styLevel: edit((s, el) => { s.level = +el.dataset.id; S.forget(s, []); if (s.level === 4 && !S.growthOk(s)) S.autoGrowth(s); }),
   styType: edit((s, el) => { S.pickType(s, el.dataset.id); goTop(); }),
   styRace: edit((s, el) => S.pickRace(s, el.dataset.id)),
+  styVagrant: edit((s, el) => {
+    s.vagrant = el.checked;
+    if (!s.vagrant && s.life.adol?.alt === 'vagrant') Object.assign(s.life.adol, { alt: '', pick: '' });
+    delete s.life.why; // the other list of reasons
+    s.set = null; S.noDouble(s);
+  }),
+  styAlt: edit((s, el) => { Object.assign(s.life.adol, { alt: el.dataset.id, pick: '' }); s.set = null; S.noDouble(s); }),
   styRest: edit((s) => S.rollRest(s)),
   styLife: async () => {
     if (!(await askConfirm('Roll a whole new life? The type and race stay.', 'Roll'))) return;
@@ -336,6 +352,8 @@ export const actions = {
 };
 
 const FIELDS = {
+  main: (s, v) => { s.main = v; S.forget(s, ['child', 'juv', 'adol']); },
+  kind: (s, v) => { if (v) { S.rollKind(s, v); s.set = null; } },
   magic: (s, v) => { s.magic = v; S.forget(s, ['juv']); },
   long: (s, v) => { s.long = !!v; },
   coef: (s, v) => { s.coef = +v; },

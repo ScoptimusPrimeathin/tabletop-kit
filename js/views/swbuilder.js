@@ -24,7 +24,7 @@ import { storyPage, storyEntry, graceCard } from './swstory.js';
 import { extras } from '../swextras.js';
 import { workCard, mountCard, tieCard } from './swextras.js';
 import * as F from '../swforms.js';
-import { formCard, sectionCards, skillCard, chooseField, swordCard, infusionPick, historyCard } from './swforms.js';
+import { formCard, sectionCards, skillCard, chooseField, swordCard, infusionPick, historyCard, kindText } from './swforms.js';
 import { fieldCards } from './swfield.js';
 import { daemonCard } from './swdaemon.js';
 import * as S from '../swschools.js';
@@ -114,6 +114,7 @@ function raceStep(c, b) {
       <p class="small">${para(r.text)}</p>
       ${r.abilities.map((a) => `<p class="small"><b>${esc(a.name)}</b><br>${para(a.text)}</p>`).join('')}
       ${(r.enhanced || []).map((a) => `<p class="small muted"><b>From level ${a.level}: ${esc(a.name)}</b><br>${para(a.text)}</p>`).join('')}
+      ${kindText(r)}
       <p class="small">Languages: ${esc(r.languages.map((l) => `${l.name}${l.speak && l.write ? '' : l.speak ? ' (spoken)' : ' (written)'}`).join(', '))}
         ${r.restricted?.length ? `<br>Can't learn: ${esc(r.restricted.join(', '))}` : ''}
         ${r.soulscars ? `<br>Soulscars: ${r.soulscars}` : ''}${r.cap ? `<br>Classes stop at level ${r.cap}` : ''}
@@ -458,7 +459,7 @@ function sheetPage(c) {
   ${daemonCard(c)}
   <section class="card"><div class="row spread"><h3>${esc(c.name)}</h3><button class="chip" data-act="renamePc">Rename</button></div>
     ${d.sections.length ? `<p class="small">These are the numbers of the <b>${esc(F.formOf(b).main.name)}</b>, the Main Section.</p>` : ''}
-    <p>${esc(d.race?.name || 'No race')}, level ${d.level}<br><span class="muted">${esc(classText(b))}</span></p>
+    <p>${esc(d.race?.name || 'No race')}${d.race?.kind ? ` (${esc(d.race.kind)})` : ''}, level ${d.level}<br><span class="muted">${esc(classText(b))}</span></p>
     ${bad.length ? `<p class="warn small">${bad.length} thing${bad.length > 1 ? 's' : ''} to check. ${editChip('finish', 'Show')}</p>` : ''}
     ${abilityGrid(d)}
     <div class="swb-grid">${tile('hp', 'HP', st.hp.value)}${tile('mp', 'MP', st.mp.value)}${tile('fort', 'Fortitude', st.fort.value)}${tile('will', 'Willpower', st.will.value)}

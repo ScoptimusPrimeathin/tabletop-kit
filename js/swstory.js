@@ -1,5 +1,5 @@
 // =============================================================
-// swstory.js — Sword World 2.5 story creation (v0.8.9)
+// swstory.js — Sword World 2.5 story creation (v0.8.9, second book v0.8.16)
 // -------------------------------------------------------------
 // Rolls a character's life and turns it into a finished sheet, at
 // level 2 or level 4. No screen code, and no book text: the tables
@@ -8,6 +8,11 @@
 //   Global   : state.sw.story = { types, env, child, juv, adol,
 //                happen, events, why, learn, sets, packs, extra,
 //                four, creeds, pride, bonds, names, gods, deeds, … }
+//              state.sw.story2 = the same kind of tables from a second book
+//                (Outlaw Profile). It holds only what differs, plus:
+//                addRaces    = new races for the first book's types
+//                whyVagrant, singleTypes, and `mains` on a type whose
+//                main class is a choice
 //   Campaign : on a character's sheet, pc.build.story = the choices
 //                described in newStory() below
 //              state.swPlay.grace = true when the roleplay bonus is
@@ -17,23 +22,42 @@
 // builds a fresh sheet from it. You can come back and make it again.
 //
 // A row of a table has r: [from, to], the dice results it covers.
-// Page numbers are the Character Building Book.
+// Page numbers are the Character Building Book, or Outlaw Profile (OP).
 // =============================================================
 
 import { state, save } from './state.js';
 import { rollDie } from './rng.js';
 import * as B from './swbuilder.js';
 
-export const tables = () => state.sw.story || null;
+let memo = {};
+/** Both books: `one` lists every type and race, `two` is the second book with the first filling its gaps. */
+function books() {
+  const a = state.sw.story || null;
+  const b = (a && state.sw.story2) || null;
+  if (memo.a === a && memo.b === b && memo.one) return memo;
+  if (!b) return (memo = { a, b, one: a, two: null });
+  const types = [...a.types.map((t) => ({ ...t, races: [...t.races, ...(b.addRaces?.[t.id] || [])] })), ...b.types];
+  memo = { a, b, one: { ...a, types, names: b.names }, two: { ...a, ...b, types } };
+  return memo;
+}
+const bookOf = (s) => books().one?.types.find((t) => t.id === s.type)?.book;
+/** The tables of the book a story's type comes from. */
+export const tables = (s) => (s && books().two && bookOf(s) ? books().two : books().one);
+/** The same for home and childhood: races only the second book has use its tables. */
+const place = (s) => (books().two && s.race && !books().one.env[s.race] ? books().two : tables(s));
+/** Every type, with the races your data knows. */
+export const allTypes = () => tables().types;
 
-/** Import the story part of a private data file. Returns how many types it held. */
-export function importStory(s) {
+/** Import the story parts of a private data file. Returns how many types they held. */
+export function importStory(s, second = null) {
   const need = ['types', 'adol', 'sets', 'packs', 'happen'];
   if (!s || !need.every((k) => Array.isArray(s[k]) && s[k].length)) return 0;
   if (!s.env || !s.child || !s.juv || !s.events || !s.why?.rows || !s.four) return 0;
   state.sw.story = s;
+  const fits = second && ['types', 'adol', 'sets', 'packs', 'extra', 'names'].every((k) => Array.isArray(second[k])) && second.env && second.child && second.juv;
+  if (fits) state.sw.story2 = second; else delete state.sw.story2;
   save('sw');
-  return s.types.length;
+  return s.types.length + (fits ? second.types.length : 0);
 }
 
 export const CATEGORIES = [['warrior', 'Warrior'], ['spy', 'Spy'], ['support', 'Remote Support'], ['magic', 'Magic Warrior']];
@@ -44,10 +68,13 @@ export const newStory = () => ({
   level: 2,       // 2 or 4
   type: '',       // id of a type
   race: '',
-  magic: '',      // the wizard class of a Magic Warrior or Magic Sworder
+  magic: '',      // the wizard class of a Magic Warrior, Magic Sworder or Spellpuncher
+  main: '',       // the main class, when the type leaves a choice ('' = the usual one)
+  vagrant: false, // outside the Adventurer's Guild: other feats, another reason
   long: false,    // Meria: the long-lived kind
   coef: 2,        // Nightmare: how slowly they age, 1 to 3
-  life: {},       // { env, more, origin, child, h1, juv, h2, adol, why } → see roll()
+  life: {},       // adol.alt = 'vagrant' or 'swap' when another feat was taken
+                  // { env, more, origin, child, h1, juv, h2, adol, why } → see roll()
   later: [],      // third and later happenings
   growth: [0, 0, 0, 0, 0, 0],
   pattern: null, support: '', feat: null, // level 4 only
@@ -56,7 +83,17 @@ export const newStory = () => ({
 });
 
 // ---------- looking things up ----------
-export const typeOf = (s) => tables().types.find((t) => t.id === s.type) || null;
+export function typeOf(s) {
+  const t = tables().types.find((x) => x.id === s.type) || null;
+  if (!t?.mains) return t;
+  const main = s.main || t.prefer?.[s.race]; // the book prefers one for some races
+  const [name, lv, left] = t.mains.find((m) => m[0] === main) || t.mains[0];
+  return { ...t, primary: [name, lv], xp: left };
+}
+/** Main classes to choose from, or [] when the type has just one. */
+export const mainOptions = (s) => (typeOf(s)?.mains || []).map((m) => m[0]);
+/** How tables refer to this character: "dragoon", and "dragoon:Fencer" for each class. */
+const tags = (s) => [s.type, ...classesOf(s).classes.map(([n]) => `${s.type}:${n}`)];
 export const raceRow = (s) => typeOf(s)?.races.find((r) => r.race === s.race) || null;
 /** Wizard classes this type and race can take as their second class. */
 export function magicOptions(s) {
@@ -67,10 +104,11 @@ export function magicOptions(s) {
 
 export function pickType(s, id) {
   if (s.type === id) return;
-  s.type = id;
+  const before = place(s);
+  s.type = id; s.main = '';
   if (!raceRow(s)) s.race = '';
   if (!magicOptions(s).includes(s.magic)) s.magic = '';
-  forget(s, ['child', 'juv', 'adol']);
+  forget(s, [...(place(s) === before && s.race ? [] : ['env', 'more', 'origin']), 'child', 'juv', 'adol']);
 }
 export function pickRace(s, id) {
   if (s.race === id) return;
@@ -81,6 +119,7 @@ export function pickRace(s, id) {
 /** Changing one answer clears the ones that depended on it. */
 export function forget(s, keys) {
   for (const k of keys) delete s.life[k];
+  fitAdol(s);
   if (keys.includes('juv')) s.later = s.later.map((h) => (h.go === 'juvenile' ? { ...h, row: null, learned: null } : h));
   Object.assign(s, { pattern: null, support: '', set: null, packs: {}, extra: null });
 }
@@ -98,14 +137,15 @@ function rollAllowed(rows, ok) {
 }
 
 // ---------- the tables of a character's life ----------
-export const childTable = (s) => tables().child[s.race]?.[typeOf(s)?.cat] || null;
-export const childOk = (s, row) => !row.no?.includes(s.type);
+export const homes = (s) => place(s).env[s.race]?.rows || [];
+export const childTable = (s) => place(s).child[s.race]?.[typeOf(s)?.cat] || null;
+export const childOk = (s, row) => { const mine = tags(s); return !row.no?.some((x) => mine.includes(x)); };
 export const childRow = (s) => childTable(s)?.rows[s.life.child] || null;
-export const envRow = (s) => tables().env[s.race]?.rows[s.life.env] || null;
+export const envRow = (s) => homes(s)[s.life.env] || null;
 
 /** The extra table that goes with a race's childhood home, when it applies (p. 76, 81, 82). */
 export function moreTable(s) {
-  const t = tables().env[s.race];
+  const t = place(s).env[s.race];
   if (!t?.more) return null;
   // Human nobles are sent to it by their row. Nightmares use it if they were locked away.
   if (s.race === 'human') return new RegExp(`“${t.more.name.split(' ')[0]}`).test(envRow(s)?.text || '') ? t.more : null;
@@ -121,6 +161,18 @@ export function origins(s) {
   });
 }
 
+/** The home table can also decide what kind of a race someone is, such as a Weakling's parents (OP p. 71). */
+export const kindOf = (s) => envRow(s)?.origin || '';
+export const kinds = (s) => [...new Set(homes(s).map((r) => r.origin).filter(Boolean))];
+/** Choose the kind, then roll its second column. */
+export function rollKind(s, kind) {
+  const n = d66();
+  s.life.env = homes(s).findIndex((r) => r.origin === kind && n >= r.or[0] && n <= r.or[1]);
+  settle(s);
+}
+/** What the race adds to each ability score, in the usual order. */
+export const raceBonus = (s) => { const fx = B.raceOf({ race: s.race, choice: kindOf(s) })?.fx || []; return B.ABILITIES.map(([k]) => fx.filter((e) => e.stat === k).reduce((n, e) => n + e.n, 0)); };
+
 /** The classes known before growing up, and the XP left over. */
 function start(s) {
   const t = typeOf(s);
@@ -135,9 +187,13 @@ export function classesOf(s) {
   for (const x of youths(s)) if (x.learned) { now.classes.push([x.row.cls, 1]); now.left -= x.row.xp; }
   return now;
 }
-export const juvTable = (s) => tables().juv[typeOf(s)?.cat === 'support' ? 'support' : 'warrior'];
-/** Magic Warriors have no time for anything else (p. 104). */
-export const singleMinded = (s) => s.type === 'magic-warrior';
+export const juvTable = (s) => tables(s).juv[typeOf(s)?.cat === 'support' ? 'support' : 'warrior'];
+/** Magic Warriors, and most types of the second book, have no time for anything else (p. 104, OP p. 96–97). */
+export function singleMinded(s) {
+  const t = tables(s);
+  if (!bookOf(s)) return s.type === 'magic-warrior' ? t.single : null;
+  return t[t.singleTypes?.[s.type]] || null;
+}
 
 /** Every youth experience in order, with whether it brought its class. */
 export function youths(s) {
@@ -167,8 +223,32 @@ export const learnTable = (cls) => tables().learn[cls] || null;
 /** The table that gives the first combat feat (p. 106–109). */
 export function adolTable(s) {
   const lean = childRow(s)?.lean;
-  return tables().adol.find((t) => t.types.includes(s.type) && (!t.leans.length || t.leans.includes(lean))) || null;
+  const mine = tags(s);
+  const list = tables(s).adol;
+  const any = list.filter((t) => t.types.some((x) => mine.includes(x)));
+  return any.find((t) => !t.leans.length || t.leans.includes(lean))
+    // Gaps in the book: a Spellpuncher's durable childhood, and a Beastmaster without one of the classes it names.
+    || any[0] || list.find((t) => t.types.some((x) => x.startsWith(`${s.type}:`))) || null;
 }
+/** Another class can mean another table. Then the old result no longer counts. */
+export function fitAdol(s) {
+  const a = s.life.adol;
+  if (a?.from != null && a.from !== tables(s).adol.indexOf(adolTable(s))) delete s.life.adol;
+}
+export const takeAdol = (s, row) => { s.life.adol = { row, pick: '', from: tables(s).adol.indexOf(adolTable(s)) }; noDouble(s); };
+/** The feats a result offers: [{ alt, feat, pick }]. Vagrants may take the other one (OP p. 98–101). */
+export function adolFeats(s) {
+  const row = s.life.adol && adolTable(s)?.rows[s.life.adol.row];
+  if (!row) return [];
+  const out = [{ alt: '', feat: row.feat, pick: row.pick || '' }];
+  if (row.vagrant && s.vagrant) out.push({ alt: 'vagrant', feat: row.vagrant, pick: '' });
+  if (row.swap && classesOf(s).classes.some(([n]) => n === row.swap.cls)) out.push({ alt: 'swap', feat: row.swap.feat, pick: '' });
+  return out;
+}
+/** The one taken, or null. */
+export const adolFeat = (s) => { const all = adolFeats(s); return all.find((x) => x.alt === (s.life.adol.alt || '')) || all[0] || null; };
+export const whyTable = (s) => (s.vagrant && books().two?.whyVagrant) || tables(s).why;
+export const canBeVagrant = () => !!books().two?.whyVagrant;
 
 // ---------- rolling a life ----------
 /** Roll a happening: which table, then what happened. */
@@ -191,16 +271,16 @@ export function fillEvent(h) {
 
 /** Roll one part of a life. Later parts that hang on it are cleared. */
 export function roll(s, key) {
-  const t = tables(); const l = s.life;
-  if (key === 'env') { l.env = rollOn(t.env[s.race].rows); settle(s); }
+  const l = s.life;
+  if (key === 'env') { l.env = rollOn(homes(s)); settle(s); }
   else if (key === 'more') l.more = rollOn(moreTable(s).rows);
   else if (key === 'origin') l.origin = rollOn(origins(s));
   else if (key === 'child') { l.child = rollAllowed(childTable(s).rows, (r) => childOk(s, r)); afterChild(s); }
   else if (key === 'h1') l.h1 = happening(1);
   else if (key === 'h2') l.h2 = happening(2);
   else if (key === 'juv') l.juv = rollYouth(s, l.juv);
-  else if (key === 'adol') { l.adol = { row: rollOn(adolTable(s).rows), pick: '' }; noDouble(s); }
-  else if (key === 'why') l.why = { row: rollOn(t.why.rows), age: twoD() };
+  else if (key === 'adol') takeAdol(s, rollOn(adolTable(s).rows));
+  else if (key === 'why') l.why = { row: rollOn(whyTable(s).rows), age: twoD() };
 }
 /** The level 3 feat can't be the one from coming of age. */
 export const sameFeat = (s, id, pick) => { const [first] = s.life.adol ? knownFeats(s) : []; return !!first && first.id === id && (!B.featById(id).pick || (!!pick && first.pick === pick)); };
@@ -230,6 +310,7 @@ export function addLater(s) {
   const h = happening(s.later.length + 3);
   s.later.push(h);
   if (h.go === 'juvenile') Object.assign(h, rollYouth(s, h) || { row: null });
+  fitAdol(s);
 }
 export function rerollLater(s, i) {
   const h = happening(i + 3);
@@ -264,7 +345,7 @@ export function rollLife(s) {
  * Runefolk live their first two happenings in months.
  */
 export function ages(s) {
-  const life = tables().life;
+  const { life } = books().two || tables();
   const [adult, coef] = life[s.race === 'meria' && s.long ? 'meriaLong' : s.race] || [15, 1];
   const c = coef ?? s.coef ?? 2;
   const out = {};
@@ -287,15 +368,17 @@ const track = (cls) => B.classByName(cls)?.track;
 export function patterns(s) {
   const [main, sub] = classesOf(s).classes;
   if (!main || !sub) return [];
-  return tables().four.patterns.map((p, i) => ({ ...p, i })).filter((p) => p.main === track(main[0]) && p.sub === track(sub[0]));
+  return tables(s).four.patterns.map((p, i) => ({ ...p, i })).filter((p) => p.main === track(main[0]) && p.sub === track(sub[0]));
 }
 /** Third classes you can start at level 4, unless youth already gave one. */
 export function supportOptions(s) {
   const { classes } = classesOf(s);
   if (classes[2]) return [classes[2][0]];
   const no = B.raceById(s.race)?.restricted || [];
-  return tables().four.support.filter((c) => !classes.some(([n]) => n === c) && !no.includes(c));
+  return tables(s).four.support.filter((c) => !classes.some(([n]) => n === c) && !no.includes(c));
 }
+/** The two feats the book suggests for this type at level 3. */
+export const suggestedFeats = (s) => { const f = tables(s).four.feats; return f[tags(s).reverse().find((x) => f[x])] || []; };
 /** Five points: five scores +1, or one +2 and three +1. */
 export function growthOk(s) {
   const g = [...s.growth].sort((a, b) => b - a).join('');
@@ -303,38 +386,38 @@ export function growthOk(s) {
 }
 /** Five scores +1, leaving out the lowest one. */
 export function autoGrowth(s) {
-  const base = raceRow(s)?.base; const ab = childRow(s)?.ab;
+  const base = raceRow(s)?.base; const ab = childRow(s)?.ab; const more = raceBonus(s);
   if (!base || !ab) return;
-  const score = ab.map((x, i) => x + base[B.ABILITIES[i][2]]);
+  const score = ab.map((x, i) => x + base[B.ABILITIES[i][2]] + more[i]);
   const low = score.indexOf(Math.min(...score));
   s.growth = score.map((_, i) => (i === low ? 0 : 1));
 }
 
 // ---------- gear (p. 66, 112–119) ----------
 /** Final Strength decides which sets can be used. */
-const strength = (s) => (raceRow(s)?.base[1] || 0) + (childRow(s)?.ab[2] || 0) + (s.level === 4 ? s.growth[2] : 0);
-const knownFeats = (s) => [s.life.adol && { id: adolTable(s)?.rows[s.life.adol.row]?.feat, pick: s.life.adol.pick || adolTable(s)?.rows[s.life.adol.row]?.pick }, s.level === 4 && s.feat].filter(Boolean);
+const strength = (s) => (raceRow(s)?.base[1] || 0) + (childRow(s)?.ab[2] || 0) + (s.level === 4 ? s.growth[2] : 0) + raceBonus(s)[2];
+const knownFeats = (s) => [adolFeat(s) && { id: adolFeat(s).feat, pick: s.life.adol.pick || adolFeat(s).pick }, s.level === 4 && s.feat].filter(Boolean);
 export function gearSets(s) {
   const str = strength(s); const feats = knownFeats(s);
-  const mine = (x) => x === s.type || (x === `${s.type}:${s.magic}` && s.magic);
-  return tables().sets.map((x, i) => ({ ...x, i }))
-    .filter((x) => x.lvl === s.level && x.types.some(mine) && x.min <= str && (!x.needs || feats.some((f) => f.id === x.needs.id && f.pick === x.needs.pick)))
+  const mine = tags(s);
+  return tables(s).sets.map((x, i) => ({ ...x, i }))
+    .filter((x) => x.lvl === s.level && x.types.some((y) => mine.includes(y)) && x.min <= str && [].concat(x.needs || []).every((n) => feats.some((f) => f.id === n.id && f.pick === n.pick)))
     .sort((a, b) => b.min - a.min);
 }
 /** Item packs for the classes learned. */
 export function gearPacks(s) {
   const names = finalClasses(s).map(([n]) => n);
-  return tables().packs.map((x, i) => ({ ...x, i })).filter((x) => x.lvl === s.level && names.includes(x.cls) && x.items.length);
+  return tables(s).packs.map((x, i) => ({ ...x, i })).filter((x) => x.lvl === s.level && names.includes(x.cls) && x.items.length);
 }
 /** Ammunition comes as arrows or quarrels: true when a pack is for another weapon. */
 export function wrongAmmo(s, pack) {
   if (pack.cls !== 'Marksman') return false;
-  const cats = (tables().sets[s.set]?.items || []).flatMap((x) => (itemFor(x)?.modes || []).map((m) => m.cat));
+  const cats = (tables(s).sets[s.set]?.items || []).flatMap((x) => (itemFor(x)?.modes || []).map((m) => m.cat));
   const want = cats.includes('Crossbows') ? 'quarrel' : cats.includes('Bows') ? 'arrow-1' : '';
   return !want || !pack.items.some((x) => x.id.startsWith(want));
 }
 export const packOn = (s, pack) => s.packs[pack.i] ?? !wrongAmmo(s, pack);
-export const extraPacks = (s) => (s.level === 4 ? tables().extra.map((x, i) => ({ ...x, i })).filter((x) => x.types.includes(s.type)) : []);
+export const extraPacks = (s) => (s.level === 4 ? tables(s).extra.map((x, i) => ({ ...x, i })).filter((x) => x.types.includes(s.type)) : []);
 
 const itemFor = (x) => (x.custom ? { ...x.custom, custom: true } : B.book().gear.find((g) => g.id === x.id));
 export const itemNames = (list) => list.map((x) => `${itemFor(x)?.name || x.id}${x.q > 1 ? ` ×${x.q}` : ''}`);
@@ -361,7 +444,7 @@ function buyAll(b, list) {
 export function finalClasses(s) {
   const { classes } = classesOf(s);
   if (s.level !== 4) return classes;
-  const p = tables().four.patterns[s.pattern];
+  const p = tables(s).four.patterns[s.pattern];
   if (!p) return classes;
   const third = classes[2]?.[0] || s.support;
   const out = classes.slice(0, 2).map(([n], i) => [n, p.lv[i]]);
@@ -375,11 +458,12 @@ export function missing(s) {
   if (!s.race) return ['Choose a race'];
   const out = [];
   if (magicOptions(s).length && !s.magic) out.push('Choose a wizard class');
+  if (kinds(s).length && !kindOf(s)) out.push('Roll or choose a childhood home: it decides the parents');
   if (childRow(s) == null) out.push('Roll or choose a childhood: it sets the ability scores');
   if (s.level === 4) {
     if (!growthOk(s)) out.push('Divide the five ability growths');
-    if (!tables().four.patterns[s.pattern]) out.push(patterns(s).length ? 'Choose a class pattern' : 'Roll a youth: level 4 needs a second class');
-    else if (tables().four.patterns[s.pattern].lv[2] && !classesOf(s).classes[2] && !s.support) out.push('Choose a support class');
+    if (!tables(s).four.patterns[s.pattern]) out.push(patterns(s).length ? 'Choose a class pattern' : 'Roll a youth: level 4 needs a second class');
+    else if (tables(s).four.patterns[s.pattern].lv[2] && !classesOf(s).classes[2] && !s.support) out.push('Choose a support class');
   }
   return out;
 }
@@ -390,23 +474,32 @@ function fill(list, order, count) {
   return list.slice(0, Math.max(count, 0));
 }
 
+const SACRED = 'staff-of-the-sacred-tree';
+
 /** Build a fresh sheet from a story. Assumes missing(s) is empty. */
 export function make(s, old = null) {
-  const t = typeOf(s); const r = raceRow(s); const l = s.life;
+  const t = typeOf(s); const r = raceRow(s); const l = s.life; const from = tables(s);
   const b = B.newBuild();
   b.story = s;
   b.info = { ...(old?.info || {}) };
   b.free = !!old?.free;
   b.race = s.race;
-  b.bg = { i: r.i, name: B.raceById(s.race).backgrounds[r.i].name, opt: Math.max(0, B.raceById(s.race).backgrounds[r.i].classes.findIndex((c) => String(c) === String(r.classes))), base: [...r.base], xp: r.bxp, classes: [...r.classes] };
+  if (kindOf(s)) b.choice = kindOf(s);
+  if (s.vagrant) b.vagrant = true;
+  // The background's starting class has to be one the character has.
+  const names = finalClasses(s).map(([n]) => n);
+  const bg = B.raceById(s.race).backgrounds[r.i];
+  const has = (c) => c.every((n) => names.includes(n));
+  const opt = Math.max(0, bg.classes.findIndex((c) => (has(r.classes) ? String(c) === String(r.classes) : has(c))));
+  b.bg = { i: r.i, name: bg.name, opt, base: [...r.base], xp: r.bxp, classes: [...(has(r.classes) ? r.classes : bg.classes[opt])] };
   b.sets = [[...childRow(s).ab]]; b.set = 0;
-  if (s.level === 4) { b.high = tables().four.high; b.growth = [...s.growth]; }
+  if (s.level === 4) { b.high = from.four.high; b.growth = [...s.growth]; }
   for (const [name, lv] of finalClasses(s)) b.classes[name] = lv;
 
   // Feats: coming of age, then the one from level 3.
-  const adol = l.adol && adolTable(s)?.rows[l.adol.row];
-  if (adol) b.feats[0] = { id: adol.feat, pick: l.adol.pick || adol.pick || '' };
-  if (s.level === 4 && s.feat) { b.feats[0] ??= null; b.feats[1] = { id: s.feat.id, pick: s.feat.pick || '' }; }
+  const adol = adolFeat(s);
+  if (adol) b.feats[0] = B.chosen(b, adol.feat, l.adol.pick || adol.pick || '');
+  if (s.level === 4 && s.feat) { b.feats[0] ??= null; b.feats[1] = B.chosen(b, s.feat.id, s.feat.pick || ''); }
 
   // Techniques, songs, stunts and evocations: what was rolled first,
   // then the book's recommended order. All of it can be changed later.
@@ -430,16 +523,19 @@ export function make(s, old = null) {
   if (parent) b.home = { Human: 'Regional Dialect', Elf: 'Elven', Dwarf: 'Dwarven', Lildraken: 'Dragonic' }[parent] || '';
 
   // Gear. A weapon can double as the magical implement for the same 100G (p. 113).
-  buyAll(b, tables().sets[s.set]?.items || []);
+  buyAll(b, from.sets[s.set]?.items || []);
   const staff = b.gear.some((g) => B.itemOf(g).modes?.some((m) => m.cat === 'Staves'));
   for (const p of gearPacks(s).filter((x) => packOn(s, x))) {
     const done = staff || b.gear.some((g) => g.implement || g.id === 'magical-implement');
     const weapon = b.gear.find((g) => B.itemOf(g).kind === 'weapon');
     const wand = p.items.some((x) => x.id === 'magical-implement');
     if (wand && !done && weapon) weapon.implement = true;
-    buyAll(b, p.items.filter((x) => x.id !== 'magical-implement' || (!done && !weapon)));
+    // Any staff can become the Staff of the Sacred Tree for that price too (OP p. 105).
+    const own = p.items.some((x) => x.id === SACRED) && b.gear.find(B.isStaff);
+    if (own) own.implement = true;
+    buyAll(b, p.items.filter((x) => (x.id !== 'magical-implement' || (!done && !weapon)) && (x.id !== SACRED || !own)));
   }
-  if (s.extra != null) buyAll(b, tables().extra[s.extra]?.items || []);
+  if (s.extra != null) buyAll(b, from.extra[s.extra]?.items || []);
 
   const a = ages(s);
   if (l.why) b.info.age = ageText(a.now);
@@ -461,7 +557,7 @@ export function eventText(h) {
 
 /** The whole life as text, for the Story box and the Obsidian copy. */
 export function tell(s) {
-  const t = tables(); const l = s.life; const a = ages(s);
+  const t = tables(s); const l = s.life; const a = ages(s);
   const out = [];
   const add = (title, text) => { if (text) out.push(`${title}: ${text}`); };
   const named = (row) => (row ? `${row.name}. ${tidy(row.text)}`.trim() : '');
@@ -471,13 +567,14 @@ export function tell(s) {
   const more = moreTable(s);
   if (more && l.more != null) add(more.name, named(more.rows[l.more]));
   if (origins(s)[l.origin]) add('Parents', origins(s)[l.origin].name);
+  add('Parents', kindOf(s));
   add('Childhood', named(childRow(s)));
   if (l.h1) add(`Age ${ageText(a.h1)}`, eventText(l.h1));
-  if (singleMinded(s) && l.child != null) add('Youth', named(t.single)); else add('Youth', youthText(youth.find((y) => y.at === l.juv)));
+  if (singleMinded(s) && l.child != null) add('Youth', named(singleMinded(s))); else add('Youth', youthText(youth.find((y) => y.at === l.juv)));
   if (l.h2) add(`Age ${ageText(a.h2)}`, eventText(l.h2));
   if (l.adol && adolTable(s)) add('Coming of age', named(adolTable(s).rows[l.adol.row]));
   s.later.forEach((h, i) => add(`Age ${ageText(a.later[i])}`, h.go === 'juvenile' ? youthText(youth.find((y) => y.at === h)) : eventText(h)));
-  if (l.why) add(`Set out at ${ageText(a.why)}`, t.why.rows[l.why.row].name);
+  if (l.why) add(`${s.vagrant ? 'Became a Vagrant' : 'Set out'} at ${ageText(a.why)}`, whyTable(s).rows[l.why.row].name);
   if (s.level === 4 && s.deeds) t.deeds.cols.forEach((c, i) => add(c, t.deeds.rows[s.deeds[i]].v[i]));
   return out.join('\n\n');
 }
@@ -499,8 +596,15 @@ export function rollPersonality() {
 export const rollName = (key) => { const rows = tables()[key].rows; return rows[rollOn(rows)].name; };
 /** Names that suit a race. kind: 'm' | 'f' | 's' (surname) */
 export function randomName(race, kind) {
-  const list = tables().names.find((n) => n.races.includes(race)) || tables().names[0];
+  const list = tables().names.find((n) => n.races.includes(race) && n[kind]) || tables().names[0];
   return list[kind][(d6() - 1) * 6 + d6() - 1];
+}
+
+/** Names other Barbarous give, with their meaning: "Bogo (That One)" (OP p. 107). Null when a race has none. */
+export function givenName(race) {
+  const list = tables().names.find((n) => n.races.includes(race) && n.any);
+  const i = list ? Math.floor(((d6() - 1) * 6 + d6() - 1) / 3) + (d6() > 3 ? 12 : 0) : 0;
+  return list ? { name: list.any[i], mean: list.mean[i] } : null;
 }
 
 // ---------- the roleplay bonus, "Sword's Grace" (p. 70–71) ----------

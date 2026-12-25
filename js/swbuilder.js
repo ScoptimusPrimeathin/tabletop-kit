@@ -1,5 +1,5 @@
 // =============================================================
-// swbuilder.js — Sword World 2.5 character builder (v0.8.15)
+// swbuilder.js — Sword World 2.5 character builder (v0.8.16)
 // -------------------------------------------------------------
 // No screen code here: this file keeps a character's CHOICES and
 // works every number out from them. The races, classes, feats and
@@ -83,6 +83,14 @@ function lookup() {
   return index;
 }
 export const raceById = (id) => lookup().race.get(id) || null;
+/** The character's race. Some come in kinds (`kinds`, chosen with `choice`) that add to it. */
+export function raceOf(b) {
+  const r = raceById(b.race);
+  const k = r?.kinds?.[b.choice];
+  if (!k) return r;
+  const both = Object.fromEntries(['skills', 'abilities', 'enhanced', 'fx', 'fxAt'].map((x) => [x, [...(r[x] || []), ...(k[x] || [])]]));
+  return { ...r, ...k, ...both, name: r.name, kind: b.choice };
+}
 export const classByName = (name) => lookup().cls.get(name) || null;
 export const featById = (id) => lookup().feat.get(id) || null;
 /** The data for something a character owns (typed-in items carry their own). */
@@ -131,9 +139,9 @@ export function newBuild() {
 export const touch = (c) => { tidySlots(c.build); F.tidySword(c.build); c.build.updatedAt = Date.now(); if (c.build.done) syncRolls(c); save('swPlay'); };
 
 // ---------- dice ----------
-/** "2d+6" → { n: 2, plus: 6 } */
+/** "2d+6" → { n: 2, plus: 6 }, "1d-2" → { n: 1, plus: -2 } */
 export function parseDice(text) {
-  const m = /^(\d+)d(?:\+(\d+))?$/.exec(String(text).replace(/\s/g, ''));
+  const m = /^(\d+)d([+-]\d+)?$/.exec(String(text).replace(/\s/g, ''));
   return m ? { n: +m[1], plus: +(m[2] || 0) } : null;
 }
 export function rollDice(text) {
@@ -141,7 +149,7 @@ export function rollDice(text) {
   if (!d) return 0;
   let sum = d.plus;
   for (let i = 0; i < d.n; i++) sum += rollDie(6);
-  return sum;
+  return Math.max(1, sum);
 }
 /** One set of ability dice (A to F) for a race. */
 export const rollSet = (race) => ['A', 'B', 'C', 'D', 'E', 'F'].map((k) => rollDice(race.dice[k]));
@@ -541,7 +549,10 @@ function effects(b, known) {
       out.push(x);
     }
   };
-  add(raceById(b.race)?.fx, 'race', raceById(b.race)?.name);
+  const race = raceOf(b);
+  add(race?.fx, 'race', race?.name);
+  // Race effects that grow: all come from the race, so only the largest counts.
+  for (const x of race?.fxAt || []) if (x.level <= adventurerLevel(b)) add(x.fx, 'race', race.name);
   // The same feat for two categories counts for both, so the pick is part of its name.
   for (const k of known) add(featById(k.id)?.fx, `${k.id}:${k.pick || ''}`, featName(featById(k.id), k.pick), k.pick);
   for (const [label, list] of F.extraFx(b)) add(list, label, label);
@@ -585,7 +596,7 @@ function magicLine(p, cls, magic, level, castParts) {
 }
 
 export function derive(b) {
-  const race = raceById(b.race);
+  const race = raceOf(b);
   const { known, slots, bonus } = resolveFeats(b);
   const fx = effects(b, known);
   const level = adventurerLevel(b);
@@ -712,6 +723,9 @@ export function derive(b) {
   return d;
 }
 
+const SACRED = 'Staff of the Sacred Tree'; // a Druid's; any staff can become one for the price of an implement
+export const isStaff = (g) => !!itemOf(g).modes?.some((m) => m.cat === 'Staves');
+
 /** Every way the weapons in use can attack, with the finished numbers. */
 function attacks(b, d) {
   const { mods, fx, cls, known, shield, armor } = d;
@@ -748,7 +762,7 @@ function attacks(b, d) {
       const c = options.find((x) => x.name === b.attackWith[g.uid]) || best[0] || null;
       const blocked = fx.some((e) => e.stat === 'noFamily' && e.family === item.family) ? "can't be used with something you wear" : item.natural ? '' : modeProblems(b, d, item, m);
       const forCat = (e) => (!e.cat || e.cat === m.cat) && (!e.pick || e.choice === m.cat)
-        && (!e.melee || cat.use === 'melee') && (!e.phys || !cat.magicFrom);
+        && (!e.melee || cat.use === 'melee') && (e.hands !== 2 || /^2H(?!#)/.test(m.stance)) && (!e.phys || !cat.magicFrom);
       const acc = [[c ? `${c.name} level` : '', c?.level || 0], ['Dexterity modifier', c ? mods.dex : 0], [item.name, m.acc || 0], [g.plus?.name, g.plus?.acc || 0], ...total(fx, 'acc', forCat), ...total(fx, 'accFamily', (e) => e.family === item.family)];
       const shooter = cat.magicFrom && cls.find((x) => x.name === cat.magicFrom);
       const dmg = cat.magicFrom
@@ -844,7 +858,7 @@ export function problems(b, d = derive(b)) {
   if (m.repLeft < 0) out.push(['gear', `${m.repSpent} reputation spent, you have ${m.rep}`]);
   if (handsUsed(b) > 2) out.push(['gear', 'More than two hands in use']);
   for (const g of inUse(b)) for (const why of equipProblems(b, g, d)) out.push(['gear', `${itemOf(g).name}: ${why}`]);
-  for (const c of d.cls) if (c.needs && !(c.needs === 'Magical Implement' && d.race?.implement?.includes(c.name)) && !b.gear.some((g) => itemOf(g).name.startsWith(c.needs.split(' (')[0]) || (c.needs === 'Magical Implement' && (g.implement || itemOf(g).modes?.some((x) => x.cat === 'Staves'))))) out.push(['gear', `${c.name} usually needs: ${c.needs}`, true]);
+  for (const c of d.cls) if (c.needs && !(c.needs === 'Magical Implement' && d.race?.implement?.includes(c.name)) && !b.gear.some((g) => itemOf(g).name.startsWith(c.needs.split(' (')[0]) || (c.needs === 'Magical Implement' && (g.implement || isStaff(g))) || (c.needs === SACRED && g.implement && isStaff(g)))) out.push(['gear', `${c.name} usually needs: ${c.needs}`, true]);
   return out;
 }
 

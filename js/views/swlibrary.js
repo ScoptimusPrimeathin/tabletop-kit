@@ -15,6 +15,7 @@ import { resultCard, doCheck, rollDmg, rollTable, rollGain } from './swrolls.js'
 import { itemBody, priceOf, itemLine } from './swbuilder.js';
 import { personBody, bookText } from './swextras.js';
 import { extras } from '../swextras.js';
+import { kindText } from './swforms.js';
 import { data as barbarous } from '../swforms.js';
 import * as S from '../swschools.js';
 import { schoolBody, secretBody } from './swschools.js';
@@ -114,7 +115,7 @@ function racePage(id) {
     ${factList([['Languages', names.join(', ')], r.restricted?.length && ["Can't learn", r.restricted.join(', ')], r.soulscars && ['Soulscars', r.soulscars], r.weak && ['Weak Point', r.weak], r.cap && ['Highest class level', r.cap], ['Starting dice', B.ABILITIES.map(([, name], i) => `${name} ${r.dice['ABCDEF'[i]]}`).join(', ')]].filter(Boolean))}
     <p class="muted small">${esc(r.src)}</p></section>
   <section class="card"><h3>Abilities</h3>${r.abilities.map((a) => `<p class="small"><b>${esc(a.name)}</b><br>${para(a.text)}</p>`).join('')}
-    ${(r.enhanced || []).map((a) => `<p class="small"><b>From level ${a.level}: ${esc(a.name)}</b><br>${para(a.text)}</p>`).join('')}</section>
+    ${(r.enhanced || []).map((a) => `<p class="small"><b>From level ${a.level}: ${esc(a.name)}</b><br>${para(a.text)}</p>`).join('')}${kindText(r)}</section>
   <section class="card"><h3>Backgrounds</h3><table class="swl-table"><tr><th>Name</th><th>Classes</th><th>Base</th><th>XP</th></tr>
     ${r.backgrounds.map((b) => `<tr><td>${esc(b.name)}</td><td>${esc(b.missing ? `${b.missing} (book not added)` : b.classes.map((x) => x.join(' + ') || 'none').join(' or '))}</td><td>${esc(b.base.join(' / '))}</td><td>${N(b.xp)}</td></tr>`).join('')}</table>
     <p class="muted small">Base is Skill, Body and Mind.</p></section>`;
