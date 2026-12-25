@@ -13,6 +13,8 @@ import * as P from '../swplay.js';
 import * as L from '../swlibrary.js';
 import { resultCard, doCheck, rollDmg } from './swrolls.js';
 import { itemBody, priceOf, itemLine } from './swbuilder.js';
+import { personBody, bookText } from './swextras.js';
+import { extras } from '../swextras.js';
 
 const PAGE = 50; // rows shown before "Show more"
 const para = (s) => esc(s).replace(/\n/g, '<br>');
@@ -118,7 +120,7 @@ function list(s, q) {
     ...B.book().races.filter((r) => L.fold(r.name).includes(words)).map((r) => card('race', r.id, r.name, 'Race'))];
   const select = (key, label, options, all) => `<label>${label}<select data-draft="${key}" data-rerender><option value="">${all}</option>${options.map((o) => `<option ${ui.drafts[key] === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
   const level = (key, label) => `<label>${label}<input type="number" inputmode="numeric" min="1" max="15" data-draft="${key}" data-rerender value="${esc(ui.drafts[key] || '')}"></label>`;
-  const filters = [cls.length > 1 && select('libCls', 'Class', cls, 'All'), groups.length > 1 && select('libGroup', { spells: 'God or element', items: 'Category', mounts: 'Type' }[sec] || 'Kind', groups, 'All'),
+  const filters = [cls.length > 1 && select('libCls', 'Class', cls, 'All'), groups.length > 1 && select('libGroup', { spells: 'God or element', items: 'Category', mounts: 'Type', people: 'Race', work: 'Where' }[sec] || 'Kind', groups, 'All'),
     leveled && level('libMin', 'Level from'), leveled && level('libMax', 'Level to')].filter(Boolean);
   return `${filters.length ? `<section class="card"><div class="sw-fields">${filters.join('')}</div>${DRAFTS.some((k) => ui.drafts[k]) ? '<button class="chip" data-act="libClear">Clear</button>' : ''}</section>` : ''}
   <section class="card"><h3>${N(found.length + pages.length)} ${sec ? `in ${secName(sec)}` : 'found'}</h3>
@@ -143,8 +145,25 @@ function body(r) {
     const f = r.of;
     return `${factList([f.prer && ['Needs', f.prer], f.use && ['Use', f.use], f.appl && ['Applies to', f.appl], f.risk && ['Risk', f.risk]].filter(Boolean))}<p class="small">${para(f.text)}</p><p class="muted small">${esc(f.src)}</p>`;
   }
-  if (r.sec === 'work') return `<p class="small">${para(r.of.text)}</p><p class="muted small">${esc(r.of.src)}</p>`;
+  if (r.sec === 'work') return workBody(r.of);
+  if (r.sec === 'people') return personBody(r.of);
   return entryBody(r.of);
+}
+
+/** A work skill: what it is, its checks, and what levels 5, 10 and 15 add. */
+export function workBody(w) {
+  const m = w.more;
+  if (!m) return `<p class="small">${para(w.text)}</p><p class="muted small">${esc(w.src)}</p>`;
+  const stat = (k) => B.ABILITIES.find(([x]) => x === k)[1];
+  const { craft } = extras().work;
+  return `<p class="small">${para(w.text)}</p>${bookText(m.about)}
+    <h4>Checks</h4>${m.checks.map((k) => `<p class="small"><b>${esc(k.name)}</b> <span class="muted">level + ${k.stats.length ? k.stats.map(stat).join(' or ') : 'the ability that fits'}${[k.limit || k.only, k.time && `time: ${k.time}`, k.see && `see ${k.see}`].filter(Boolean).map((x) => ` · ${esc(x)}`).join('')}</span></p>${bookText(k.text || [])}`).join('')}
+    <h4>At higher levels</h4>${m.bonus.map(([n, t]) => `<p class="small"><b>Level ${n}:</b> ${esc(t)}</p>`).join('')}
+    ${m.more ? bookText(m.more) : ''}
+    ${craft && /craft/i.test(m.cat) ? `<details class="help"><summary>Times and Target Numbers for making equipment</summary><table class="swl-table"><tr><th>Price (G)</th><th>Time</th></tr>${craft.time.map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')}</table>
+      <table class="swl-table"><tr><th>Rank</th><th>Target Number</th></tr>${craft.rank.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table>
+      <table class="swl-table">${craft.enhance.map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')}</table><p class="muted small">${esc(craft.src)}</p></details>` : ''}
+    <p class="muted small">${esc([m.cat, m.src, w.src !== m.src && w.src].filter(Boolean).join(' · '))}</p>`;
 }
 
 /** A mount: the numbers at every level, then its skills. */
@@ -185,6 +204,17 @@ export function openList(sec, { cls = '', max = '' } = {}) {
   Object.assign(lib(), { sec, page: null, back: [], shown: PAGE, open: new Set() });
   ui.drafts.libCls = cls; ui.drafts.libMax = String(max);
   goTop(); emit();
+}
+/** Open the library at one row (used by the character sheet and quests). */
+export function openRow(sec, id) {
+  clear();
+  const r = L.rows().find((x) => x.id === id);
+  ui.swTab = 'library';
+  Object.assign(lib(), { sec, page: null, back: [], shown: PAGE, open: new Set([id]) });
+  ui.drafts.libQ = r.name;
+  emit();
+  // Once it is drawn, scroll past the filters to the row itself.
+  requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector(`#main summary[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'start' })));
 }
 function clear() { for (const k of DRAFTS) ui.drafts[k] = ''; }
 

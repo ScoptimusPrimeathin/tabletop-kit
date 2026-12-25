@@ -1,20 +1,25 @@
 // =============================================================
-// swextras.js — Sword World optional rules and mounts (v0.8.10)
+// swextras.js — Sword World optional rules and mounts (v0.8.11)
 // -------------------------------------------------------------
 // Work skills, daily events between adventures, treasure drops and
-// a Rider's mounts. (Buying ability scores with points is part of
+// a Rider's mounts, townsfolk and connections with them. (Buying ability scores with points is part of
 // the builder, see pointCost() in swbuilder.js.) No screen code
 // here, and no book text: it all comes from your private data file.
 //
-//   Global   : state.sw.extras = { pointBuy, work, days, treasure }
+//   Global   : state.sw.extras = { pointBuy, work, days, treasure,
+//                people, scenarios (see swquest.js) }
 //              Mounts are library entries with kind 'mount'.
+//              A work skill's `more` has its checks and level bonuses.
 //   Campaign : pc.build.work = [{ name, level, stat }]
+//              lines in pc.build.ledger: workXp (gained or spent),
+//                workUp + to (a level bought with it), job (work done
+//                between sessions), tie + stage (a connection)
 //              on a mount in pc.build.gear: rented, and
 //                parts = [{ hurt, weapon, armor }], one per section
 //                (weapon and armor are ids of mount gear)
 //              state.swPlay.treasure = { points, finds: [find] }
 //
-// Page numbers are Epic Treasury.
+// Page numbers are Epic Treasury, or Raxia Life where it says RL.
 // =============================================================
 
 import { state, save } from './state.js';
@@ -22,6 +27,7 @@ import { rollDie, uid, pick } from './rng.js';
 import { play } from './swordworld.js';
 import * as B from './swbuilder.js';
 import { library } from './swlibrary.js';
+import { post, unpost } from './swplay.js';
 
 export const extras = () => state.sw.extras || null;
 
@@ -38,31 +44,119 @@ export function importExtras(x) {
 export const workTotal = (b) => (b.work || []).reduce((n, w) => n + w.level, 0);
 export const workInfo = (name) => extras()?.work.skills.find((s) => s.name === name) || null;
 
+/** Work XP left to spend (RL p. 48). */
+export const workXp = (b) => B.earned(b, 'workXp');
+
+/**
+ * What the next level costs in Work XP: 0 while the free levels last,
+ * then the level you have now. `w` is null for a new skill, which
+ * costs 1 (the book gives no price for it).
+ */
+export function workCost(b, w = null) {
+  const { each, total, most } = extras()?.work || {};
+  if (b.free || !each || !most) return 0;
+  return (w?.level || 0) < each && workTotal(b) < total ? 0 : w?.level || 1;
+}
+
 /** Why a work skill can't go up ('' = it can). `w` is null for a new one. */
 export function workBlock(b, w = null) {
-  const { each, total } = extras()?.work || {};
+  const { each, total, most } = extras()?.work || {};
   if (b.free || !each) return '';
-  if (w && w.level >= each) return `${each} is the highest level for an adventurer`;
-  return workTotal(b) >= total ? `${total} levels in all is the most` : '';
+  if (w && w.level >= (most || each)) return `${most || each} is the highest level${most ? '' : ' for an adventurer'}`;
+  const cost = workCost(b, w);
+  if (cost > workXp(b)) return `The next level costs ${cost} Work XP`;
+  return !most && workTotal(b) >= total ? `${total} levels in all is the most` : '';
+}
+/** Pay for a level, so that taking it away gives the points back. */
+function payWork(b, name, to, cost) {
+  if (cost) post(b, { what: `${name} to level ${to}`, workXp: -cost, workUp: name, to });
 }
 export function addWork(b, name) {
   const n = name.trim();
   if (!n || (b.work || []).some((w) => w.name.toLowerCase() === n.toLowerCase()) || workBlock(b)) return null;
   const w = { name: n, level: 1, stat: '' };
+  payWork(b, n, 1, workCost(b));
   (b.work ??= []).push(w);
   return w;
 }
 export function stepWork(b, i, d) {
   const w = b.work[i];
   if (d > 0 && workBlock(b, w)) return;
+  if (d > 0) payWork(b, w.name, w.level + 1, workCost(b, w));
+  else {
+    const paid = (b.ledger || []).findLast((l) => l.workUp === w.name && l.to === w.level);
+    if (paid) unpost(b, paid.id);
+  }
   w.level += d;
   if (w.level < 1) b.work.splice(i, 1);
 }
-/** A random work skill (p. 68): one die picks the table, two more the row and column. */
+/** A random work skill: a D66 for the row and one for the column (RL p. 51), or the smaller table (p. 68). */
 export function rollWork() {
+  const { table9 } = extras().work;
+  if (table9) {
+    const dice = Array.from({ length: 4 }, () => rollDie(6));
+    // Each row and column covers four of the 36 results.
+    const at = (tens, ones) => Math.floor(((tens - 1) * 6 + ones - 1) / 4);
+    return { dice, name: table9[at(dice[0], dice[1])][at(dice[2], dice[3])] };
+  }
   const dice = [rollDie(6), rollDie(6), rollDie(6)];
   return { dice, name: extras().work.tables[dice[0] <= 3 ? 0 : 1][dice[1] - 1][dice[2] - 1] };
 }
+
+/** The checks a work skill gives, with the bonuses its level has reached. */
+export function workChecks(w) {
+  const of = workInfo(w.name)?.more;
+  return (of?.checks || []).map((k, i) => ({ ...k, bonus: (of.fx || []).filter((f) => f.check === i && w.level >= f.lvl).reduce((n, f) => n + f.n, 0) }));
+}
+/** Bonuses for reaching level 5, 10 and 15 that this skill has now. */
+export const workBonuses = (w) => (workInfo(w.name)?.more?.bonus || []).filter(([lvl]) => w.level >= lvl);
+
+/**
+ * Work between two sessions (RL p. 49): roll 2d for money or XP.
+ * `w` is null for someone without work skills. Returns { dice, line, text }.
+ */
+export function doJob(b, w, want) {
+  const { income } = extras().work;
+  const name = w?.name || income.none.name;
+  const level = w?.level || income.none.level;
+  const dice = [rollDie(6), rollDie(6)];
+  const [, times, gain, text] = income[want].find(([to]) => dice[0] + dice[1] <= to);
+  const more = workInfo(name)?.more?.income;
+  const amount = level * times * (want === 'g' && more && level >= more.lvl ? more.x : 1);
+  const line = post(b, { what: `Work: ${name}`, [want]: amount, workXp: gain, job: true });
+  return { dice, line, text };
+}
+/** Did this character already work since their last session? (One roll before each session.) */
+export function hasWorked(b) {
+  const lines = b.ledger || [];
+  return lines.findLastIndex((l) => l.job) > lines.findLastIndex((l) => l.session);
+}
+
+// ---------- townsfolk and connections (RL p. 110, Core Rulebook III p. 125) ----------
+export const people = () => extras()?.people || [];
+export const personById = (id) => people().find((p) => p.id === id) || null;
+export const STAGES = ['Acquaintance', 'Friend', 'Confidant'];
+
+/** How close this character is to someone: 0 (nothing) to 3 (confidant). */
+export const tieStage = (b, id) => (b.ledger || []).findLast((l) => l.tie === id)?.stage || 0;
+/** Reputation for the next stage: only the difference. Null at the top. */
+export function tieCost(b, p) {
+  const at = tieStage(b, p.id);
+  return at >= STAGES.length ? null : p.rep[at] - (p.rep[at - 1] || 0);
+}
+export function buildTie(b, p) {
+  const cost = tieCost(b, p);
+  if (cost == null || (!b.free && B.money(b).repLeft < cost)) return null;
+  const stage = tieStage(b, p.id) + 1;
+  return post(b, { what: `${STAGES[stage - 1]}: ${p.name}`, rep: -cost, tie: p.id, stage });
+}
+/** Trust lost: one stage down, and the Reputation stays spent. */
+export function loseTie(b, p) {
+  const stage = tieStage(b, p.id) - 1;
+  return stage < 0 ? null : post(b, { what: `Lost trust: ${p.name}`, tie: p.id, stage });
+}
+/** Everyone this character has a connection with: [{ p, stage }]. */
+export const tiesOf = (b) => people().map((p) => ({ p, stage: tieStage(b, p.id) })).filter((x) => x.stage);
 
 // ---------- daily events (p. 76) ----------
 export const dayEvent = (row, col) => extras().days.table[row - 1][col - 1];

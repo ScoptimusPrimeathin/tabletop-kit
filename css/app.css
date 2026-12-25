@@ -444,3 +444,7 @@ ul.list li span { flex: 1; }
 /* Sword World mounts */
 .swx-part { padding: 6px 0; }
 .swx-part + .swx-part { border-top: 1px dashed var(--line); }
+
+/* ---------- Sword World quests ---------- */
+@media (max-width: 480px) { .segmented.five button { font-size: 0.8rem; padding: 0 2px; } }
+.quest-later { padding: 8px 14px; }

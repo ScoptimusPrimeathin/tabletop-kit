@@ -23,6 +23,7 @@ import * as monView from './swmonsters.js';
 import * as buildView from './swbuilder.js';
 import { importExtras } from '../swextras.js';
 import * as extraView from './swextras.js';
+import * as questView from './swquest.js';
 
 export const title = 'Sword World';
 export const visible = () => gameOn('swordworld');
@@ -31,16 +32,17 @@ const d = (key) => esc(ui.drafts[key] ?? '');
 const field = (key, label, hint = '') => `<label>${label}
   <input type="number" inputmode="numeric" data-draft="${key}" value="${d(key)}" placeholder="${hint}"></label>`;
 
-const TABS = [['rolls', '⚔️ Rolls'], ['sheet', '📜 Characters'], ['library', '📚 Library'], ['monsters', '👹 Monsters']];
+const TABS = [['rolls', '⚔️ Rolls'], ['sheet', '📜 Characters'], ['quest', '🗺️ Quests'], ['library', '📚 Library'], ['monsters', '👹 Monsters']];
 
 export function render() {
   const tab = ui.swTab || 'rolls';
-  return `<div class="segmented">${TABS.map(([id, label]) => `<button class="${id === tab ? 'on' : ''}" data-act="swTab" data-id="${id}"><span class="ico">${label.split(' ')[0]} </span>${label.split(' ')[1]}</button>`).join('')}</div>
-  ${tab === 'monsters' ? (ui.monId ? '' : extraView.treasureCard()) + monView.render() : tab === 'library' ? libView.render() : tab === 'sheet' ? buildView.render() : renderRolls()}`;
+  const tabs = TABS.filter(([id]) => id !== 'quest' || questView.available());
+  return `<div class="segmented ${tabs.length > 4 ? 'five' : ''}">${tabs.map(([id, label]) => `<button class="${id === tab ? 'on' : ''}" data-act="swTab" data-id="${id}"><span class="ico">${label.split(' ')[0]} </span>${label.split(' ')[1]}</button>`).join('')}</div>
+  ${tab === 'monsters' ? (ui.monId ? '' : extraView.treasureCard()) + monView.render() : tab === 'library' ? libView.render() : tab === 'quest' ? questView.render() : tab === 'sheet' ? buildView.render() : renderRolls()}`;
 }
 
 /** Fields that react as soon as they change (called by app.js). */
-export const onChange = (el) => { monView.onChange(el); buildView.onChange(el); storyView.onChange(el); extraView.onChange(el); };
+export const onChange = (el) => { monView.onChange(el); buildView.onChange(el); storyView.onChange(el); extraView.onChange(el); questView.onChange(el); };
 
 function renderRolls() {
   const p = SW.play();
@@ -139,8 +141,9 @@ export const actions = {
   ...libView.actions,
   ...storyView.actions,
   ...extraView.actions,
+  ...questView.actions,
   ...rollActions,
-  swTab: (el) => { ui.swTab = el.dataset.id; ui.monId = null; ui.swbEdit = false; document.getElementById('main').scrollTop = 0; emit(); },
+  swTab: (el) => { ui.swTab = el.dataset.id; ui.monId = ui.monFrom = null; ui.swbEdit = false; document.getElementById('main').scrollTop = 0; emit(); },
   pickPc: (el) => { SW.play().active = el.dataset.id; ui.results.swordworld = null; ui.swbEdit = false; save('swPlay'); emit(); },
   addPc: async () => {
     const name = (await askText('Character name'))?.trim();

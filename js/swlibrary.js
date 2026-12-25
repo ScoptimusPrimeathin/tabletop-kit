@@ -15,7 +15,7 @@
 //       rolls = [{ label?, power, crit, mp? }]
 //     note  = { cls, title, text, src }
 //   Races, classes, feats and items are read from state.sw.builder,
-//   and work skills from state.sw.extras (see swextras.js).
+//   and work skills and townsfolk from state.sw.extras (see swextras.js).
 // =============================================================
 
 import { state, save } from './state.js';
@@ -26,7 +26,7 @@ export const library = () => state.sw.library || null;
 /** The sections of the library, in menu order. */
 export const SECTIONS = [
   ['classes', 'Classes'], ['races', 'Races'], ['spells', 'Spells'], ['techniques', 'Techniques'], ['songs', 'Songs'],
-  ['evocations', 'Evocations'], ['stunts', 'Stunts'], ['mounts', 'Mounts'], ['feats', 'Combat feats'], ['items', 'Items'], ['work', 'Work skills'],
+  ['evocations', 'Evocations'], ['stunts', 'Stunts'], ['mounts', 'Mounts'], ['feats', 'Combat feats'], ['items', 'Items'], ['work', 'Work skills'], ['people', 'Townsfolk'],
 ];
 const KINDS = { spells: ['spell'], techniques: ['technique'], songs: ['spellsong', 'finale'], evocations: ['evocation'], stunts: ['stunt'], mounts: ['mount'] };
 export const KIND_NAMES = { spell: 'Spell', technique: 'Technique', spellsong: 'Spellsong', finale: 'Finale', evocation: 'Evocation', stunt: 'Stunt', mount: 'Mount' };
@@ -50,8 +50,8 @@ export function importLibrary(lib) {
 /** One searchable row per thing: { id, sec, name, cls, group, lvl, sum, src, of }. */
 let cache = null;
 export function rows() {
-  const lib = library(); const book = B.book(); const work = state.sw.extras?.work;
-  if (cache && cache.lib === lib && cache.book === book && cache.work === work) return cache.rows;
+  const lib = library(); const book = B.book(); const work = state.sw.extras?.work; const people = state.sw.extras?.people;
+  if (cache && cache.lib === lib && cache.book === book && cache.work === work && cache.people === people) return cache.rows;
   const out = [];
   for (const [sec, kinds] of Object.entries(KINDS)) {
     for (const e of lib?.entries || []) if (kinds.includes(e.kind)) out.push({ ...pick(e), id: e.id, sec, of: e });
@@ -62,9 +62,10 @@ export function rows() {
   for (const g of book?.gear || []) {
     out.push({ id: `item-${g.id}`, sec: 'items', name: g.name, group: g.cat || g.group || g.modes?.[0]?.cat || ITEM_KINDS[g.kind], sum: '', src: g.src, text: [g.note, ...(g.notes || []), g.detail].filter(Boolean).join('\n'), of: g });
   }
-  for (const w of work?.skills || []) out.push({ id: `work-${w.name}`, sec: 'work', name: w.name, sum: w.job === w.name ? '' : w.job, src: w.src, text: w.text, of: w });
+  for (const w of work?.skills || []) out.push({ id: `work-${w.name}`, sec: 'work', name: w.name, group: w.more?.cat, sum: w.job === w.name ? '' : w.job, src: w.src, text: [w.text, ...(w.more?.checks || []).map((k) => k.name)].join('\n'), of: w });
+  for (const p of people || []) out.push({ id: `person-${p.id}`, sec: 'people', name: p.name, group: p.race, sum: `${p.role}, "${p.nick}"`, src: p.src, text: [...p.look, ...p.work.map(([n]) => n), ...p.text].join('\n'), of: p });
   for (const r of out) r.find = fold([r.name, r.cls, r.group, r.sum, r.text, r.of.type].filter(Boolean).join(' '));
-  cache = { lib, book, work, rows: out };
+  cache = { lib, book, work, people, rows: out };
   return out;
 }
 const pick = ({ name, cls, group, lvl, sum, src, text }) => ({ name, cls, group, lvl, sum, src, text });
@@ -97,7 +98,7 @@ export function groups(sec, cls = '') {
 export const classesIn = (sec) => [...new Set(rows().filter((r) => r.sec === sec && r.cls).map((r) => r.cls))];
 
 /** The sections your data file has something for. */
-export const sections = () => SECTIONS.filter(([id]) => !['mounts', 'work'].includes(id) || rows().some((r) => r.sec === id));
+export const sections = () => SECTIONS.filter(([id]) => !['mounts', 'work', 'people'].includes(id) || rows().some((r) => r.sec === id));
 
 /** Everything for a class, by section: [[sec, rows], …]. */
 export const learnedBy = (cls) => Object.keys(KINDS).map((sec) => [sec, search({ sec, cls })]).filter(([, r]) => r.length);

@@ -109,23 +109,26 @@ export function progress(c) {
     ${scars ? `<p class="small ${P.isLost(b) ? 'warn' : ''}">Soulscars: <b>${scars}</b>${b.scars?.length ? ` · ${esc(b.scars.map((s) => s.text).join(', '))}` : ''}${P.isLost(b) ? '. With 5 or more, the character becomes a Revenant and is lost.' : ''}</p>` : ''}
     <div class="row"><button class="grow primary" data-act="swpSession">End of session</button><button class="grow" data-act="swpOther">＋ Gain or pay</button></div>
     ${extras()?.days ? '<button class="wide" data-act="swxDay">🎲 Between adventures</button>' : ''}
+    ${extras()?.work.income ? '<button class="wide" data-act="swxJob">💼 Work between sessions</button>' : ''}
     ${b.ledger?.length ? `<details class="help"><summary>History (${b.ledger.length})</summary>${[...b.ledger].reverse().map((l) => `<div class="row spread"><span class="small">${new Date(l.ts).toLocaleDateString()} <b>${esc(l.what)}</b><br><span class="muted">${esc(lineText(l))}</span></span><button class="icon-btn" data-act="swpUnpost" data-id="${l.id}" aria-label="Remove ${esc(l.what)}">✕</button></div>`).join('')}</details>` : ''}
   </section>`;
 }
 const lineText = (l) => [l.xp && `${signed(l.xp)} XP`, l.g && `${l.g > 0 ? '+' : '−'}${G(Math.abs(l.g))}`, l.rep && `${signed(l.rep)} reputation`,
-  l.shards && `${signed(l.shards)} Sword Shards`, l.growths && `${l.growths} growth`].filter(Boolean).join(', ') || 'nothing';
+  l.shards && `${signed(l.shards)} Sword Shards`, l.growths && `${l.growths} growth`,
+  l.workXp && `${signed(l.workXp)} Work XP`].filter(Boolean).join(', ') || 'nothing';
 
 const field = (id, label, value = '', type = 'number') => `<label>${label}<input type="${type}" ${type === 'number' ? 'inputmode="numeric" placeholder="0"' : ''} id="swp-${id}" value="${esc(value)}"></label>`;
 
-function openSession() {
+/** `from` fills in what the app already knows, for example from a quest. */
+export function openSession(from = {}) {
   const c = SW.pc();
   const kept = B.earned(c.build, 'shards');
   const el = sheet('End of session', `
-    ${field('what', 'Name', `Session ${(c.build.ledger || []).filter((l) => l.session).length + 1}`, 'text')}
+    ${field('what', 'Name', from.what || `Session ${(c.build.ledger || []).filter((l) => l.session).length + 1}`, 'text')}
     <label>Goal of the session<select id="swp-goal"><option value="met">Reached (1,000 XP)</option><option value="missed">Not reached (500 XP)</option><option value="none">No goal XP</option></select></label>
-    <div class="sw-fields">${field('levels', 'Defeated monsters: levels added up')}${field('xp', 'Other XP')}${field('g', 'Money earned (G)')}${field('rep', 'Other reputation')}</div>
+    <div class="sw-fields">${field('levels', 'Defeated monsters: levels added up', from.levels || '')}${field('xp', 'Other XP', from.xp || '')}${field('g', 'Money earned (G)', from.g || '')}${field('rep', 'Other reputation')}</div>
     <h4>Sword Shards</h4>
-    <div class="sw-fields">${field('shards', 'Found')}${field('sell', `Sell for ${P.SHARD_PRICE}G each`)}${field('donate', 'Donate for 1d reputation each')}</div>
+    <div class="sw-fields">${field('shards', 'Found', from.shards || '')}${field('sell', `Sell for ${P.SHARD_PRICE}G each`)}${field('donate', 'Donate for 1d reputation each')}</div>
     <p class="muted small">${kept ? `You kept ${kept} from before. ` : ''}Shards you don't hand in are kept.</p>
     <label class="toggle"><input type="checkbox" id="swp-growth" checked> One ability growth</label>
     <p><b id="swp-sum"></b></p>
@@ -144,6 +147,7 @@ function openSession() {
     try { r = P.endSession(c, read()); } catch (e) { toast(e.message); return; }
     addLog('track', `${c.name}: ${r.line.what} done, ${lineText(r.line)}`, r.dice.length ? `Sword Shards donated: ${r.dice.join(' + ')} reputation` : '');
     closeSheet();
+    from.done?.(c);
     toast(r.dice.length ? `Shards: ${r.dice.join(' + ')} reputation` : `${N(r.line.xp || 0)} XP added`);
     done(c);
   });
@@ -226,6 +230,7 @@ export const actions = {
   swpUnpost: async (el) => {
     const c = SW.pc();
     const l = c.build.ledger.find((x) => x.id === el.dataset.id);
+    if (P.unpostBlock(l)) { toast(P.unpostBlock(l)); return; }
     if (!(await askConfirm(`Remove "${l.what}" (${lineText(l)})? Its rewards go too.`, 'Remove'))) return;
     P.unpost(c.build, l.id);
     done(c);

@@ -22,7 +22,7 @@ import { vitals, progress, openPart } from './swplay.js';
 import * as ST from '../swstory.js';
 import { storyPage, storyEntry, graceCard } from './swstory.js';
 import { extras } from '../swextras.js';
-import { workCard, mountCard } from './swextras.js';
+import { workCard, mountCard, tieCard } from './swextras.js';
 
 const { signed, num } = SW;
 const STEPS = [
@@ -451,6 +451,7 @@ function sheetPage(c) {
   <section class="card"><h3>Checks</h3><div class="chip-row">${sheetChecks(d).map((k) => `<span class="chip fav"><button data-act="swbRoll" data-id="${esc(k.key)}">🎲 ${esc(k.name)} ${signed(k.sv)}</button><button class="x" data-act="swbStat" data-id="${esc(k.key)}" aria-label="${esc(k.name)}: where it comes from">✎</button></span>`).join('')}</div></section>
   ${mountCard(c)}
   ${workCard(c)}
+  ${tieCard(c)}
   ${progress(c)}
   <section class="card"><div class="row spread"><h3>Combat feats</h3>${editChip('feats')}</div>
     ${feats.map(({ k, f }) => `<details class="ref"><summary><b>${esc(B.featName(f, k.pick))}</b> <span class="muted small">${esc(f.sum || '')}${k.auto ? ` · from ${esc(k.auto)}` : ''}</span></summary>${featBody(f)}</details>`).join('')}

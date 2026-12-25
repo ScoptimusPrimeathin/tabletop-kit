@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.10 (Sword World items, mounts and optional rules)
+**Version:** 0.8.11 (Sword World work, townsfolk and quests)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -53,8 +53,10 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/views/swlibrary.js` | Library screens: class and race pages, searchable lists, casting a spell |
 | `js/swstory.js` | Story creation rules: rolling a life, level 4 start, gear sets, names, personality, Sword's Grace |
 | `js/views/swstory.js` | Story creation page, the choosers, name ideas, Sword's Grace card |
-| `js/swextras.js` | Optional rules: work skills, daily events, treasure drops; a Rider's mounts |
-| `js/views/swextras.js` | Work skill and mount cards on the sheet, daily events sheet, treasure drops card |
+| `js/swextras.js` | Optional rules: work skills, work between sessions, daily events, treasure drops; townsfolk and connections; a Rider's mounts |
+| `js/views/swextras.js` | Work skill, connection and mount cards on the sheet, between-adventures sheets, townsfolk pages, treasure drops card |
+| `js/swquest.js` | Scenarios without a GM: steps, events, checks, enemy tables, rewards |
+| `js/views/swquest.js` | Quests screen: choosing a request, playing it step by step |
 | `js/swmonsters.js` | Monster library: import, search, Monster Knowledge, typical numbers by level |
 | `js/views/swmonsters.js` | Monsters screen: list, monster page, knowledge roll, creator |
 | `js/swbuilder.js` | Character builder rules: choices → every number, feats, gear, filling the Rolls screen |
@@ -427,7 +429,21 @@ Everything is under the same Settings toggle. Rules in `js/swextras.js`, screens
 - **Treasure drops:** points buy a roll on a table. A find costs nothing (`paid: 0`) but sells for half its price (`saleValue`).
 - **Mounts** use the adventurer level, up to the mount's highest, once the Rider level allows it. Mount gear is added up; stunts are not.
 - **Not included:** advanced combat and the extended Fellow table (they wait for battles and Fellows), weapon and armor enhancements.
-- **Next:** 0.8.11 planner and compare, then one release per extra book.
+
+## v0.8.11 — Sword World work, townsfolk and quests
+Under the same Settings toggle. Rules in `js/swextras.js` and `js/swquest.js`, screens in their `js/views/` files. All book data is in the private file.
+- **Data (global):** `state.sw.extras` gains `people`, `scenarios`, and in `work`: `more` on each skill (checks, bonuses at 5, 10 and 15), `most`, `income`,
+  `craft`, `table9`. Older data files keep working with the old limits, and nothing new shows without the new data.
+- **Data (per campaign):** ledger lines with `workXp`, `workUp` + `to`, `job`, or `tie` + `stage`; `swPlay.quest`, the scenario being played; `person` on an NPC card
+  made from the book. Older characters need no change.
+- **Work XP** is a sum of ledger lines. The first 10 levels are free (5 in one skill); after that a level costs the level you have. Lowering a bought level refunds it,
+  so its ledger line can't be removed on its own. A brand-new skill beyond the free levels costs 1 (the book gives no price).
+- **Income** uses the level of the chosen work skill. One roll before each session is a reminder, not a block.
+- **Connections** cost the difference in Reputation to the next stage. The stage is the newest ledger line for that person, so removing a line undoes it.
+- **Quests:** `readable()` decides what may be shown, so the outcome of a choice, the enemies and the climax stay hidden until you get there. Event effects are read, not
+  applied; only checks, enemy groups, shards and rewards are worked out. A check without the class is a straight roll plus a fitting work skill.
+- **Finishing** opens the normal end-of-session sheet, filled in from the quest.
+- **Next:** 0.8.12 planner and compare, then one release per extra book.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.
