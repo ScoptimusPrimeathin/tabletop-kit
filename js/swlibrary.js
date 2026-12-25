@@ -1,5 +1,5 @@
 // =============================================================
-// swlibrary.js — Sword World rules library (v0.8.8)
+// swlibrary.js — Sword World rules library (v0.8.13)
 // -------------------------------------------------------------
 // Everything you can look up: classes, races, spells, techniques,
 // songs, evocations, stunts, feats and items. No screen code here,
@@ -15,19 +15,20 @@
 //               the class), npc = only for Barbarous priests
 //       rolls = [{ label?, power, crit, mp? }]
 //     note  = { cls, title, text, src }
-//   Races, classes, feats and items are read from state.sw.builder,
+//   Races, classes, feats, items, schools and Secrets are read from state.sw.builder,
 //   and work skills and townsfolk from state.sw.extras (see swextras.js).
 // =============================================================
 
 import { state, save } from './state.js';
 import * as B from './swbuilder.js';
+import * as S from './swschools.js';
 
 export const library = () => state.sw.library || null;
 
 /** The sections of the library, in menu order. */
 export const SECTIONS = [
   ['classes', 'Classes'], ['races', 'Races'], ['spells', 'Spells'], ['techniques', 'Techniques'], ['songs', 'Songs'],
-  ['evocations', 'Evocations'], ['stunts', 'Stunts'], ['infusions', 'Infusions'], ['uniques', 'Unique skills'], ['mounts', 'Mounts'], ['feats', 'Combat feats'], ['items', 'Items'], ['work', 'Work skills'], ['people', 'Townsfolk'],
+  ['evocations', 'Evocations'], ['stunts', 'Stunts'], ['infusions', 'Infusions'], ['uniques', 'Unique skills'], ['mounts', 'Mounts'], ['feats', 'Combat feats'], ['schools', 'Schools'], ['secrets', 'Secrets'], ['items', 'Items'], ['work', 'Work skills'], ['people', 'Townsfolk'],
 ];
 const KINDS = { spells: ['spell'], techniques: ['technique'], songs: ['spellsong', 'finale'], evocations: ['evocation'], stunts: ['stunt'], infusions: ['infusion'], uniques: ['unique'], mounts: ['mount'] };
 export const KIND_NAMES = { spell: 'Spell', technique: 'Technique', spellsong: 'Spellsong', finale: 'Finale', evocation: 'Evocation', stunt: 'Stunt', infusion: 'Infusion', unique: 'Unique skill', mount: 'Mount' };
@@ -63,6 +64,9 @@ export function rows() {
   for (const g of book?.gear || []) {
     out.push({ id: `item-${g.id}`, sec: 'items', name: g.name, group: g.cat || g.group || g.modes?.[0]?.cat || ITEM_KINDS[g.kind], sum: '', src: g.src, text: [g.note, ...(g.notes || []), g.detail].filter(Boolean).join('\n'), of: g });
   }
+  const school = new Map((book?.schools || []).map((x) => [x.id, x]));
+  for (const x of school.values()) out.push({ id: `school-${x.id}`, sec: 'schools', name: x.name, group: x.from ? `From ${x.from}` : 'Schools', sum: `${x.join[0].rep} reputation to join`, src: x.src, text: x.text, of: x });
+  for (const x of book?.secrets || []) out.push({ id: `secret-${x.id}`, sec: 'secrets', name: x.name, group: school.get(x.school)?.name, sum: x.sum, src: x.src, text: [x.limit, x.text].filter(Boolean).join('\n'), of: x });
   for (const w of work?.skills || []) out.push({ id: `work-${w.name}`, sec: 'work', name: w.name, group: w.more?.cat, sum: w.job === w.name ? '' : w.job, src: w.src, text: [w.text, ...(w.more?.checks || []).map((k) => k.name)].join('\n'), of: w });
   for (const p of people || []) out.push({ id: `person-${p.id}`, sec: 'people', name: p.name, group: p.race, sum: `${p.role}, "${p.nick}"`, src: p.src, text: [...p.look, ...p.work.map(([n]) => n), ...p.text].join('\n'), of: p });
   for (const r of out) r.find = fold([r.name, r.cls, r.group, r.sum, r.text, r.of.type].filter(Boolean).join(' '));
@@ -99,7 +103,7 @@ export function groups(sec, cls = '') {
 export const classesIn = (sec) => [...new Set(rows().filter((r) => r.sec === sec && r.cls).map((r) => r.cls))];
 
 /** The sections your data file has something for. */
-export const sections = () => SECTIONS.filter(([id]) => !['mounts', 'work', 'people', 'infusions', 'uniques'].includes(id) || rows().some((r) => r.sec === id));
+export const sections = () => SECTIONS.filter(([id]) => !['mounts', 'work', 'people', 'infusions', 'uniques', 'schools', 'secrets'].includes(id) || rows().some((r) => r.sec === id));
 
 /** Everything for a class, by section: [[sec, rows], …]. */
 export const learnedBy = (cls) => Object.keys(KINDS).map((sec) => [sec, search({ sec, cls })]).filter(([, r]) => r.length);
@@ -137,6 +141,7 @@ export const mpCost = (e) => { const m = /^MP(\d+)$/.exec(e.cost || ''); return 
 
 /** Can this build cast the spell? Gods and fairies are left to you. */
 export function caster(b, e) {
+  if (e.school && !S.knows(b || {}, e.id)) return null; // a school's own spell has to be learned
   if (e.kind !== 'spell' || !b?.done || !((b.classes[e.cls] || 0) >= e.lvl)) return null;
   return B.derive(b).magic.find((m) => m.cls === e.cls) || null;
 }

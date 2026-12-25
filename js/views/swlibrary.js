@@ -16,6 +16,8 @@ import { itemBody, priceOf, itemLine } from './swbuilder.js';
 import { personBody, bookText } from './swextras.js';
 import { extras } from '../swextras.js';
 import { data as barbarous } from '../swforms.js';
+import * as S from '../swschools.js';
+import { schoolBody, secretBody } from './swschools.js';
 
 const PAGE = 50; // rows shown before "Show more"
 const para = (s) => esc(s).replace(/\n/g, '<br>');
@@ -68,6 +70,8 @@ function classPage(name) {
     c.magic && ['Magic', c.magic],
     c.checks && ['Checks', c.checks.map((k) => `${k.name} (${B.ABILITIES.find(([x]) => x === k.stat)?.[1] || k.stat})`).join(', ')],
     c.uses && ['Fights with', c.uses.map((u) => ({ melee: 'melee weapons', throw: 'thrown weapons', shoot: 'ranged weapons' }[u] || u)).join(', ')],
+    c.light && ['Armor', 'Only what Grapplers can wear, and no shield'],
+    c.bonus && ['Extra feat', `One of ${c.bonus.feats.map((id) => B.featById(id)?.name).filter(Boolean).join(', ')}`],
     c.needs && ['Needs', c.needs],
     c.learn && ['Learns', `${c.learn.perLevel} ${c.learn.what.toLowerCase()} per level`],
     B.book().races.some((r) => r.restricted?.includes(name)) && ['Not for', B.book().races.filter((r) => r.restricted?.includes(name)).map((r) => r.name).join(', ')],
@@ -133,7 +137,7 @@ function list(s, q) {
     ...B.book().races.filter((r) => L.fold(r.name).includes(words)).map((r) => card('race', r.id, r.name, 'Race'))];
   const select = (key, label, options, all) => `<label>${label}<select data-draft="${key}" data-rerender><option value="">${all}</option>${options.map((o) => `<option ${ui.drafts[key] === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
   const level = (key, label) => `<label>${label}<input type="number" inputmode="numeric" min="1" max="15" data-draft="${key}" data-rerender value="${esc(ui.drafts[key] || '')}"></label>`;
-  const filters = [cls.length > 1 && select('libCls', sec === 'uniques' ? 'Race' : 'Class', cls, 'All'), groups.length > 1 && select('libGroup', { spells: 'God or element', items: 'Category', mounts: 'Type', people: 'Race', work: 'Where', infusions: 'Who can learn it' }[sec] || 'Kind', groups, 'All'),
+  const filters = [cls.length > 1 && select('libCls', sec === 'uniques' ? 'Race' : 'Class', cls, 'All'), groups.length > 1 && select('libGroup', { spells: 'God or element', items: 'Category', mounts: 'Type', people: 'Race', work: 'Where', infusions: 'Who can learn it', schools: 'Where', secrets: 'School' }[sec] || 'Kind', groups, 'All'),
     leveled && level('libMin', 'Level from'), leveled && level('libMax', 'Level to')].filter(Boolean);
   return `${filters.length ? `<section class="card"><div class="sw-fields">${filters.join('')}</div>${DRAFTS.some((k) => ui.drafts[k]) ? '<button class="chip" data-act="libClear">Clear</button>' : ''}</section>` : ''}
   <section class="card"><h3>${N(found.length + pages.length)} ${sec ? `in ${secName(sec)}` : 'found'}</h3>
@@ -158,6 +162,8 @@ function body(r) {
     const f = r.of;
     return `${factList([f.prer && ['Needs', f.prer], f.use && ['Use', f.use], f.appl && ['Applies to', f.appl], f.risk && ['Risk', f.risk]].filter(Boolean))}<p class="small">${para(f.text)}</p><p class="muted small">${esc(f.src)}</p>`;
   }
+  if (r.sec === 'schools') return schoolBody(r.of);
+  if (r.sec === 'secrets') return secretBody(r.of);
   if (r.sec === 'work') return workBody(r.of);
   if (r.sec === 'people') return personBody(r.of);
   return entryBody(r.of);
@@ -209,7 +215,7 @@ export function entryBody(e) {
 }
 /** Crit Value as a number; 'None' never crits; '±0' depends on a gun. */
 const critOf = (x) => (/^\d+$/.test(x.crit) ? +x.crit : /^(none|-)$/i.test(x.crit) ? 13 : null);
-const entry = (el) => L.library().entries.find((e) => e.id === el.dataset.id);
+const entry = (el) => L.library()?.entries.find((e) => e.id === el.dataset.id) || S.asSpell(S.secretById(el.dataset.id));
 
 /** Open the library on a filtered list (used by the character sheet). */
 export function openList(sec, { cls = '', max = '' } = {}) {

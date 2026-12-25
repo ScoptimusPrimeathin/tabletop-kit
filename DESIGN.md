@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.12 (Sword World Barbarous characters)
+**Version:** 0.8.13 (Sword World Battle Dancer, schools and Secrets)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -457,7 +457,19 @@ Under the same Settings toggle. Rules in `js/swforms.js`, screens in `js/views/s
 - **Flying** is a switch, because the book's sample sheets leave it out. Time limits (1 hour, 3 hours) are shown as reminders and not enforced.
 - **Backgrounds** whose class is in a book that isn't loaded are shown but can't be picked (`missing`).
 - **Not included:** the scenarios and setting chapters, life stories for these races, weapon enhancements other than Denudation.
-- **Next:** 0.8.13 planner and compare, then the other extra books.
+
+## v0.8.13 — Sword World Battle Dancer, schools and Secrets
+Under the same Settings toggle. Rules in `js/swschools.js` and `js/swbuilder.js`, screens in `js/views/swschools.js`. All book data is in the private file.
+- **Data (global):** `state.sw.builder.schools`, `secrets` and `schoolNotes`; on a class `light`, `bare` and `bonus`; on a feat `vagrant`, `insteadOf` and `bash`;
+  on gear `school`, `secret` and `noOther`. Without them nothing new shows, and older app versions accept the newer file.
+- **Data (per campaign):** on the sheet: `schools`, `secrets`, `bonusFeat`, `vagrant`, `instead`; `vagrant` on a chosen feat and `flex` on a shield. Older characters need no change.
+- **Reputation** for schools and Secrets is stored as what was paid (`paid`), 0 when the Adventurer Rank's free amount covers the whole price. `money()` adds it up.
+- **Vagrant feats** need the switch only while learning. A feat learned with it on remembers that, so joining the Guild later keeps it, and it still improves.
+- **The extra feat** is worked out as if the class was there from the start, because the app doesn't store when a class was learned.
+- **Secrets** show their rules as text. Their bonuses are not added to the numbers, because they are declared for one action. The spells among them can be cast.
+- **Shield Bash** adds an attack for the shield in use.
+- **Not included:** converting 2.0 schools, arenas (p. 178-192), action charts for Daemons.
+- **Next:** one release per book (Magus Arts, Monstrous Lore, Outlaw Profile, Abyss Breaker, Arcane Relic), a Bibliomancer from the preview, then planner and compare.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

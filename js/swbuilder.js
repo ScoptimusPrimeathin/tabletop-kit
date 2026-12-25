@@ -1,5 +1,5 @@
 // =============================================================
-// swbuilder.js — Sword World 2.5 character builder (v0.8.12)
+// swbuilder.js — Sword World 2.5 character builder (v0.8.13)
 // -------------------------------------------------------------
 // No screen code here: this file keeps a character's CHOICES and
 // works every number out from them. The races, classes, feats and
@@ -25,6 +25,10 @@
 // and an item can have: otherSlot (room for one more accessory), set
 // (a brand in builder.sets that rewards wearing several kinds), dock
 // (a chain weapon and the shield that holds it, one hand each).
+// A feat can be `vagrant` (only for people outside the Adventurer's
+// Guild), stand in for an automatic one (insteadOf), or turn a shield
+// into a weapon (bash). A class can bring a `bonus` feat from its own
+// list. School gear has `school`, see swschools.js.
 // Effects of the same item, or with the same `group`, don't add up:
 // only the largest one counts.
 // =============================================================
@@ -33,6 +37,7 @@ import { state, save } from './state.js';
 import { rollDie, uid } from './rng.js';
 import { play } from './swordworld.js';
 import * as F from './swforms.js';
+import * as S from './swschools.js';
 
 /** Ability scores: key, name, which base score they start from. */
 export const ABILITIES = [
@@ -78,8 +83,12 @@ export const featById = (id) => lookup().feat.get(id) || null;
 export const gearById = (id) => lookup().gear.get(id) || null;
 export const itemOf = (g) => {
   const item = g.custom || gearById(g.id) || { id: g.id, name: g.id, kind: 'item', missing: true };
+  if (g.flex && flexRule()) return { ...item, name: `${item.name} with Flex Grip`, min: (item.min || 0) + flexRule().min };
   return g.sword && !item.missing ? F.swordItem(item, g) : item;
 };
+/** A second grip one school can fit to shields (Battle Mastery p. 89). */
+const flexRule = () => book()?.schools?.find((s) => s.flex)?.flex || null;
+export const flexPrice = (g) => flexRule()?.prices[(g.custom || gearById(g.id))?.rank] || 0;
 
 // ---------- a character's choices ----------
 export function newBuild() {
@@ -102,6 +111,10 @@ export function newBuild() {
     evadeWith: '',     // class used for Evasion ('' = the best one)
     attackWith: {},    // { uid: class } when you don't want the best one
     info: {},          // name-tag details: gender, age, looks, story…
+    // bonusFeat: { id, pick }, the extra feat a class brings
+    // vagrant: true = outside the Adventurer's Guild, may learn Vagrant feats
+    // instead: { automatic feat id: the feat taken in its place }
+    // schools, secrets: see swschools.js
     hidden: [],        // Rolls entries you deleted, so they stay gone
     // story: the life story it was made from, see swstory.js
     // choice, now.form and more: Barbarous characters, see swforms.js
@@ -237,7 +250,7 @@ export const adventurerLevel = (b) => Math.max(0, ...Object.values(b.classes));
 export const featSlots = (b) => Array.from({ length: Math.ceil(adventurerLevel(b) / 2) }, (_, i) => i * 2 + 1);
 
 /** Does this list include a feat, or a higher version that replaced it? */
-function hasFeat(known, id, pick) {
+export function hasFeat(known, id, pick) {
   return known.some((k) => {
     for (let f = featById(k.id); f; f = f.replaces ? featById(f.replaces) : null) {
       if (f.id === id) return pick === undefined || k.pick === pick;
@@ -248,13 +261,16 @@ function hasFeat(known, id, pick) {
 
 const isWizard = (name) => classByName(name)?.kind === 'wizard';
 
-/** Reasons a feat can't be learned at `level` (class levels count up to that level). */
-export function featProblems(b, feat, level, known, pick) {
+/**
+ * Reasons a feat can't be learned at `level` (class levels count up to that level).
+ * `also` is a warrior class that may stand in for the ones a feat names.
+ */
+export function featProblems(b, feat, level, known, pick, also = '') {
   const r = feat.req || {};
   const out = [];
   const at = (name) => Math.min(b.classes[name] || 0, level);
   if (r.adv && Math.min(adventurerLevel(b), level) < r.adv) out.push(`Adventurer level ${r.adv}`);
-  if (r.classes && !r.classes.some((c) => at(c) >= r.level)) out.push(`${r.classes.join(' or ')} level ${r.level}`);
+  if (r.classes && !r.classes.concat(also && r.classes.some((c) => classByName(c)?.kind === 'warrior') ? also : []).some((c) => at(c) >= r.level)) out.push(`${r.classes.join(' or ')} level ${r.level}`);
   if (r.wizards && Object.keys(b.classes).filter((c) => isWizard(c) && at(c) >= r.wizards.level).length < r.wizards.count) {
     out.push(`${r.wizards.count} wizard class${r.wizards.count > 1 ? 'es' : ''} at level ${r.wizards.level}`);
   }
@@ -268,6 +284,23 @@ export function featProblems(b, feat, level, known, pick) {
   return out;
 }
 
+/** Vagrant feats can only be LEARNED by Vagrants; one you have stays yours. */
+export const vagrantBlock = (b, feat, choice) => (feat.vagrant && !b.vagrant && !choice?.vagrant ? ['being a Vagrant'] : []);
+/** Remember that a feat was learned as a Vagrant, for when they join the Guild. */
+export const chosen = (b, id, pick = '') => ({ id, pick, ...(featById(id)?.vagrant && b.vagrant ? { vagrant: true } : {}) });
+
+/** The class that brings an extra feat, such as Battle Dancer, or null. */
+export const bonusClass = (b) => (book()?.classes || []).find((c) => c.bonus && (b.classes[c.name] || 0) >= c.bonus.from) || null;
+/** The extra feat: { cls, choice, feat, problems }, or null without such a class. */
+export function bonusSlot(b) {
+  const c = bonusClass(b);
+  if (!c) return null;
+  const choice = b.bonusFeat || null;
+  const feat = choice && featById(choice.id);
+  const problems = !feat ? [] : [...(c.bonus.feats.includes(feat.id) ? [] : [`to be on the ${c.name} list`]), ...vagrantBlock(b, feat, choice)];
+  return { cls: c.name, src: c.bonus.src, feats: c.bonus.feats, never: c.bonus.never || [], choice, feat, problems };
+}
+
 /**
  * Work through the learning slots in order.
  * Feats with a higher version (I → II) are replaced by themselves the
@@ -278,17 +311,21 @@ export function resolveFeats(b) {
   const known = [];
   const slots = [];
   const list = book()?.feats || [];
+  // The books don't say when the class was learned, so its extra feat counts from the start.
+  const extra = bonusSlot(b);
+  if (extra?.feat && (b.free || !extra.problems.length)) known.push({ id: extra.feat.id, pick: extra.choice.pick, bonus: extra.cls });
   featSlots(b).forEach((level, i) => {
     for (const k of known) {
       const up = list.find((f) => f.replaces === k.id);
-      if (up && !featProblems(b, up, level, known.filter((x) => x !== k).concat({ id: k.id, pick: k.pick })).length) {
+      if (!up || (k.bonus && extra.never.includes(up.id))) continue;
+      if (!featProblems(b, up, level, known.filter((x) => x !== k).concat({ id: k.id, pick: k.pick }), undefined, k.bonus).length) {
         k.was = k.was || k.id;
         k.id = up.id;
       }
     }
     const choice = b.feats[i] || null;
     const feat = choice && featById(choice.id);
-    const problems = feat ? featProblems(b, feat, level, known, choice.pick) : [];
+    const problems = feat ? [...featProblems(b, feat, level, known, choice.pick), ...vagrantBlock(b, feat, choice)] : [];
     if (feat?.pick && !choice.pick) problems.push('a choice of category');
     slots.push({ level, choice, feat, problems, before: known.map((k) => ({ ...k })) });
     if (feat && (b.free || !problems.length)) known.push({ id: feat.id, pick: choice.pick, slot: i });
@@ -296,9 +333,11 @@ export function resolveFeats(b) {
   for (const f of list) {
     if (!f.auto) continue;
     const from = Object.keys(b.classes).find((c) => (f.auto.classes.includes(c) || (f.auto.classes.includes('Any wizard') && isWizard(c))) && b.classes[c] >= f.auto.level);
-    if (from) known.push({ id: f.id, auto: from });
+    if (!from) continue;
+    const swap = featById(b.instead?.[f.id]);
+    known.push({ id: swap?.insteadOf?.includes(f.id) && !known.some((k) => k.id === swap.id) ? swap.id : f.id, auto: from, of: f.id });
   }
-  return { known, slots };
+  return { known, slots, bonus: extra };
 }
 
 /** What a feat's "**" can stand for. */
@@ -345,14 +384,15 @@ export function languages(b) {
 }
 
 // ---------- gear ----------
-export const unitPrice = (g) => (g.sword ? 0 : (g.paid ?? itemOf(g).price ?? 0) + (g.implement ? IMPLEMENT_COST : 0) + (g.denuded ? F.denudePrice(itemOf(g)) : 0));
+export const unitPrice = (g) => (g.sword ? 0 : (g.paid ?? itemOf(g).price ?? 0) + (g.implement ? IMPLEMENT_COST : 0) + (g.denuded ? F.denudePrice(itemOf(g)) : 0) + (g.flex ? flexPrice(g) : 0));
 /** What selling is based on: treasure cost nothing, but it is worth its price. */
 export const saleValue = (g) => (g.found ? itemOf(g).price || 0 : unitPrice(g));
 export function money(b) {
   const start = (highRow(b)?.money ?? book()?.startMoney ?? 0) + earned(b, 'g') + (b.adj.money || 0);
   const spent = b.gear.reduce((n, g) => n + unitPrice(g) * (g.qty || 1), b.used?.g || 0);
   const rep = (highRow(b)?.reputation || 0) + earned(b, 'rep') + (b.adj.reputation || 0);
-  const repSpent = b.gear.reduce((n, g) => n + (itemOf(g).rep || 0) * (g.qty || 1), b.used?.rep || 0);
+  const repSpent = b.gear.reduce((n, g) => n + (itemOf(g).rep || 0) * (g.qty || 1), b.used?.rep || 0)
+    + [...(b.schools || []), ...(b.secrets || [])].reduce((n, x) => n + (x.paid || 0), 0);
   return { start, spent, left: start - spent, rep, repLeft: rep - repSpent, repSpent };
 }
 
@@ -418,7 +458,7 @@ export function slotsFor(b, item, g = null) {
     else if (/^[12]H$/.test(s)) out.add('Held');
     else all.filter((x) => x === s || x.replace(/ \d$/, '') === s).forEach((x) => out.add(x));
   }
-  if (item.kind === 'accessory') other.forEach((x) => out.add(x));
+  if (item.kind === 'accessory' && !item.noOther) other.forEach((x) => out.add(x));
   if (!out.size && item.fx) out.add('Worn');
   return [...out];
 }
@@ -512,7 +552,7 @@ function effects(b, known) {
 
 export function derive(b) {
   const race = raceById(b.race);
-  const { known, slots } = resolveFeats(b);
+  const { known, slots, bonus } = resolveFeats(b);
   const fx = effects(b, known);
   const level = adventurerLevel(b);
   const cls = Object.entries(b.classes).map(([name, lv]) => ({ ...classByName(name), name, level: lv })).filter((c) => c.kind);
@@ -534,7 +574,7 @@ export function derive(b) {
   }
   for (const [key] of ABILITIES) mods[key] = Math.floor(scores[key] / 6);
 
-  const d = { race, level, cls, scores, mods, scoreParts, known, slots, fx, stats: {} };
+  const d = { race, level, cls, scores, mods, scoreParts, known, slots, bonus, fx, stats: {} };
   const ready = !!(b.bg && dice);
   /** A finished number with the sums behind it. */
   const stat = (key, name, parts, extra = {}) => {
@@ -583,9 +623,10 @@ export function derive(b) {
   // Evasion: the best class that is allowed to dodge in this gear.
   const evadeOptions = cls.filter((c) => c.evade || known.some((k) => featById(k.id).evade === c.name) || F.mayDodge(b, c.name)).map((c) => {
     let why = '';
-    if (c.onlyCat && s) why = "can't use a shield";
-    else if (c.onlyCat && a && !a.grappler) why = "can't dodge in this armor";
-    else if (!c.onlyCat && a?.grappler === 'only') why = 'this armor is for Grapplers only';
+    const light = c.onlyCat || c.light;
+    if (light && s) why = "can't use a shield";
+    else if (light && a && !a.grappler) why = "can't dodge in this armor";
+    else if (!light && a?.grappler === 'only') why = 'this armor is for Grapplers only';
     else if (c.halfStr && Math.max(a?.min || 0, 0) > d.strength.halfArmor) why = `armor needs Strength ${a.min}, half of yours is ${half}`;
     else if (c.halfStr && (s?.min || 0) > d.strength.half) why = `shield needs Strength ${s.min}, yours counts as ${d.strength.half}`;
     const parts = [[`${c.name} level`, c.level], ['Agility modifier', mods.agi],
@@ -631,6 +672,12 @@ function attacks(b, d) {
   const out = [];
   const changed = F.mainWeapons(b);
   const list = changed || [...F.worn(b, inUse(b)).filter((g) => itemOf(g).modes), ...F.grownWeapons(b)];
+  // A feat can turn the shield in use into a weapon.
+  const bash = known.map((k) => featById(k.id)).find((f) => f.bash);
+  if (bash && shield && !changed) {
+    const mode = { cat: 'Shields', stance: '1H', min: shield.min, acc: bash.bash.acc, power: shield.min || 0, crit: bash.bash.crit, extra: 0 };
+    list.push({ uid: 'bash', eq: true, custom: { id: 'bash', name: `${bash.name}: ${shield.name}`, kind: 'weapon', src: bash.src, note: bash.risk === 'None' ? '' : `Risk: ${bash.risk}`, modes: [mode] } });
+  }
   const families = new Set(list.map((g) => itemOf(g).family).filter(Boolean));
   // Bare hands (and tails) need no buying.
   const bare = cls.some((c) => c.bare);
@@ -648,14 +695,15 @@ function attacks(b, d) {
       const min = m.min || 0;
       const options = cls.filter((c) => (c.uses?.includes(cat.use) || m.also?.includes(c.name))
         && (!c.onlyCat || (c.onlyCat === m.cat && !shield && (!armor || armor.grappler)))
-        && (!item.only || item.only === c.name)
+        && (!c.light || (!shield && (!armor || armor.grappler)))
+        && (!item.only || item.only === c.name || (item.only === 'Grappler' && c.light))
         && min <= (c.halfStr ? d.strength.half : d.strength.held));
       const best = [...options].sort((x, y) => y.level - x.level || (x.crit || 0) - (y.crit || 0));
       const c = options.find((x) => x.name === b.attackWith[g.uid]) || best[0] || null;
-      const blocked = item.natural ? '' : modeProblems(b, d, item, m);
+      const blocked = fx.some((e) => e.stat === 'noFamily' && e.family === item.family) ? "can't be used with something you wear" : item.natural ? '' : modeProblems(b, d, item, m);
       const forCat = (e) => (!e.cat || e.cat === m.cat) && (!e.pick || e.choice === m.cat)
         && (!e.melee || cat.use === 'melee') && (!e.phys || !cat.magicFrom);
-      const acc = [[c ? `${c.name} level` : '', c?.level || 0], ['Dexterity modifier', c ? mods.dex : 0], [item.name, m.acc || 0], [g.plus?.name, g.plus?.acc || 0], ...total(fx, 'acc', forCat)];
+      const acc = [[c ? `${c.name} level` : '', c?.level || 0], ['Dexterity modifier', c ? mods.dex : 0], [item.name, m.acc || 0], [g.plus?.name, g.plus?.acc || 0], ...total(fx, 'acc', forCat), ...total(fx, 'accFamily', (e) => e.family === item.family)];
       const shooter = cat.magicFrom && cls.find((x) => x.name === cat.magicFrom);
       const dmg = cat.magicFrom
         ? [[`${cat.magicFrom} Magic Power`, shooter ? d.magic.find((x) => x.cls === shooter.name).power : 0]]
@@ -737,6 +785,9 @@ export function problems(b, d = derive(b)) {
     if (!s.feat) out.push(['feats', `Choose a combat feat for level ${s.level}`]);
     else if (s.problems.length) out.push(['feats', `${featName(s.feat, s.choice.pick)} needs ${s.problems.join(', ')}`]);
   });
+  if (d.bonus && !d.bonus.feat) out.push(['feats', `Choose the extra feat from ${d.bonus.cls}`]);
+  else if (d.bonus?.problems.length) out.push(['feats', `${d.bonus.feat.name} needs ${d.bonus.problems.join(', ')}`]);
+  for (const { s, needs } of S.learned(b, d.known)) if (needs.length) out.push(['feats', `${s.name} needs ${needs.join(', ')}`]);
   if (d.race?.choose && !b.choice) out.push(['race', `${d.race.choose.name}: choose ${d.race.choose.options.join(' or ')}`]);
   if (d.race?.sword && !F.swordOf(b)) out.push(['gear', 'Choose the magic sword']);
   const lang = languages(b);
@@ -744,7 +795,7 @@ export function problems(b, d = derive(b)) {
   for (const o of lang.open) { const n = o.count - o.picks.filter((p) => p?.name).length; if (n > 0) out.push(['feats', `${o.cls}: ${n} language${n > 1 ? 's' : ''} left to choose`]); }
   const m = money(b);
   if (m.left < 0) out.push(['gear', `${-m.left}G too much spent`]);
-  if (m.repLeft < 0) out.push(['gear', `Those items need ${m.repSpent} reputation, you have ${m.rep}`]);
+  if (m.repLeft < 0) out.push(['gear', `${m.repSpent} reputation spent, you have ${m.rep}`]);
   if (handsUsed(b) > 2) out.push(['gear', 'More than two hands in use']);
   for (const g of inUse(b)) for (const why of equipProblems(b, g, d)) out.push(['gear', `${itemOf(g).name}: ${why}`]);
   for (const c of d.cls) if (c.needs && !(c.needs === 'Magical Implement' && d.race?.implement?.includes(c.name)) && !b.gear.some((g) => itemOf(g).name.startsWith(c.needs.split(' (')[0]) || (c.needs === 'Magical Implement' && (g.implement || itemOf(g).modes?.some((x) => x.cat === 'Staves'))))) out.push(['gear', `${c.name} usually needs: ${c.needs}`, true]);

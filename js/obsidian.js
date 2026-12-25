@@ -24,6 +24,7 @@ import * as SWB from './swbuilder.js';
 import { mountsOf, tiesOf, STAGES } from './swextras.js';
 import * as SWP from './swplay.js';
 import * as SWF from './swforms.js';
+import * as SWS from './swschools.js';
 
 export const VAULT_DEFAULTS = {
   name: '',                     // Obsidian vault name ('' = the global Settings value)
@@ -215,6 +216,7 @@ export function characterNote(c) {
     ...section('Work skills', (b.work || []).map((w) => `- ${w.name} ${w.level}`)),
     ...section('Connections', tiesOf(b).map(({ p, stage }) => `- ${p.name}: ${STAGES[stage - 1]}`)),
     ...section('Combat feats', d.known.map((k) => `- ${SWB.featName(SWB.featById(k.id), k.pick)}`)),
+    ...section('Schools and Secrets', (b.schools || []).map((x) => `- **${SWS.schoolById(x.id)?.name || x.id}${x.out ? ' (expelled)' : ''}:** ${SWS.learned(b, d.known).filter(({ s }) => s.school === x.id).map(({ s }) => s.name).join(', ') || 'no Secrets yet'}`)),
     ...Object.entries(b.learned || {}).filter(([n, t]) => text(t) && b.classes[n]).flatMap(([n, t]) => section(`${SWB.classByName(n).learn.what}s`.replace('Finales', 'Finale'), text(t).split('\n').filter(Boolean).map((x) => `- ${x}`))),
     ...section('Languages', SWB.languages(b).list.map((l) => `- ${l.name} (${l.speak && l.write ? 'speak, write' : l.speak ? 'speak' : 'write'})`)),
     ...section('Gear', [...b.gear.map((g) => `- ${cell(SWB.itemOf(g).name)}${g.qty > 1 ? ` ×${g.qty}` : ''}${g.eq ? ' (in use)' : ''}`), `- Money: ${m.left}G`]),

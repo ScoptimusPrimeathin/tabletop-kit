@@ -92,10 +92,11 @@ export function deathCheck(c, bonus = 0) {
   const b = c.build;
   const d = B.derive(b);
   const target = Math.max(0, -vitals(b, d).hp);
-  const r = rollCheck(c, { sv: d.level + d.mods.vit, mod: bonus, target });
+  const sv = d.level + d.mods.vit + Math.max(0, ...d.fx.filter((e) => e.stat === 'death').map((e) => e.n));
+  const r = rollCheck(c, { sv, mod: bonus, target });
   if (r.auto === 'success') wake(b);
   else if (!r.success) now(b).dead = true;
-  return { ...r, sv: d.level + d.mods.vit, target };
+  return { ...r, sv, target };
 }
 
 /** Sleep 3 or 6 hours: 10% of HP and half of MP per 3 hours, rounded up (p. 184). */
