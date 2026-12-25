@@ -440,3 +440,7 @@ ul.list li span { flex: 1; }
 
 /* Sword World story creation */
 .sty-btns { display: flex; gap: 6px; flex: none; }
+
+/* Sword World mounts */
+.swx-part { padding: 6px 0; }
+.swx-part + .swx-part { border-top: 1px dashed var(--line); }

@@ -21,6 +21,7 @@ import { ensureKc, limits } from './keepingcontact.js';
 import { levelName } from './data/keepingcontact.js';
 import { signed } from './swordworld.js';
 import * as SWB from './swbuilder.js';
+import { mountsOf } from './swextras.js';
 import * as SWP from './swplay.js';
 
 export const VAULT_DEFAULTS = {
@@ -205,6 +206,8 @@ export function characterNote(c) {
     `| ${st.hp.value} | ${st.mp.value ?? 'none'} | ${st.fort.value} | ${st.will.value} | ${st.eva.value} | ${st.def.value} | ${st.move.value}m |`, '',
     ...section('Attacks', d.attacks.filter((a) => !a.why).map((a) => `- **${a.name}:** Accuracy ${a.acc}, ${a.power == null ? 'Power from the bullet' : `Power ${a.power}`}, Crit ${a.crit == null ? 'never' : a.crit + (a.critDown ? -1 : 0)}, Extra ${signed(a.extra)}`)),
     ...section('Magic Power and checks', [...d.magic.map((x) => `- **${x.magic}:** ${x.power}`), ...d.checks.map((k) => `- **${k.name}:** ${signed(k.sv)}`)]),
+    ...section('Mounts', mountsOf(b).filter((x) => x.rows).flatMap(({ m, level, rows }) => rows.map((r) => `- **${m.name}${rows.length > 1 ? `, ${r.style}` : ''}** (level ${level}): ${r.acc == null ? '' : `Accuracy ${r.acc}, Damage ${r.dmg}, `}Evasion ${r.eva}, Defense ${r.def}, HP ${r.hp}${r.mp == null ? '' : `, MP ${r.mp}`}`))),
+    ...section('Work skills', (b.work || []).map((w) => `- ${w.name} ${w.level}`)),
     ...section('Combat feats', d.known.map((k) => `- ${SWB.featName(SWB.featById(k.id), k.pick)}`)),
     ...Object.entries(b.learned || {}).filter(([n, t]) => text(t) && b.classes[n]).flatMap(([n, t]) => section(`${SWB.classByName(n).learn.what}s`.replace('Finales', 'Finale'), text(t).split('\n').filter(Boolean).map((x) => `- ${x}`))),
     ...section('Languages', SWB.languages(b).list.map((l) => `- ${l.name} (${l.speak && l.write ? 'speak, write' : l.speak ? 'speak' : 'write'})`)),

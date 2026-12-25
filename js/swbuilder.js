@@ -18,6 +18,11 @@
 //   { stat: 'dmg', n: 1, pick: true }  only for the category you chose
 //   { pick: ['dex', 'agi'], n: 2 }   you choose which ability it raises
 //   { stat: 'def', from: 'int', cap: 6 }  as big as that modifier, up to 6
+//   { stat: 'eva', n: 2, emptyHands: true }  only while holding nothing
+//   { stat: 'def', n: 2, with: 'id' }  only while that item is in use
+// and an item can have: otherSlot (room for one more accessory), set
+// (a brand in builder.sets that rewards wearing several kinds), dock
+// (a chain weapon and the shield that holds it, one hand each).
 // Effects of the same item, or with the same `group`, don't add up:
 // only the largest one counts.
 // =============================================================
@@ -78,6 +83,7 @@ export function newBuild() {
     race: '',
     bg: null,          // { i, name, opt, base: [Skill, Body, Mind], xp, classes: [names] }
     sets: [],          // rolled sets of six dice totals
+    // buy: 'dice' | 'all' = scores bought with points, see swextras.js
     set: null,         // which set you kept
     growth: [0, 0, 0, 0, 0, 0],
     classes: {},       // { Fighter: 2, … }
@@ -95,7 +101,7 @@ export function newBuild() {
   };
 }
 
-export const touch = (c) => { c.build.updatedAt = Date.now(); if (c.build.done) syncRolls(c); save('swPlay'); };
+export const touch = (c) => { tidySlots(c.build); c.build.updatedAt = Date.now(); if (c.build.done) syncRolls(c); save('swPlay'); };
 
 // ---------- dice ----------
 /** "2d+6" → { n: 2, plus: 6 } */
@@ -113,12 +119,52 @@ export function rollDice(text) {
 /** One set of ability dice (A to F) for a race. */
 export const rollSet = (race) => ['A', 'B', 'C', 'D', 'E', 'F'].map((k) => rollDice(race.dice[k]));
 
+/**
+ * Point buy (optional rule): what a dice total costs. `kind` is 'base'
+ * for a base score, or the dice as written, such as "2d+6". Null when
+ * the dice can't show that total.
+ */
+export function pointCost(kind, total) {
+  const table = state.sw.extras?.pointBuy;
+  if (kind === 'base') return table?.base[total] ?? null;
+  const d = parseDice(kind);
+  return table?.[`d${d.n}`]?.[total - d.plus] ?? null;
+}
+/** Points spent on the dice, and on the base scores when those are bought too. */
+export function pointsSpent(b) {
+  const race = raceById(b.race);
+  const add = (list) => list.reduce((n, x) => n + (x ?? 0), 0);
+  return {
+    dice: add((b.sets[b.set] || []).map((x, i) => pointCost(race.dice['ABCDEF'[i]], x))),
+    base: b.buy === 'all' ? add(b.bg.base.map((x) => pointCost('base', x))) : 0,
+  };
+}
+function overspent(b) {
+  if (!b.buy || !b.bg || b.set == null) return [];
+  const p = pointsSpent(b);
+  return [['ability scores', p.dice], ['base scores', p.base]].filter(([, n]) => n > 0).map(([what, n]) => `${n} points too many spent on ${what}`);
+}
+/** Start buying: every score as close to the middle as the total allows. */
+export function startBuying(b) {
+  const race = raceById(b.race);
+  b.kept = { sets: b.sets, set: b.set };
+  b.buy = 'dice';
+  b.sets = [['A', 'B', 'C', 'D', 'E', 'F'].map((k) => { const d = parseDice(race.dice[k]); return d.plus + (d.n === 1 ? 3 : 7); })];
+  b.set = 0;
+}
+/** Back to dice, with the sets that were rolled before. */
+export function stopBuying(b) {
+  Object.assign(b, b.kept || { sets: [], set: null });
+  delete b.kept; delete b.buy;
+}
+
 /** Pick a background. Base scores written as dice are rolled now. */
 export function pickBackground(b, i, opt = 0) {
   const bg = raceById(b.race)?.backgrounds[i];
   if (!bg) return;
   const base = b.bg?.i === i ? b.bg.base : bg.base.map((x) => (typeof x === 'number' ? x : rollDice(x)));
   const old = b.bg?.classes || [];
+  if (b.buy === 'all' && b.bg?.i !== i) b.buy = 'dice'; // the new base scores were rolled
   b.bg = { i, name: bg.name, opt, base, xp: bg.xp, classes: bg.classes[opt] || [] };
   // Starting classes begin at level 1; the old background's free level goes away.
   for (const c of old) if (!b.bg.classes.includes(c)) { b.classes[c] = (b.classes[c] || 1) - 1; if (!b.classes[c]) delete b.classes[c]; }
@@ -129,7 +175,7 @@ export function pickRace(b, id) {
   if (b.race === id) return;
   b.race = id;
   b.home = '';
-  b.bg = null; b.sets = []; b.set = null; b.classes = {}; // they all depend on the race
+  b.bg = null; b.sets = []; b.set = null; delete b.buy; delete b.kept; b.classes = {}; // they all depend on the race
 }
 
 // ---------- since creation (see swplay.js) ----------
@@ -288,6 +334,8 @@ export function languages(b) {
 
 // ---------- gear ----------
 export const unitPrice = (g) => (g.paid ?? itemOf(g).price ?? 0) + (g.implement ? IMPLEMENT_COST : 0);
+/** What selling is based on: treasure cost nothing, but it is worth its price. */
+export const saleValue = (g) => (g.found ? itemOf(g).price || 0 : unitPrice(g));
 export function money(b) {
   const start = (highRow(b)?.money ?? book()?.startMoney ?? 0) + earned(b, 'g') + (b.adj.money || 0);
   const spent = b.gear.reduce((n, g) => n + unitPrice(g) * (g.qty || 1), b.used?.g || 0);
@@ -307,33 +355,47 @@ export function buy(b, item, d = derive(b)) {
   return g;
 }
 
-/** Hands an item takes up while in use. */
-function hands(g) {
+/** Hands an item takes up while in use. `held` is everything in use with it. */
+function hands(g, held) {
   const item = itemOf(g);
   if (g.eq === 'Held') return 1;
   if (item.kind === 'shield') return /^2H/.test(item.stance) ? 2 : 1;
   if (item.kind !== 'weapon' || item.natural) return 0;
   const s = item.modes?.[0]?.stance || '1H';
+  if (item.dock && held.some((x) => docked(item, itemOf(x)))) return 1;
   return /#|1HW/.test(s) ? 0 : /^2H/.test(s) ? 2 : 1;
 }
+/** A shield with a matching dock holds the chain of a two-handed weapon. */
+const docked = (weapon, shield) => !!weapon.dock && shield?.kind === 'shield' && shield.dock === weapon.dock;
 const inUse = (b) => b.gear.filter((g) => g.eq);
 const canHold = (b, g) => {
   const item = itemOf(g);
   if (item.kind === 'armor') return !inUse(b).some((x) => itemOf(x).kind === 'armor');
   if (item.kind === 'shield' && inUse(b).some((x) => itemOf(x).kind === 'shield')) return false;
   if (item.family && inUse(b).some((x) => itemOf(x).family === item.family)) return false;
-  return inUse(b).reduce((n, x) => n + hands(x), hands(g)) <= 2;
+  const held = [...inUse(b).filter((x) => x !== g), g];
+  return held.reduce((n, x) => n + hands(x, held), 0) <= 2;
 };
-export const handsUsed = (b) => inUse(b).reduce((n, x) => n + hands(x), 0);
+export const handsUsed = (b) => { const held = inUse(b); return held.reduce((n, x) => n + hands(x, held), 0); };
 
-/** Accessory places this character has. */
-export function accessorySlots(b) {
-  const extra = (raceById(b.race)?.slots || []).filter((s) => s.level <= Math.max(1, adventurerLevel(b))).pop()?.other || 1;
+/** Accessory places this character has. An item can't make room for itself, so `but` is left out. */
+export function accessorySlots(b, but = null) {
+  const more = new Set(inUse(b).filter((g) => g !== but && itemOf(g).otherSlot).map((g) => g.id)).size;
+  const extra = more + ((raceById(b.race)?.slots || []).filter((s) => s.level <= Math.max(1, adventurerLevel(b))).pop()?.other || 1);
   return [...SLOTS, ...Array.from({ length: extra }, (_, i) => (i ? `Other ${i + 1}` : 'Other'))];
 }
+/** Take off what no longer has a place, such as after removing an item that gave one. */
+export function tidySlots(b) {
+  if (!book()) return;
+  for (let again = true; again;) {
+    const lost = b.gear.find((g) => /^Other/.test(g.eq) && !accessorySlots(b, g).includes(g.eq));
+    if (lost) lost.eq = null;
+    again = !!lost;
+  }
+}
 /** Places a given item can go ([] = it isn't worn). */
-export function slotsFor(b, item) {
-  const all = accessorySlots(b);
+export function slotsFor(b, item, g = null) {
+  const all = accessorySlots(b, g);
   const other = all.filter((s) => s.startsWith('Other'));
   if (item.both) return ['Both Hands'];
   const out = new Set();
@@ -422,7 +484,13 @@ function effects(b, known) {
   for (const k of known) add(featById(k.id)?.fx, `${k.id}:${k.pick || ''}`, featName(featById(k.id), k.pick), k.pick);
   const used = inUse(b);
   for (const g of used) add(itemOf(g).fx, itemOf(g).id, itemOf(g).name, g.pick);
-  return out.filter((e) => !e.with || used.some((g) => g.id === e.with));
+  // Brands that reward wearing several different kinds of accessory.
+  for (const [id, s] of Object.entries(book()?.sets || {})) {
+    const kinds = new Set(used.map(itemOf).filter((x) => x.set === id).map((x) => x.slots[0])).size;
+    if (kinds >= s.from) out.push({ stat: s.stat, n: Math.min(s.max, kinds - s.from + 1), from: `set-${id}`, label: s.name });
+  }
+  const free = !used.some((g) => g.eq === 'Held' || itemOf(g).kind === 'shield' || (itemOf(g).kind === 'weapon' && !/#/.test(itemOf(g).modes?.[0]?.stance || '')));
+  return out.filter((e) => (!e.with || used.some((g) => g.id === e.with)) && (!e.emptyHands || free));
 }
 
 export function derive(b) {
@@ -554,10 +622,10 @@ function attacks(b, d) {
     const item = itemOf(g);
     item.modes.forEach((m, i) => {
       // A shield keeps the off hand busy, so two-handed grips are out.
-      if (item.kind === 'weapon' && shield && /^2H(?!#)/.test(m.stance) && !item.natural) return;
+      if (item.kind === 'weapon' && shield && /^2H(?!#)/.test(m.stance) && !item.natural && !docked(item, shield)) return;
       const cat = book().weaponCats.find((c) => c.name === m.cat) || { use: 'melee' };
       const min = m.min || 0;
-      const options = cls.filter((c) => c.uses?.includes(cat.use)
+      const options = cls.filter((c) => (c.uses?.includes(cat.use) || m.also?.includes(c.name))
         && (!c.onlyCat || (c.onlyCat === m.cat && !shield && (!armor || armor.grappler)))
         && (!item.only || item.only === c.name)
         && min <= (c.halfStr ? d.strength.half : d.strength.held));
@@ -634,6 +702,7 @@ export function problems(b, d = derive(b)) {
   if (!b.race) out.push(['race', 'Choose a race']);
   if (!b.bg) out.push(['background', 'Choose a background']);
   if (b.set == null) out.push(['scores', 'Roll and keep a set of ability scores']);
+  for (const over of overspent(b)) out.push(['scores', over]);
   if (!d.level) out.push(['classes', 'Learn at least one class']);
   if (xp(b).left < 0) out.push(['classes', `${-xp(b).left} XP too much spent`]);
   for (const c of d.cls) if (d.race?.restricted?.includes(c.name)) out.push(['classes', `${d.race.name} can't learn ${c.name}`]);

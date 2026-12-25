@@ -12,6 +12,7 @@ import { esc, toast, sheet, closeSheet, askConfirm, askText } from '../ui.js';
 import * as SW from '../swordworld.js';
 import * as B from '../swbuilder.js';
 import * as P from '../swplay.js';
+import { extras } from '../swextras.js';
 import { showCheck, takeGrace, endGrace } from './swrolls.js';
 
 const { signed, num } = SW;
@@ -107,6 +108,7 @@ export function progress(c) {
     ${r.next && m.repLeft >= r.next.cost ? `<button class="wide" data-act="swpRank">Rise to ${esc(r.next.name)} <span class="muted small">(${r.next.cost} reputation)</span></button>` : ''}
     ${scars ? `<p class="small ${P.isLost(b) ? 'warn' : ''}">Soulscars: <b>${scars}</b>${b.scars?.length ? ` · ${esc(b.scars.map((s) => s.text).join(', '))}` : ''}${P.isLost(b) ? '. With 5 or more, the character becomes a Revenant and is lost.' : ''}</p>` : ''}
     <div class="row"><button class="grow primary" data-act="swpSession">End of session</button><button class="grow" data-act="swpOther">＋ Gain or pay</button></div>
+    ${extras()?.days ? '<button class="wide" data-act="swxDay">🎲 Between adventures</button>' : ''}
     ${b.ledger?.length ? `<details class="help"><summary>History (${b.ledger.length})</summary>${[...b.ledger].reverse().map((l) => `<div class="row spread"><span class="small">${new Date(l.ts).toLocaleDateString()} <b>${esc(l.what)}</b><br><span class="muted">${esc(lineText(l))}</span></span><button class="icon-btn" data-act="swpUnpost" data-id="${l.id}" aria-label="Remove ${esc(l.what)}">✕</button></div>`).join('')}</details>` : ''}
   </section>`;
 }
@@ -170,11 +172,12 @@ export function openPart(g) {
   const c = SW.pc();
   const item = B.itemOf(g);
   const price = B.unitPrice(g);
+  const worth = B.saleValue(g);
   const many = (g.qty || 1) > 1;
   const el = sheet(item.name, `${many ? field('qty', `How many of ${g.qty}`, 1) : ''}
     <button class="wide" data-how="used">Used up or lost <span class="muted small">(no money back)</span></button>
-    <button class="wide" data-how="sold">Sell for half <span class="muted small">(${G(Math.floor(price / 2))}${many ? ' each' : ''})</span></button>
-    <button class="wide" data-how="undo">Undo the purchase <span class="muted small">(${G(price)}${many ? ' each' : ''} back)</span></button>`);
+    <button class="wide" data-how="sold">Sell for half <span class="muted small">(${G(Math.floor(worth / 2))}${many ? ' each' : ''})</span></button>
+    <button class="wide" data-how="undo" ${g.found ? 'hidden' : ''}>Undo the purchase <span class="muted small">(${G(price)}${many ? ' each' : ''} back)</span></button>`);
   el.addEventListener('click', (e) => {
     const how = e.target.closest('[data-how]')?.dataset.how;
     if (!how) return;

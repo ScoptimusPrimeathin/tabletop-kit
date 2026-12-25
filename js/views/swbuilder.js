@@ -21,6 +21,8 @@ import { entryBody } from './swlibrary.js';
 import { vitals, progress, openPart } from './swplay.js';
 import * as ST from '../swstory.js';
 import { storyPage, storyEntry, graceCard } from './swstory.js';
+import { extras } from '../swextras.js';
+import { workCard, mountCard } from './swextras.js';
 
 const { signed, num } = SW;
 const STEPS = [
@@ -155,7 +157,8 @@ function scoreStep(c, b, d) {
       <button class="grow" data-act="swbTypeSet">${b.set == null ? 'Type my own dice' : 'Change these dice'}</button></div>
     ${b.sets.length ? '<button class="chip" data-act="swbClearSets">Start the rolls over</button>' : ''}
   </section>`;
-  return `${played ? '' : sets}
+  const start = b.buy ? buyCard(b, r) : sets + (extras()?.pointBuy ? `<section class="card"><details class="help"><summary>Buy scores with points instead (optional rule)</summary><p class="small">No dice: choose each result yourself. High ones cost points and low ones give points back. The total must be 0 or less.</p><button class="wide" data-act="swbBuyOn">Buy with points</button></details></section>` : '');
+  return `${played ? '' : start}
   ${allowed || grown ? `<section class="card"><h3>Growth: ${grown} of ${allowed}</h3>
     <p class="muted small">Each growth rolls 2d. Pick one of the two abilities the dice name, and it goes up by 1.</p>
     ${b.grow ? `<div class="row">${[...new Set(b.grow)].map((n) => `<button class="grow primary" data-act="swbGrow" data-i="${n - 1}">[${n}] ${B.ABILITIES[n - 1][1]} +1</button>`).join('')}</div>`
@@ -164,7 +167,22 @@ function scoreStep(c, b, d) {
       ${grown ? '<button class="chip" data-act="swbGrowReset">Clear growths</button>' : ''}</div>` : '<button class="chip" data-act="swbGrowReset">Clear growths</button>'}
     ${B.ABILITIES.map(([, n], i) => counter(n, b.growth[i], 'swbGrowStep', i)).join('')}</section>` : ''}
   ${d.ready ? `<section class="card"><h3>Your scores</h3>${abilityGrid(d)}<p class="muted small">Tap a score to see where it comes from or change it by hand.</p></section>` : ''}
-  ${played ? `<details class="help"><summary>Starting dice</summary>${sets}</details>` : ''}`;
+  ${played ? `<details class="help"><summary>Starting dice</summary>${start}</details>` : ''}`;
+}
+/** Buying the dice results with points (Epic Treasury p. 64). */
+function buyCard(b, r) {
+  const p = B.pointsSpent(b);
+  const costs = (kind) => { const out = []; for (let n = 1; n <= 24; n++) { const c = B.pointCost(kind, n); if (c != null) out.push([n, c]); } return out; };
+  const menu = (field, i, kind, value, add) => `<select data-swb="${field}" data-i="${i}">${costs(kind).map(([n, c]) => option(n, `${n + add} (${c > 0 ? `costs ${c}` : c < 0 ? `gives ${-c}` : 'free'})`, n === value)).join('')}</select>`;
+  const left = (n) => `<b class="${n > 0 ? 'warn' : ''}">${n > 0 ? `${n} too many` : -n}</b>`;
+  const rolled = b.bg && r.backgrounds[b.bg.i].base.some((x) => typeof x !== 'number');
+  return `<section class="card"><h3>Buy with points</h3>
+    ${rolled ? `<label class="toggle"><input type="checkbox" data-act="swbBuyBase" ${b.buy === 'all' ? 'checked' : ''}> Buy the base scores too</label>` : ''}
+    ${b.buy === 'all' ? `<p>Points left for base scores: ${left(p.base)}</p><div class="sw-fields">${B.BASES.map((n, i) => `<label>${n}${menu('base', i, 'base', b.bg.base[i], 0)}</label>`).join('')}</div>` : ''}
+    <p>Points left${b.buy === 'all' ? ' for abilities' : ''}: ${left(p.dice)}</p>
+    <div class="sw-fields">${B.ABILITIES.map(([, n, base], i) => `<label>${n} <span class="small">${esc(r.dice['ABCDEF'[i]])}</span>${menu('point', i, r.dice['ABCDEF'[i]], b.sets[b.set]?.[i], b.bg.base[base])}</label>`).join('')}</div>
+    <p class="muted small">The menus show the finished score, with the base score added.</p>
+    <button class="chip" data-act="swbBuyOff">Back to dice</button></section>`;
 }
 const counter = (name, value, act, i, extra = '') => `<div class="counter"><span class="cname">${esc(name)}${extra}</span>
   <button class="round" data-act="${act}" data-i="${esc(i)}" data-d="-1" aria-label="${esc(name)}: one fewer">−</button><span class="cval">${value}</span>
@@ -283,13 +301,14 @@ export const itemBody = (item) => `<p class="small">${esc(itemLine(item))}</p>
 function gearRow(b, d, g) {
   const item = B.itemOf(g);
   const why = B.equipProblems(b, g, d);
-  const slots = B.slotsFor(b, item);
+  const slots = B.slotsFor(b, item, g);
   const battle = ['weapon', 'armor', 'shield'].includes(item.kind);
   const picks = (item.fx || []).find((e) => Array.isArray(e.pick))?.pick;
   const implement = item.kind === 'weapon' && d.cls.some((k) => k.needs === 'Magical Implement');
-  return `<div class="swb-item"><details class="swb-more"><summary><b>${esc(item.name)}</b>${g.qty > 1 ? ` ×${g.qty}` : ''} <span class="muted small">${G(B.unitPrice(g) * (g.qty || 1))}</span></summary>${itemBody(item)}
+  return `<div class="swb-item"><details class="swb-more"><summary><b>${esc(item.name)}</b>${g.qty > 1 ? ` ×${g.qty}` : ''} <span class="muted small">${g.found ? 'treasure' : G(B.unitPrice(g) * (g.qty || 1))}</span></summary>${itemBody(item)}
       <div class="sw-fields"><label>How many<input type="number" min="1" inputmode="numeric" data-swb="qty" data-uid="${g.uid}" value="${g.qty || 1}"></label>
       <label>Price each (G)<input type="number" min="0" inputmode="numeric" data-swb="paid" data-uid="${g.uid}" value="${g.paid ?? item.price ?? ''}"></label></div>
+      ${item.rent ? `<label class="toggle"><input type="checkbox" data-act="swbRent" data-id="${g.uid}" ${g.rented ? 'checked' : ''}> Rented for ${G(item.rent)}</label>` : ''}
       ${implement ? `<label class="toggle"><input type="checkbox" data-act="swbImplement" data-id="${g.uid}" ${g.implement ? 'checked' : ''}> Also a magical implement (+100G)</label>` : ''}
       <button class="chip danger" data-act="swbSell" data-id="${g.uid}">Remove${b.done ? ' or sell' : ''}</button></details>
     ${battle ? `<div class="muted small">${esc(itemLine(item))}</div><label class="toggle"><input type="checkbox" data-act="swbEquip" data-id="${g.uid}" ${g.eq ? 'checked' : ''}> In use</label>` : ''}
@@ -384,6 +403,7 @@ function finishStep(c, b, d) {
     ${bad.length ? '<p class="muted small">You can finish anyway and come back later.</p>' : ''}
     <label class="toggle"><input type="checkbox" data-act="swbFree" ${b.free ? 'checked' : ''}> Let me break the rules <span class="muted small">(blocked choices become warnings)</span></label></section>
   ${b.done ? '' : storyEntry(b)}
+  ${workCard(c)}
   <section class="card"><h3>About ${esc(c.name)}</h3>
     ${ST.tables() ? `<div class="chip-row"><button class="chip" data-act="styNames">🎲 Name ideas</button><button class="chip" data-act="styPersonality">🎲 Personality</button><button class="chip" data-act="styBond">🎲 Tie to another character</button><button class="chip" data-act="styFaith">🎲 Faith</button></div>` : ''}
     <div class="sw-fields">${INFO.map(([k, l]) => `<label>${l}<input type="text" data-swb="info" data-key="${k}" value="${esc(b.info[k] || '')}"></label>`).join('')}</div>
@@ -429,6 +449,8 @@ function sheetPage(c) {
       ${a.why && !b.free ? '' : `<div class="row"><button class="grow" data-act="swbHit" data-id="${esc(a.key)}">🎯 Accuracy</button><button class="grow" data-act="swbDmg" data-id="${esc(a.key)}">💥 Damage</button></div>`}</div>`).join('') || '<p class="muted small">No weapon in use.</p>'}
     <button class="wide" data-act="swTab" data-id="rolls">⚔️ Rolls screen <span class="muted small">(target numbers, bonuses)</span></button></section>
   <section class="card"><h3>Checks</h3><div class="chip-row">${sheetChecks(d).map((k) => `<span class="chip fav"><button data-act="swbRoll" data-id="${esc(k.key)}">🎲 ${esc(k.name)} ${signed(k.sv)}</button><button class="x" data-act="swbStat" data-id="${esc(k.key)}" aria-label="${esc(k.name)}: where it comes from">✎</button></span>`).join('')}</div></section>
+  ${mountCard(c)}
+  ${workCard(c)}
   ${progress(c)}
   <section class="card"><div class="row spread"><h3>Combat feats</h3>${editChip('feats')}</div>
     ${feats.map(({ k, f }) => `<details class="ref"><summary><b>${esc(B.featName(f, k.pick))}</b> <span class="muted small">${esc(f.sum || '')}${k.auto ? ` · from ${esc(k.auto)}` : ''}</span></summary>${featBody(f)}</details>`).join('')}
@@ -467,7 +489,7 @@ function openLearn(cls) {
     const known = new Set(have.map((n) => L.byName(cls, n)?.id));
     el.querySelector('#swb-learn-n').innerHTML = `Chosen: <b>${have.length}</b> of ${B.learnCount(cls, B.derive(b))}`;
     const open = new Set([...box.querySelectorAll('details[open]')].map((x) => x.dataset.id));
-    box.innerHTML = L.search({ cls, max: level }).map((r) => `<details class="ref" data-id="${esc(r.id)}" ${open.has(r.id) ? 'open' : ''}><summary><span class="row spread swb-buy"><span><b>${esc(L.mark(r.of))}${esc(r.name)}</b> <span class="muted small">level ${r.lvl}</span></span><button class="chip ${known.has(r.id) ? 'primary' : ''}" data-learn="${esc(r.id)}">${known.has(r.id) ? '✓ Learned' : 'Learn'}</button></span><span class="small">${esc(r.sum || '')}</span></summary>${entryBody(r.of)}</details>`).join('') || '<p class="muted">Nothing at this level.</p>';
+    box.innerHTML = L.search({ cls, max: level }).filter((r) => r.sec !== 'mounts').map((r) => `<details class="ref" data-id="${esc(r.id)}" ${open.has(r.id) ? 'open' : ''}><summary><span class="row spread swb-buy"><span><b>${esc(L.mark(r.of))}${esc(r.name)}</b> <span class="muted small">level ${r.lvl}</span></span><button class="chip ${known.has(r.id) ? 'primary' : ''}" data-learn="${esc(r.id)}">${known.has(r.id) ? '✓ Learned' : 'Learn'}</button></span><span class="small">${esc(r.sum || '')}</span></summary>${entryBody(r.of)}</details>`).join('') || '<p class="muted">Nothing at this level.</p>';
   };
   draw();
   el.addEventListener('click', (e) => {
@@ -603,6 +625,9 @@ export const actions = {
   swbRollSet: edit((b) => { b.sets.push(B.rollSet(B.raceById(b.race))); }),
   swbSet: edit((b, el) => { b.set = +el.dataset.i; }),
   swbTypeSet: () => openSet(),
+  swbBuyOn: edit((b) => B.startBuying(b)),
+  swbBuyOff: edit((b) => B.stopBuying(b)),
+  swbBuyBase: edit((b, el) => { b.buy = el.checked ? 'all' : 'dice'; if (el.checked) b.bg.base = [7, 7, 7]; }),
   swbClearSets: async () => {
     if (!(await askConfirm('Clear all the rolled sets?', 'Clear'))) return;
     const c = SW.pc();
@@ -638,6 +663,11 @@ export const actions = {
     // Only one suit of armor and one shield count, so they swap over.
     if (el.checked && kind !== 'weapon') b.gear.forEach((x) => { if (B.itemOf(x).kind === kind) x.eq = null; });
     g.eq = el.checked || null;
+  }),
+  swbRent: edit((b, el) => {
+    const g = own(el);
+    g.rented = el.checked;
+    if (el.checked) g.paid = B.itemOf(g).rent; else delete g.paid;
   }),
   swbImplement: edit((b, el) => { own(el).implement = el.checked; }),
 
@@ -679,6 +709,7 @@ const FIELDS = {
   high: (b, el) => { b.high = el.value || null; b.grow = null; },
   opt: (b, el) => B.pickBackground(b, b.bg.i, +el.value),
   base: (b, el) => { b.bg.base[+el.dataset.i] = num(el.value); },
+  point: (b, el) => { b.sets[b.set][+el.dataset.i] = num(el.value); },
   home: (b, el) => { b.home = el.value; },
   lang: (b, el) => { langPick(b, el).name = el.value; },
   langMode: (b, el) => { langPick(b, el).mode = el.value; },
