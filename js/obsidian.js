@@ -7,10 +7,10 @@
 // swipe back (or tap "◀ Tabletop Kit" top-left) to return.
 //
 // Each campaign = its own vault, with folders at the vault root:
-//   campaign.vault = { name, npcFolder, factionFolder, logMode,
+//   campaign.vault = { name, npcFolder, factionFolder, characterFolder, logMode,
 //                      logNote, overviewNote, pinned: [], recent: [] }
 //
-// Notes the app OWNS (NPCs, factions, Campaign Overview) are
+// Notes the app OWNS (NPCs, factions, app sheets, Campaign Overview) are
 // replaced every time you send them: write your own story in your
 // own notes and link to them ([[Marta]]).
 // =============================================================
@@ -19,11 +19,14 @@ import { state, save, emit, activeCampaign } from './state.js';
 import { attitudeName, relationshipOf, inMythic } from './npcs.js';
 import { ensureKc, limits } from './keepingcontact.js';
 import { levelName } from './data/keepingcontact.js';
+import { signed } from './swordworld.js';
+import * as SWB from './swbuilder.js';
 
 export const VAULT_DEFAULTS = {
   name: '',                     // Obsidian vault name ('' = the global Settings value)
   npcFolder: 'NPC',
   factionFolder: 'The World/Factions',
+  characterFolder: 'Characters', // Sword World sheets from the builder
   logMode: 'file',              // 'file' | 'daily'
   logNote: 'Sessions/Session Log',
   overviewNote: 'Campaign Overview',
@@ -161,6 +164,54 @@ export function npcNote(n) {
   return lines.filter((l) => l !== null).join('\n').replace(/\n{3,}/g, '\n\n');
 }
 
+/** Its own name, so it can never replace a sheet you wrote yourself. */
+export const characterPath = (c) => `${cleanPath(vault().characterFolder) || 'Characters'}/${safeName(c.name)} (app sheet)`;
+
+/** A Sword World sheet from the builder. */
+export function characterNote(c) {
+  const b = c.build;
+  const d = SWB.derive(b);
+  const st = d.stats;
+  const m = SWB.money(b);
+  const classes = Object.entries(b.classes).sort((x, y) => y[1] - x[1]).map(([n, l]) => `${n} ${l}`).join(', ');
+  const text = (s) => String(s || '').trim();
+  const cell = (s) => String(s).replace(/\|/g, '\\|');
+  const section = (title, lines) => (lines.length ? [`## ${title}`, ...lines, ''] : []);
+  const info = [['Gender', b.info.gender], ['Age', b.info.age], ['Faith', b.info.god], ['Background', b.bg?.name], ['Regional dialect', b.info.dialect]].filter(([, v]) => v);
+  return [
+    '---',
+    'tabletop-kit: character',
+    `campaign: ${yamlStr(activeCampaign()?.name)}`,
+    'game: "Sword World 2.5"',
+    `race: ${yamlStr(d.race?.name)}`,
+    `level: ${d.level}`,
+    `classes: ${yamlStr(classes)}`,
+    `hp: ${st.hp.value}`,
+    `mp: ${st.mp.value ?? 0}`,
+    `updated: ${today()}`,
+    'tags: [character]',
+    '---',
+    `# ${c.name}`, '',
+    OWNED('character'), '',
+    `*${d.race?.name || ''}, level ${d.level}: ${classes}*`, '',
+    `| ${SWB.ABILITIES.map(([, n]) => n).join(' | ')} |`,
+    `|${' --- |'.repeat(6)}`,
+    `| ${SWB.ABILITIES.map(([k]) => `${d.scores[k]} (${signed(d.mods[k])})`).join(' | ')} |`, '',
+    '| HP | MP | Fortitude | Willpower | Evasion | Defense | Movement |',
+    `|${' --- |'.repeat(7)}`,
+    `| ${st.hp.value} | ${st.mp.value ?? 'none'} | ${st.fort.value} | ${st.will.value} | ${st.eva.value} | ${st.def.value} | ${st.move.value}m |`, '',
+    ...section('Attacks', d.attacks.filter((a) => !a.why).map((a) => `- **${a.name}:** Accuracy ${a.acc}, ${a.power == null ? 'Power from the bullet' : `Power ${a.power}`}, Crit ${a.crit == null ? 'never' : a.crit + (a.critDown ? -1 : 0)}, Extra ${signed(a.extra)}`)),
+    ...section('Magic Power and checks', [...d.magic.map((x) => `- **${x.magic}:** ${x.power}`), ...d.checks.map((k) => `- **${k.name}:** ${signed(k.sv)}`)]),
+    ...section('Combat feats', d.known.map((k) => `- ${SWB.featName(SWB.featById(k.id), k.pick)}`)),
+    ...Object.entries(b.learned || {}).filter(([n, t]) => text(t) && b.classes[n]).flatMap(([n, t]) => section(`${SWB.classByName(n).learn.what}s`.replace('Finales', 'Finale'), text(t).split('\n').filter(Boolean).map((x) => `- ${x}`))),
+    ...section('Languages', SWB.languages(b).list.map((l) => `- ${l.name} (${l.speak && l.write ? 'speak, write' : l.speak ? 'speak' : 'write'})`)),
+    ...section('Gear', [...b.gear.map((g) => `- ${cell(SWB.itemOf(g).name)}${g.qty > 1 ? ` ×${g.qty}` : ''}${g.eq ? ' (in use)' : ''}`), `- Money: ${m.left}G`]),
+    ...section('About', info.map(([k, v]) => `- **${k}:** ${v}`)),
+    ...(text(b.info.looks) ? ['### Looks', text(b.info.looks), ''] : []),
+    ...(text(b.info.story) ? ['### Story', text(b.info.story), ''] : []),
+  ].join('\n').replace(/\n{3,}/g, '\n\n');
+}
+
 export function factionNote(f) {
   const kc = ensureKc(f);
   const label = { outsider: 'Reputation', member: 'Status', leader: 'Leadership' }[f.level];
@@ -288,6 +339,7 @@ export function campaignFiles(logMarkdown) {
   const files = [{ path: `${cleanPath(v.overviewNote) || 'Campaign Overview'}.md`, text: overviewNote() }];
   for (const n of state.npcs) files.push({ path: `${npcPath(n)}.md`, text: npcNote(n) });
   for (const f of state.factions) files.push({ path: `${factionPath(f)}.md`, text: factionNote(f) });
+  for (const c of SWB.builtPcs()) files.push({ path: `${characterPath(c)}.md`, text: characterNote(c) });
   if (logMarkdown) files.push({ path: `${cleanPath(v.logMode === 'file' ? v.logNote : 'Sessions/Session Log') || 'Session Log'} (export).md`, text: logMarkdown });
   return files;
 }

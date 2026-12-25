@@ -186,6 +186,7 @@ export function onChange(el) {
   if (!key) return;
   const c = SW.pc();
   c.know = { sv: 0, sage: false, ...c.know, [key]: key === 'sage' ? el.checked : SW.num(el.value) };
+  delete c.know.from; // typed by hand now, so a character sheet leaves it alone
   save('swPlay');
 }
 
