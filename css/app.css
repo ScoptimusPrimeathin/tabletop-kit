@@ -418,3 +418,11 @@ ul.list li span { flex: 1; }
 .swb-link { width: 100%; text-align: left; border: 0; background: none; padding: 0; }
 .swb-sum td:first-child { text-align: left; }
 .swb-nav { margin-bottom: 12px; }
+
+/* ---------- Sword World play (v0.8.7) ---------- */
+.swp-line { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
+.swp-line b { min-width: 2em; }
+.swp-num { min-width: 5.5em; font-weight: 700; font-size: 1.15rem; }
+.swp-bar { flex: 1; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.swp-bar > span { display: block; height: 100%; background: var(--accent); }
+.sheet-body .wide { margin-top: 8px; }

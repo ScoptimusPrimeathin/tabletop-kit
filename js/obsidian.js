@@ -21,6 +21,7 @@ import { ensureKc, limits } from './keepingcontact.js';
 import { levelName } from './data/keepingcontact.js';
 import { signed } from './swordworld.js';
 import * as SWB from './swbuilder.js';
+import * as SWP from './swplay.js';
 
 export const VAULT_DEFAULTS = {
   name: '',                     // Obsidian vault name ('' = the global Settings value)
@@ -173,6 +174,8 @@ export function characterNote(c) {
   const d = SWB.derive(b);
   const st = d.stats;
   const m = SWB.money(b);
+  const v = SWP.vitals(b, d);
+  const rank = SWP.rank(b).name;
   const classes = Object.entries(b.classes).sort((x, y) => y[1] - x[1]).map(([n, l]) => `${n} ${l}`).join(', ');
   const text = (s) => String(s || '').trim();
   const cell = (s) => String(s).replace(/\|/g, '\\|');
@@ -206,6 +209,13 @@ export function characterNote(c) {
     ...Object.entries(b.learned || {}).filter(([n, t]) => text(t) && b.classes[n]).flatMap(([n, t]) => section(`${SWB.classByName(n).learn.what}s`.replace('Finales', 'Finale'), text(t).split('\n').filter(Boolean).map((x) => `- ${x}`))),
     ...section('Languages', SWB.languages(b).list.map((l) => `- ${l.name} (${l.speak && l.write ? 'speak, write' : l.speak ? 'speak' : 'write'})`)),
     ...section('Gear', [...b.gear.map((g) => `- ${cell(SWB.itemOf(g).name)}${g.qty > 1 ? ` ×${g.qty}` : ''}${g.eq ? ' (in use)' : ''}`), `- Money: ${m.left}G`]),
+    ...section('Progress', [
+      `- **Now:** HP ${v.hp}/${v.maxHp}${v.mp == null ? '' : `, MP ${v.mp}/${v.maxMp}`}${v.dead ? ', dead' : v.out ? ', unconscious' : ''}`,
+      `- **XP to spend:** ${SWB.xp(b).left}`,
+      ...(m.rep ? [`- **Reputation:** ${m.repLeft}${rank === 'None' ? '' : `, rank ${rank}`}`] : []),
+      ...(SWP.soulscars(b) ? [`- **Soulscars:** ${SWP.soulscars(b)}`] : []),
+      ...(b.ledger || []).filter((l) => l.session).map((l) => `- ${new Date(l.ts).toISOString().slice(0, 10)} ${l.what}: ${l.xp || 0} XP`),
+    ]),
     ...section('About', info.map(([k, v]) => `- **${k}:** ${v}`)),
     ...(text(b.info.looks) ? ['### Looks', text(b.info.looks), ''] : []),
     ...(text(b.info.story) ? ['### Story', text(b.info.story), ''] : []),

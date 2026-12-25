@@ -15,6 +15,8 @@ import { esc, toast, sheet, closeSheet, askConfirm, askText } from '../ui.js';
 import * as SW from '../swordworld.js';
 import * as B from '../swbuilder.js';
 import * as OB from '../obsidian.js';
+import { resultCard, doCheck, rollHit, rollDmg } from './swrolls.js';
+import { vitals, progress, openPart } from './swplay.js';
 
 const { signed, num } = SW;
 const STEPS = [
@@ -133,8 +135,11 @@ function scoreStep(c, b, d) {
   if (!b.bg) return needFirst('background', 'Choose a background first.');
   const row = B.highRow(b);
   const grown = b.growth.reduce((n, x) => n + x, 0);
+  const allowed = B.growthsAllowed(b);
   const canRoll = b.free || b.sets.length < 3;
-  return `<section class="card"><h3>Roll three sets, keep one</h3>
+  const played = !!b.ledger?.length;
+  // In play the starting dice are history, so growth comes first.
+  const sets = `<section class="card"><h3>Roll three sets, keep one</h3>
     ${b.sets.length ? `<div class="mon-scroll"><table class="mon-table"><tr><th></th>${B.ABILITIES.map(([, n]) => `<th>${n.slice(0, 3)}</th>`).join('')}<th></th></tr>
       ${b.sets.map((s, i) => `<tr class="${b.set === i ? 'swb-on' : ''}"><td>${i + 1}</td>${s.map((x, k) => { const t = x + b.bg.base[B.ABILITIES[k][2]]; return `<td><b>${t}</b><br><span class="muted small">${x}</span></td>`; }).join('')}
         <td><button class="chip ${b.set === i ? 'primary' : ''}" data-act="swbSet" data-i="${i}">${b.set === i ? 'Kept' : 'Keep'}</button></td></tr>`).join('')}</table></div>
@@ -142,15 +147,17 @@ function scoreStep(c, b, d) {
     <div class="row"><button class="grow ${canRoll && b.set == null ? 'primary' : ''}" data-act="swbRollSet" ${canRoll ? '' : 'disabled'}>🎲 Roll ${b.sets.length ? 'another set' : 'a set'}</button>
       <button class="grow" data-act="swbTypeSet">${b.set == null ? 'Type my own dice' : 'Change these dice'}</button></div>
     ${b.sets.length ? '<button class="chip" data-act="swbClearSets">Start the rolls over</button>' : ''}
-  </section>
-  ${row || grown ? `<section class="card"><h3>Growth: ${grown} of ${row?.growths || 0}</h3>
+  </section>`;
+  return `${played ? '' : sets}
+  ${allowed || grown ? `<section class="card"><h3>Growth: ${grown} of ${allowed}</h3>
     <p class="muted small">Each growth rolls 2d. Pick one of the two abilities the dice name, and it goes up by 1.</p>
     ${b.grow ? `<div class="row">${[...new Set(b.grow)].map((n) => `<button class="grow primary" data-act="swbGrow" data-i="${n - 1}">[${n}] ${B.ABILITIES[n - 1][1]} +1</button>`).join('')}</div>`
-      : `<div class="row"><button class="grow" data-act="swbGrowRoll" ${row && grown < row.growths ? '' : 'disabled'}>🎲 Roll a growth</button></div>`}
+      : `<div class="row"><button class="grow" data-act="swbGrowRoll" ${grown < allowed ? '' : 'disabled'}>🎲 Roll a growth</button></div>`}
     ${row ? `<div class="chip-row">${row.average.map((a, i) => `<button class="chip" data-act="swbAverage" data-i="${i}">Use the book's average${row.average.length > 1 ? ` ${i + 1}` : ''}: ${a.join(' / ')}</button>`).join('')}
       ${grown ? '<button class="chip" data-act="swbGrowReset">Clear growths</button>' : ''}</div>` : '<button class="chip" data-act="swbGrowReset">Clear growths</button>'}
     ${B.ABILITIES.map(([, n], i) => counter(n, b.growth[i], 'swbGrowStep', i)).join('')}</section>` : ''}
-  ${d.ready ? `<section class="card"><h3>Your scores</h3>${abilityGrid(d)}<p class="muted small">Tap a score to see where it comes from or change it by hand.</p></section>` : ''}`;
+  ${d.ready ? `<section class="card"><h3>Your scores</h3>${abilityGrid(d)}<p class="muted small">Tap a score to see where it comes from or change it by hand.</p></section>` : ''}
+  ${played ? `<details class="help"><summary>Starting dice</summary>${sets}</details>` : ''}`;
 }
 const counter = (name, value, act, i, extra = '') => `<div class="counter"><span class="cname">${esc(name)}${extra}</span>
   <button class="round" data-act="${act}" data-i="${esc(i)}" data-d="-1" aria-label="${esc(name)}: one fewer">−</button><span class="cval">${value}</span>
@@ -170,7 +177,7 @@ function classStep(c, b, d) {
     const free = b.bg.classes.includes(k.name);
     return `<div class="counter"><span class="cname"><details class="swb-more"><summary><b>${esc(k.name)}</b> <span class="muted small">${lv >= B.MAX_LEVEL ? 'highest level' : `next: ${B.xpCost(k.name, lv, lv + 1).toLocaleString('en-US')} XP`}${free ? ' · level 1 free' : ''}${why && lv < B.MAX_LEVEL ? ` · ${esc(why)}` : ''}</span></summary>
       <p class="small">${para(k.text)}</p><p class="muted small">${esc(k.src)}</p></details></span>
-      <button class="round" data-act="swbClass" data-i="${esc(k.name)}" data-d="-1" aria-label="${esc(k.name)}: level down" ${lv > (free ? 1 : 0) ? '' : 'disabled'}>−</button><span class="cval">${lv || '–'}</span>
+      <button class="round" data-act="swbClass" data-i="${esc(k.name)}" data-d="-1" aria-label="${esc(k.name)}: level down" ${lv > B.classFloor(b, k.name) ? '' : 'disabled'}>−</button><span class="cval">${lv || '–'}</span>
       <button class="round" data-act="swbClass" data-i="${esc(k.name)}" data-d="1" aria-label="${esc(k.name)}: level up" ${why ? 'disabled' : ''}>＋</button></div>`;
   }).join('')}</section>`).join('')}`;
 }
@@ -277,7 +284,7 @@ function gearRow(b, d, g) {
       <div class="sw-fields"><label>How many<input type="number" min="1" inputmode="numeric" data-swb="qty" data-uid="${g.uid}" value="${g.qty || 1}"></label>
       <label>Price each (G)<input type="number" min="0" inputmode="numeric" data-swb="paid" data-uid="${g.uid}" value="${g.paid ?? item.price ?? ''}"></label></div>
       ${implement ? `<label class="toggle"><input type="checkbox" data-act="swbImplement" data-id="${g.uid}" ${g.implement ? 'checked' : ''}> Also a magical implement (+100G)</label>` : ''}
-      <button class="chip danger" data-act="swbSell" data-id="${g.uid}">Remove</button></details>
+      <button class="chip danger" data-act="swbSell" data-id="${g.uid}">Remove${b.done ? ' or sell' : ''}</button></details>
     ${battle ? `<div class="muted small">${esc(itemLine(item))}</div><label class="toggle"><input type="checkbox" data-act="swbEquip" data-id="${g.uid}" ${g.eq ? 'checked' : ''}> In use</label>` : ''}
     ${!battle && slots.length ? `<label>Worn<select data-swb="slot" data-uid="${g.uid}">${option('', 'Not worn', !g.eq)}${slots.map((s) => option(s, s, g.eq === s)).join('')}</select></label>` : ''}
     ${picks ? `<label>Which ability<select data-swb="pick" data-uid="${g.uid}">${option('', 'Choose…', !g.pick)}${picks.map((k) => option(k, B.ABILITIES.find(([x]) => x === k)[1], g.pick === k)).join('')}</select></label>` : ''}
@@ -381,14 +388,22 @@ function finishStep(c, b, d) {
 const editChip = (step, label = 'Change') => `<button class="chip" data-act="swbEdit" data-id="${step}">${label}</button>`;
 const classText = (b) => Object.entries(b.classes).sort((x, y) => y[1] - x[1]).map(([n, l]) => `${n} ${l}`).join(', ');
 
+/** Everything on the sheet that is rolled with 2d. */
+const sheetChecks = (d) => [
+  ...['eva', 'fort', 'will'].map((k) => ({ key: k, name: d.stats[k].name, sv: d.stats[k].value, kind: 'check' })),
+  ...d.magic.map((m) => ({ key: m.key, name: `Cast ${m.magic}`, sv: m.cast, kind: 'contest' })),
+  ...d.checks,
+];
+
 function sheetPage(c) {
   const b = c.build;
   const d = B.derive(b);
   const st = d.stats;
   const bad = B.problems(b, d).filter(([, , soft]) => !soft);
-  const m = B.money(b);
   const feats = d.known.map((k) => ({ k, f: B.featById(k.id) }));
   return `
+  ${ui.results.swordworld ? resultCard(ui.results.swordworld) : ''}
+  ${vitals(c)}
   <section class="card"><div class="row spread"><h3>${esc(c.name)}</h3><button class="chip" data-act="renamePc">Rename</button></div>
     <p>${esc(d.race?.name || 'No race')}, level ${d.level}<br><span class="muted">${esc(classText(b))}</span></p>
     ${bad.length ? `<p class="warn small">${bad.length} thing${bad.length > 1 ? 's' : ''} to check. ${editChip('finish', 'Show')}</p>` : ''}
@@ -399,9 +414,11 @@ function sheetPage(c) {
     <p class="muted small">Tap a number to see where it comes from or change it by hand.</p></section>
   <section class="card"><div class="row spread"><h3>Attacks</h3>${editChip('gear')}</div>
     ${d.attacks.map((a) => `<div class="sw-weapon"><button class="swb-link" data-act="swbAttack" data-id="${esc(a.key)}"><b>${esc(a.name)}</b><br>
-      <span class="${a.why ? 'warn' : 'muted'} small">${a.why ? esc(a.why) : `Accuracy ${a.acc} · ${a.power == null ? 'Power from the bullet' : `Power ${a.power}`} · Crit ${a.crit == null ? '—' : a.crit + (a.critDown ? -1 : 0)} · Extra ${signed(a.extra)}${a.range ? ` · Range ${esc(a.range)}` : ''}`}</span></button></div>`).join('') || '<p class="muted small">No weapon in use.</p>'}
-    <button class="wide" data-act="swTab" data-id="rolls">⚔️ Go to Rolls</button></section>
-  ${d.checks.length ? `<section class="card"><h3>Checks</h3><div class="swb-grid">${d.checks.map((k) => tile(k.key, k.name, signed(k.sv))).join('')}</div></section>` : ''}
+      <span class="${a.why ? 'warn' : 'muted'} small">${a.why ? esc(a.why) : `Accuracy ${a.acc} · ${a.power == null ? 'Power from the bullet' : `Power ${a.power}`} · Crit ${a.crit == null ? '—' : a.crit + (a.critDown ? -1 : 0)} · Extra ${signed(a.extra)}${a.range ? ` · Range ${esc(a.range)}` : ''}`}</span></button>
+      ${a.why && !b.free ? '' : `<div class="row"><button class="grow" data-act="swbHit" data-id="${esc(a.key)}">🎯 Accuracy</button><button class="grow" data-act="swbDmg" data-id="${esc(a.key)}">💥 Damage</button></div>`}</div>`).join('') || '<p class="muted small">No weapon in use.</p>'}
+    <button class="wide" data-act="swTab" data-id="rolls">⚔️ Rolls screen <span class="muted small">(target numbers, bonuses)</span></button></section>
+  <section class="card"><h3>Checks</h3><div class="chip-row">${sheetChecks(d).map((k) => `<span class="chip fav"><button data-act="swbRoll" data-id="${esc(k.key)}">🎲 ${esc(k.name)} ${signed(k.sv)}</button><button class="x" data-act="swbStat" data-id="${esc(k.key)}" aria-label="${esc(k.name)}: where it comes from">✎</button></span>`).join('')}</div></section>
+  ${progress(c)}
   <section class="card"><div class="row spread"><h3>Combat feats</h3>${editChip('feats')}</div>
     ${feats.map(({ k, f }) => `<details class="ref"><summary><b>${esc(B.featName(f, k.pick))}</b> <span class="muted small">${esc(f.sum || '')}${k.auto ? ` · from ${esc(k.auto)}` : ''}</span></summary>${featBody(f)}</details>`).join('')}
     ${Object.entries(b.learned || {}).filter(([n, t]) => t && b.classes[n]).map(([n, t]) => `<h4>${esc(B.classByName(n).learn.what)}</h4><p>${para(t)}</p>`).join('')}</section>
@@ -409,8 +426,7 @@ function sheetPage(c) {
     ${(d.race?.abilities || []).concat((d.race?.enhanced || []).filter((a) => a.level <= d.level)).map((a) => `<details class="ref"><summary><b>${esc(a.name)}</b></summary><p class="small">${para(a.text)}</p></details>`).join('')}
     <p class="small">${B.languages(b).list.map((l) => `${esc(l.name)}${l.speak && l.write ? '' : l.speak ? ' (speak)' : ' (write)'}`).join(', ')}</p></section>
   <section class="card"><div class="row spread"><h3>Gear</h3>${editChip('gear')}</div>
-    ${b.gear.map((g) => { const item = B.itemOf(g); return `<details class="ref"><summary>${esc(item.name)}${g.qty > 1 ? ` ×${g.qty}` : ''}${g.eq ? ` <span class="muted small">${g.eq === true ? 'in use' : esc(g.eq)}</span>` : ''}</summary>${itemBody(item)}</details>`; }).join('') || '<p class="muted small">Nothing yet.</p>'}
-    <p>Money: <b>${G(m.left)}</b>${m.rep ? ` · Reputation: <b>${m.repLeft}</b>` : ''} · XP left: <b>${B.xp(b).left}</b></p></section>
+    ${b.gear.map((g) => { const item = B.itemOf(g); return `<details class="ref"><summary>${esc(item.name)}${g.qty > 1 ? ` ×${g.qty}` : ''}${g.eq ? ` <span class="muted small">${g.eq === true ? 'in use' : esc(g.eq)}</span>` : ''}</summary>${itemBody(item)}<button class="chip" data-act="swbSell" data-id="${g.uid}">Use up, sell or remove</button></details>`; }).join('') || '<p class="muted small">Nothing yet.</p>'}</section>
   <section class="card"><div class="row spread"><h3>About</h3>${editChip('finish')}</div>
     <p class="small">${b.bg ? `Background: ${esc(b.bg.name)}<br>` : ''}${INFO.filter(([k]) => b.info[k]).map(([k, l]) => `${l}: ${esc(b.info[k])}<br>`).join('')}</p>
     ${b.info.looks ? `<p>${para(b.info.looks)}</p>` : ''}${b.info.story ? `<p>${para(b.info.story)}</p>` : ''}
@@ -469,9 +485,23 @@ function openSet() {
   });
 }
 
+/** What a level brought, in a few words. */
+function gains(was, now) {
+  const out = ['hp', 'mp', 'fort', 'will', 'eva'].filter((k) => now.stats[k].value !== was.stats[k].value).map((k) => `${now.stats[k].name} ${was.stats[k].value} → ${now.stats[k].value}`);
+  if (now.slots.length > was.slots.length) out.push('new combat feat');
+  const had = new Set(was.known.map((k) => k.id));
+  out.push(...now.known.filter((k) => k.auto && !had.has(k.id)).map((k) => B.featById(k.id).name));
+  return out.join(', ') || 'Level up';
+}
+
 // =============================================================
 // Taps
 // =============================================================
+/** The attack behind a sheet button, ready to roll. */
+const weapon = (el) => {
+  const w = B.asWeapon(B.derive(SW.pc().build).attacks.find((a) => a.key === el.dataset.id));
+  return { ...w, lastPower: SW.pc().weapons.find((x) => x.id === w.id)?.lastPower };
+};
 const own = (el) => SW.pc().build.gear.find((g) => g.uid === (el.dataset.uid || el.dataset.id));
 /** Run a change on the current build, then save and redraw. */
 const edit = (fn) => (el) => { const c = SW.pc(); fn(c.build, el, c); changed(c); };
@@ -495,6 +525,10 @@ export const actions = {
   swbDone: () => {
     const c = SW.pc();
     const first = !c.build.done;
+    const said = c.build.said || {};
+    const up = Object.entries(c.build.classes).filter(([n, l]) => l > (said[n] || 0));
+    if (!first && c.build.said && up.length) addLog('track', `${c.name}: ${up.map(([n, l]) => `${n} ${l}`).join(', ')}`);
+    c.build.said = { ...c.build.classes }; // levels already in the log
     c.build.done = true;
     ui.swbEdit = false;
     if (first) { addLog('track', `${c.name}: character sheet finished`); toast('Done. The Rolls screen is filled in.'); }
@@ -538,13 +572,20 @@ export const actions = {
   swbClass: edit((b, el) => {
     const up = +el.dataset.d > 0;
     if (up && B.classBlock(b, el.dataset.i)) return;
+    const was = B.derive(b);
     B.setClass(b, el.dataset.i, (b.classes[el.dataset.i] || 0) + (up ? 1 : -1));
+    if (up && b.done) toast(gains(was, B.derive(b)));
   }),
   swbFeat: (el) => openFeats(+el.dataset.i),
 
   swbShop: () => openShop(),
   swbCustom: () => openCustom(),
-  swbSell: edit((b, el) => { b.gear = b.gear.filter((g) => g !== own(el)); }),
+  swbSell: (el) => {
+    const c = SW.pc();
+    if (c.build.done) { openPart(own(el)); return; }
+    c.build.gear = c.build.gear.filter((g) => g !== own(el));
+    changed(c);
+  },
   swbEquip: edit((b, el) => {
     const g = own(el);
     const kind = B.itemOf(g).kind;
@@ -555,6 +596,12 @@ export const actions = {
   swbImplement: edit((b, el) => { own(el).implement = el.checked; }),
 
   swbStat: (el) => openStat(el.dataset.id),
+  swbRoll: (el) => {
+    const k = sheetChecks(B.derive(SW.pc().build)).find((x) => x.key === el.dataset.id);
+    doCheck(k.name, k.sv, k.kind);
+  },
+  swbHit: (el) => rollHit(weapon(el)),
+  swbDmg: (el) => rollDmg(weapon(el)),
   swbAttack: (el) => openAttack(el.dataset.id),
   swbRefill: async () => {
     if (!(await askConfirm('Put the numbers from this sheet back on the Rolls screen? Changes you made there to sheet entries are lost. Entries you added yourself stay.', 'Refill'))) return;

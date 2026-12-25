@@ -12,7 +12,9 @@ import { esc, toast, sheet, closeSheet, openJSON, askConfirm, askText } from '..
 import { gameOn } from '../games.js';
 import * as SW from '../swordworld.js';
 import { importMonsters, monsters } from '../swmonsters.js';
-import { importBuilder } from '../swbuilder.js';
+import * as SWB from '../swbuilder.js';
+import { resultCard, doCheck, rollHit, rollDmg } from './swrolls.js';
+import * as playView from './swplay.js';
 import * as monView from './swmonsters.js';
 import * as buildView from './swbuilder.js';
 
@@ -56,6 +58,7 @@ function renderRolls() {
   </section>
 
   ${resultCard(ui.results.swordworld)}
+  ${c.build?.done && SWB.book() ? playView.vitals(c) : ''}
 
   <section class="card">
     <h3>Attack</h3>
@@ -116,55 +119,15 @@ function powersCard() {
   </section>`;
 }
 
-// ---------- results ----------
-const dice = (r) => `[${r.dice[0]}, ${r.dice[1]}]`;
-
-function resultCard(r) {
-  if (!r) return '<section class="card result-card empty muted">Tap a weapon or check to roll.</section>';
-  const w = r.weaponId && SW.pc().weapons.find((x) => x.id === r.weaponId);
-  return `<section class="card result-card" aria-live="polite">
-    <div class="muted">${esc(r.label)}</div>
-    <div class="big-number">${r.big}</div>
-    ${r.answer ? `<div class="answer ${r.good ? 'yes' : 'no'}">${esc(r.answer)}</div>` : ''}
-    <div class="breakdown">${r.lines.map(esc).join('<br>')}</div>
-    ${w && (w.power == null || SW.powerRow(w.power)) ? `<button class="primary wide" data-act="dmg" data-id="${w.id}">💥 Roll damage</button>` : ''}
-  </section>`;
-}
-
-function show(result) {
-  ui.results.swordworld = result;
-  addLog('dice', `${result.label} → ${result.big}${result.answer ? ` (${result.answer})` : ''}`, result.lines.join('\n'));
-  document.getElementById('main').scrollTop = 0; // the result is near the top
-}
-
-const XP_LINE = `Double 1s: +${SW.XP_PER_FAIL} XP`;
-
-function showCheck(name, r, { sv, mod, target, kind }, weaponId) {
-  const what = kind === 'contest' ? 'Evasion' : 'target';
-  const answer = r.auto === 'failure' ? 'Automatic failure'
-    : r.auto === 'success' ? 'Automatic success'
-      : r.success == null ? '' : weaponId ? (r.success ? 'Hit' : 'Miss') : (r.success ? 'Success' : 'Failure');
-  const lines = [`${dice(r)} ${SW.signed(sv)}${mod ? ` ${SW.signed(mod)}` : ''}${r.auto === 'success' ? ' +5 (double 6s)' : ''}${target == null ? '' : ` vs ${weaponId ? what : 'target'} ${target}`}`];
-  if (r.auto === 'failure') lines.push(XP_LINE);
-  show({
-    label: name, big: r.value, answer, good: r.success, lines,
-    weaponId: weaponId && r.success !== false ? weaponId : null,
-  });
-}
-
 /** Text box → number, or null when left blank. */
 const optional = (key) => (String(ui.drafts[key] ?? '').trim() === '' ? null : SW.num(ui.drafts[key]));
-
-function doCheck(name, sv, kind) {
-  const opts = { sv, kind, mod: SW.num(ui.drafts.swMod), target: optional('swTarget') };
-  showCheck(name, SW.rollCheck(SW.pc(), opts), opts);
-}
-
+const check = (name, sv, kind) => doCheck(name, sv, kind, { mod: SW.num(ui.drafts.swMod), target: optional('swTarget') });
 const find = (list, el) => SW.pc()[list].find((x) => x.id === el.dataset.id);
 
 export const actions = {
   ...monView.actions,
   ...buildView.actions,
+  ...playView.actions,
   swTab: (el) => { ui.swTab = el.dataset.id; ui.monId = null; ui.swbEdit = false; document.getElementById('main').scrollTop = 0; emit(); },
   pickPc: (el) => { SW.play().active = el.dataset.id; ui.results.swordworld = null; ui.swbEdit = false; save('swPlay'); emit(); },
   addPc: async () => {
@@ -196,41 +159,14 @@ export const actions = {
   lethal: (el) => { ui.swLethal = el.checked; },
   clearMods: () => { ui.drafts.swHit = ui.drafts.swBonus = ui.drafts.swCrit = ''; ui.swLethal = false; emit(); },
 
-  hit: (el) => {
-    const w = find('weapons', el);
-    const opts = { sv: w.acc, kind: 'contest', mod: SW.num(ui.drafts.swHit), target: optional('swEva') };
-    showCheck(`${w.name}: Accuracy`, SW.rollCheck(SW.pc(), opts), opts, w.id);
-  },
-  dmg: async (el) => {
-    const w = find('weapons', el);
-    let power = w.power;
-    if (power == null) { // a gun: the bullet spell sets the Power
-      const typed = await askText('Power of the bullet', w.lastPower ?? '');
-      if (typed == null) return;
-      power = SW.num(typed, null);
-      if (!SW.powerRow(power)) return toast(`No Power ${typed.trim() || '?'} row saved`);
-      w.lastPower = power;
-    }
-    const o = {
-      bonus: SW.num(ui.drafts.swBonus), defense: SW.num(ui.drafts.swDef),
-      critMod: SW.num(ui.drafts.swCrit), lethal: !!ui.swLethal, power,
-    };
-    const r = SW.rollDamage(SW.pc(), w, o);
-    const lines = r.rolls.map((x) => `${dice(x)} = ${x.sum}${o.lethal && x.sum !== x.dice[0] + x.dice[1] ? ' (Lethal Strike)' : ''} → ${x.value}${x.crit ? '  CRITICAL' : ''}`);
-    if (r.fumble) lines.push('No damage.', XP_LINE);
-    else {
-      lines.push(`${r.table} ${SW.signed(w.extra)} extra${o.bonus ? ` ${SW.signed(o.bonus)} bonus` : ''} = ${r.total}`);
-      if (o.defense) lines.push(w.magic ? 'Magical damage ignores Defense' : `− ${o.defense} Defense = ${r.applied}`);
-    }
-    const crits = r.rolls.filter((x) => x.crit).length;
-    show({
-      label: `${w.name}: damage`, big: r.applied, lines,
-      answer: r.fumble ? 'Double 1s' : crits ? `Critical${crits > 1 ? ` ×${crits}` : ''}` : '', good: !r.fumble,
-    });
-  },
+  hit: (el) => rollHit(find('weapons', el), { mod: SW.num(ui.drafts.swHit), target: optional('swEva') }),
+  dmg: (el) => rollDmg(find('weapons', el), {
+    bonus: SW.num(ui.drafts.swBonus), defense: SW.num(ui.drafts.swDef),
+    critMod: SW.num(ui.drafts.swCrit), lethal: !!ui.swLethal,
+  }),
 
-  straight: () => doCheck('Straight roll', 0, 'check'),
-  check: (el) => { const k = find('checks', el); doCheck(k.name, k.sv, k.kind); },
+  straight: () => check('Straight roll', 0, 'check'),
+  check: (el) => { const k = find('checks', el); check(k.name, k.sv, k.kind); },
 
   editWeapon: (el) => openWeapon(find('weapons', el)),
   editCheck: (el) => openCheck(find('checks', el)),
@@ -247,7 +183,7 @@ export const actions = {
       if (file?.format !== 'tabletop-kit-swordworld') throw new Error("That file isn't a Sword World data file.");
       const rows = SW.importPowers(file);
       const { added, kept } = importMonsters(Array.isArray(file.monsters) ? file.monsters : []);
-      const built = importBuilder(file.builder);
+      const built = SWB.importBuilder(file.builder);
       if (!rows && !added && !kept && !built) throw new Error('Nothing to import in that file.');
       toast(`${rows} Power rows, ${added} monsters${kept ? ` (kept ${kept} you changed)` : ''}${built ? `, ${built.classes} classes, ${built.feats} feats, ${built.gear} items` : ''}`);
       emit();
