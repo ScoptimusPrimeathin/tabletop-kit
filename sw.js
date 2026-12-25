@@ -8,10 +8,11 @@
 //
 // IMPORTANT when updating the app: bump VERSION. That makes the
 // browser fetch fresh copies of everything and delete the old cache.
+// Settings shows this version too, so it is written only here.
 // (Your saved data is in IndexedDB, not this cache, so it's safe.)
 // =============================================================
 
-const VERSION = 'tk-v0.8.17';
+const VERSION = 'tk-v0.8.18';
 
 const FILES = [
   './',
@@ -43,6 +44,7 @@ const FILES = [
   './js/swstory.js',
   './js/swextras.js',
   './js/swquest.js',
+  './js/swshallow.js',
   './js/swforms.js',
   './js/swfield.js',
   './js/swdaemon.js',
@@ -66,6 +68,7 @@ const FILES = [
   './js/views/swstory.js',
   './js/views/swextras.js',
   './js/views/swquest.js',
+  './js/views/swshallow.js',
   './js/views/swforms.js',
   './js/views/swfield.js',
   './js/views/swdaemon.js',

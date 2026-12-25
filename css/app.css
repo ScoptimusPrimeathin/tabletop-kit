@@ -465,3 +465,18 @@ ul.list li span { flex: 1; }
 .swa-one { border-left: 3px solid var(--accent); padding-left: 10px; margin: 10px 0; }
 .swa-enh h4 { margin-bottom: 4px; }
 .swa-enh .toggle { align-items: flex-start; }
+
+/* Sword World: random Shallow Abyss */
+.sh-map { display: block; width: 100%; max-width: 280px; margin: 8px auto; }
+.sh-cell { fill: var(--line); opacity: 0.35; }
+.sh-arc { fill: none; stroke: var(--accent); stroke-width: 5; stroke-linecap: round; }
+.sh-area rect { fill: var(--panel); stroke: var(--line); stroke-width: 2; }
+.sh-area text { text-anchor: middle; font-size: 20px; fill: var(--text); }
+.sh-area.now rect { fill: var(--accent); stroke: var(--accent); }
+.sh-area.now text { fill: var(--accent-text); }
+.sh-area.can { cursor: pointer; }
+.sh-area.can rect { stroke: var(--accent); }
+.sh-choice { font-weight: 600; }
+.sh-roller { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px dashed var(--line); }
+.sh-roller > .grow { min-width: 0; }
+.sh-roller label { width: 72px; flex: none; margin: 0; }

@@ -158,7 +158,7 @@ export function openSession(from = {}) {
   const kept = B.earned(c.build, 'shards');
   const el = sheet('End of session', `
     ${field('what', 'Name', from.what || `Session ${(c.build.ledger || []).filter((l) => l.session).length + 1}`, 'text')}
-    <label>Goal of the session<select id="swp-goal"><option value="met">Reached (1,000 XP)</option><option value="missed">Not reached (500 XP)</option><option value="none">No goal XP</option></select></label>
+    <label>Goal of the session<select id="swp-goal"><option value="met">Reached (1,000 XP)</option><option value="missed" ${from.goal === 'missed' ? 'selected' : ''}>Not reached (500 XP)</option><option value="none">No goal XP</option></select></label>
     <div class="sw-fields">${field('levels', 'Defeated monsters: levels added up', from.levels || '')}${field('xp', 'Other XP', from.xp || '')}${field('g', 'Money earned (G)', from.g || '')}${field('rep', 'Other reputation')}</div>
     <h4>Sword Shards</h4>
     <div class="sw-fields">${field('shards', 'Found', from.shards || '')}${field('sell', `Sell for ${P.SHARD_PRICE}G each`)}${field('donate', 'Donate for 1d reputation each')}</div>
