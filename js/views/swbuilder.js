@@ -25,6 +25,8 @@ import { extras } from '../swextras.js';
 import { workCard, mountCard, tieCard } from './swextras.js';
 import * as F from '../swforms.js';
 import { formCard, sectionCards, skillCard, chooseField, swordCard, infusionPick, historyCard } from './swforms.js';
+import * as S from '../swschools.js';
+import { schoolCard, bonusRow, vagrantBox, flexToggle, schoolActions } from './swschools.js';
 
 const { signed, num } = SW;
 const STEPS = [
@@ -218,7 +220,7 @@ function featStep(c, b, d) {
   const all = B.book().languages;
   const auto = d.known.filter((k) => k.auto);
   return `<section class="card"><h3>Combat feats</h3>
-    ${d.slots.map((s, i) => {
+    ${bonusRow(d)}${d.slots.map((s, i) => {
     const now = d.known.find((k) => k.slot === i);
     const up = now && s.feat && now.id !== s.feat.id ? B.featById(now.id) : null;
     return `<div class="swb-item"><div class="row spread"><span><span class="muted small">Level ${s.level}</span><br><b>${s.feat ? esc(B.featName(s.feat, s.choice.pick)) : 'Not chosen'}</b>${up ? `<br><span class="small">now ${esc(up.name)}</span>` : ''}</span>
@@ -226,7 +228,9 @@ function featStep(c, b, d) {
       ${s.feat ? `<p class="small">${esc((up || s.feat).sum || '')}</p>` : ''}${s.problems.length ? `<p class="warn small">Needs ${esc(s.problems.join(', '))}</p>` : ''}</div>`;
   }).join('')}
     ${auto.length ? `<p class="muted small">From your classes: ${esc(auto.map((k) => B.featById(k.id).name).join(', '))}</p>` : ''}
+    ${vagrantBox(b, d)}
   </section>
+  ${schoolCard(c)}
   <section class="card"><h3>Languages</h3>
     <p>${lang.list.map((l) => `${esc(l.name)} <span class="muted small">${l.speak && l.write ? 'speak, write' : l.speak ? 'speak' : 'write'}</span>`).join('<br>')}</p>
     ${d.race?.askLanguage ? `<label>Parents' language<select data-swb="home">${option('', 'Choose…', !b.home)}${[...new Set([...d.race.askLanguage, b.home])].filter(Boolean).map((n) => option(n, n, b.home === n)).join('')}</select></label>` : ''}
@@ -257,8 +261,9 @@ function openFeats(i) {
     const q = el.querySelector('#swb-q').value.trim().toLowerCase();
     const all = el.querySelector('#swb-all').checked;
     const list = B.book().feats.filter((f) => !f.auto && (!q || `${f.name} ${f.sum}`.toLowerCase().includes(q))).map((f) => {
+      const guild = B.vagrantBlock(b, f, slot.choice?.id === f.id ? slot.choice : null);
       const picks = B.featChoices(b, f).map((p) => [p, B.featProblems(b, f, slot.level, slot.before, p)]);
-      const why = f.pick ? (picks.some(([, w]) => !w.length) ? [] : picks[0][1]) : B.featProblems(b, f, slot.level, slot.before);
+      const why = f.pick ? (picks.some(([, w]) => !w.length) ? [] : picks[0][1]) : [...guild, ...B.featProblems(b, f, slot.level, slot.before)];
       return { f, picks, why };
     }).filter((x) => all || !x.why.length);
     el.querySelector('#swb-list').innerHTML = list.map(({ f, picks, why }) => `<details class="ref"><summary><b>${esc(B.featName(f))}</b> <span class="muted small">${esc(f.sum || '')}</span>${why.length ? `<br><span class="warn small">Needs ${esc(why.join(', '))}</span>` : ''}</summary>
@@ -271,7 +276,8 @@ function openFeats(i) {
   el.addEventListener('click', (e) => {
     const t = e.target.closest('[data-take], [data-clear]');
     if (!t) return;
-    b.feats[i] = t.dataset.take ? { id: t.dataset.take, pick: t.dataset.pick || '' } : null;
+    if (t.dataset.take === b.feats[i]?.id && b.feats[i].vagrant) { closeSheet(); return; } // already learned, back when they could
+    b.feats[i] = t.dataset.take ? B.chosen(b, t.dataset.take, t.dataset.pick || '') : null;
     for (let k = 0; k < i; k++) b.feats[k] ??= null; // no holes in saved lists
     closeSheet(); changed(c);
   });
@@ -316,6 +322,7 @@ function gearRow(b, d, g) {
       ${item.rent ? `<label class="toggle"><input type="checkbox" data-act="swbRent" data-id="${g.uid}" ${g.rented ? 'checked' : ''}> Rented for ${G(item.rent)}</label>` : ''}
       ${implement ? `<label class="toggle"><input type="checkbox" data-act="swbImplement" data-id="${g.uid}" ${g.implement ? 'checked' : ''}> Also a magical implement (+100G)</label>` : ''}
       ${item.kind === 'armor' && B.raceById(b.race)?.form?.strip ? `<label class="toggle"><input type="checkbox" data-act="swbDenude" data-id="${g.uid}" ${g.denuded ? 'checked' : ''}> Denudation (+${G(F.denudePrice(item))}): comes off safely when you transform</label>` : ''}
+      ${flexToggle(b, g)}
       ${g.sword ? '' : `<button class="chip danger" data-act="swbSell" data-id="${g.uid}">Remove${b.done ? ' or sell' : ''}</button>`}</details>
     ${battle ? `<div class="muted small">${esc(itemLine(item))}</div><label class="toggle"><input type="checkbox" data-act="swbEquip" data-id="${g.uid}" ${g.eq ? 'checked' : ''}> In use</label>` : ''}
     ${!battle && slots.length ? `<label>Worn<select data-swb="slot" data-uid="${g.uid}">${option('', 'Not worn', !g.eq)}${slots.map((s) => option(s, s, g.eq === s)).join('')}</select></label>` : ''}
@@ -350,9 +357,10 @@ function openShop() {
     $('#swb-group').innerHTML = option('', 'All', !f.group) + groups.map((g) => option(g, g, f.group === g)).join('');
     // A search looks through everything; the menus only narrow browsing.
     const found = (q ? B.book().gear.filter((g) => !g.natural && g.name.toLowerCase().includes(q)) : inKind.filter((g) => !f.group || groupOf(g).includes(f.group)))
-      .map((g) => ({ g, why: B.equipProblems(b, { id: g.id }, d) }))
+      .map((g) => ({ g, no: S.gearBlock(b, g), why: B.equipProblems(b, { id: g.id }, d) }))
+      .map((x) => ({ ...x, why: x.no ? [x.no, ...x.why] : x.why }))
       .filter(({ g, why }) => !f.fits || (!why.length && (g.price || 0) <= left && (g.rep || 0) <= m.repLeft));
-    $('#swb-list').innerHTML = found.slice(0, limit).map(({ g, why }) => `<details class="ref"><summary><span class="row spread swb-buy"><span><b>${esc(g.name)}</b> <span class="small">${esc(priceOf(g))}</span></span><button class="chip primary" data-buy="${esc(g.id)}" aria-label="Buy ${esc(g.name)}">Buy</button></span>
+    $('#swb-list').innerHTML = found.slice(0, limit).map(({ g, no, why }) => `<details class="ref"><summary><span class="row spread swb-buy"><span><b>${esc(g.name)}</b> <span class="small">${esc(priceOf(g))}</span></span><button class="chip primary" data-buy="${esc(g.id)}" aria-label="Buy ${esc(g.name)}" ${no ? 'disabled' : ''}>Buy</button></span>
         <span class="muted small">${esc(itemLine(g) || g.note || '')}</span>${why.length ? `<br><span class="warn small">${esc(why.join('; '))}</span>` : ''}</summary>${itemBody(g)}</details>`).join('')
       + (found.length > limit ? `<button class="wide" data-more>Show more (${found.length - limit})</button>` : '') || '<p class="muted">Nothing matches. Turn off "Only what I can use and afford" to see everything.</p>';
   };
@@ -365,6 +373,7 @@ function openShop() {
     const t = e.target.closest('[data-buy]');
     if (!t) return;
     e.preventDefault(); // the button sits inside a <summary>
+    if (t.disabled) return;
     const item = B.book().gear.find((g) => g.id === t.dataset.buy);
     B.buy(b, item);
     changed(c);
@@ -465,8 +474,9 @@ function sheetPage(c) {
   ${tieCard(c)}
   ${progress(c)}
   <section class="card"><div class="row spread"><h3>Combat feats</h3>${editChip('feats')}</div>
-    ${feats.map(({ k, f }) => `<details class="ref"><summary><b>${esc(B.featName(f, k.pick))}</b> <span class="muted small">${esc(f.sum || '')}${k.auto ? ` · from ${esc(k.auto)}` : ''}</span></summary>${featBody(f)}</details>`).join('')}
+    ${feats.map(({ k, f }) => `<details class="ref"><summary><b>${esc(B.featName(f, k.pick))}</b> <span class="muted small">${esc(f.sum || '')}${k.auto || k.bonus ? ` · from ${esc(k.auto || k.bonus)}` : ''}</span></summary>${featBody(f)}</details>`).join('')}
     ${Object.entries(b.learned || {}).filter(([n, t]) => t && b.classes[n]).map(([n, t]) => `<h4>${esc(B.classByName(n).learn.what)}</h4>${lines(t).map((name) => learnedRow(n, name)).join('')}`).join('')}</section>
+  ${schoolCard(c)}
   ${L.library() && d.magic.length ? `<section class="card"><h3>Spells</h3><p class="muted small">Every spell of the class up to your level. Open one to cast it.</p>${d.magic.map((m) => `<button class="wide" data-act="libList" data-sec="spells" data-cls="${esc(m.cls)}" data-max="${b.classes[m.cls]}">📚 ${esc(m.magic)} to level ${b.classes[m.cls]}</button>`).join('')}</section>` : ''}
   <section class="card"><div class="row spread"><h3>${esc(d.race?.name || 'Race')} and languages</h3>${editChip('race')}</div>
     ${(d.race?.abilities || []).concat((d.race?.enhanced || []).filter((a) => a.level <= d.level)).map((a) => `<details class="ref"><summary><b>${esc(a.name)}</b></summary><p class="small">${para(a.text)}</p></details>`).join('')}
@@ -678,6 +688,7 @@ export const actions = {
     if (up && b.done) toast(gains(was, B.derive(b)));
   }),
   swbFeat: (el) => openFeats(+el.dataset.i),
+  ...schoolActions({ edit, own, featBody, closeSheet, changed }),
 
   swbShop: () => openShop(),
   swbCustom: () => openCustom(),
@@ -743,6 +754,7 @@ const FIELDS = {
   point: (b, el) => { b.sets[b.set][+el.dataset.i] = num(el.value); },
   home: (b, el) => { b.home = el.value; },
   choice: (b, el) => { b.choice = el.value; },
+  instead: (b, el) => { b.instead = { ...b.instead, [el.dataset.id]: el.value }; if (!el.value) delete b.instead[el.dataset.id]; },
   sword: (b, el) => F.setSword(b, el.value),
   swordUp: (b, el) => { F.swordOf(b).up = num(el.value); },
   lang: (b, el) => { langPick(b, el).name = el.value; },
