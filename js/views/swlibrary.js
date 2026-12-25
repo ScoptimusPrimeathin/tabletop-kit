@@ -21,6 +21,8 @@ import * as S from '../swschools.js';
 import { schoolBody, secretBody } from './swschools.js';
 import * as D from '../swdaemon.js';
 import { chartTable } from './swdaemon.js';
+import * as A from '../swabyss.js';
+import { spellBox, chosen } from './swabyss.js';
 
 const PAGE = 50; // rows shown before "Show more"
 const para = (s) => esc(s).replace(/\n/g, '<br>');
@@ -140,7 +142,7 @@ function list(s, q) {
     ...B.book().races.filter((r) => L.fold(r.name).includes(words)).map((r) => card('race', r.id, r.name, 'Race'))];
   const select = (key, label, options, all) => `<label>${label}<select data-draft="${key}" data-rerender><option value="">${all}</option>${options.map((o) => `<option ${ui.drafts[key] === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
   const level = (key, label) => `<label>${label}<input type="number" inputmode="numeric" min="1" max="15" data-draft="${key}" data-rerender value="${esc(ui.drafts[key] || '')}"></label>`;
-  const filters = [cls.length > 1 && select('libCls', sec === 'uniques' ? 'Race' : 'Class', cls, 'All'), groups.length > 1 && select('libGroup', { spells: 'God or element', items: 'Category', mounts: 'Type', people: 'Race', work: 'Where', infusions: 'Who can learn it', tactics: 'Type', schools: 'Where', secrets: 'School' }[sec] || 'Kind', groups, 'All'),
+  const filters = [cls.length > 1 && select('libCls', sec === 'uniques' ? 'Race' : 'Class', cls, 'All'), groups.length > 1 && select('libGroup', { spells: 'God or element', items: 'Category', mounts: 'Type', people: 'Race', work: 'Where', infusions: 'Who can learn it', tactics: 'Type', schools: 'Where', abyss: 'Type', secrets: 'School' }[sec] || 'Kind', groups, 'All'),
     leveled && level('libMin', 'Level from'), leveled && level('libMax', 'Level to')].filter(Boolean);
   return `${filters.length ? `<section class="card"><div class="sw-fields">${filters.join('')}</div>${DRAFTS.some((k) => ui.drafts[k]) ? '<button class="chip" data-act="libClear">Clear</button>' : ''}</section>` : ''}
   <section class="card"><h3>${N(found.length + pages.length)} ${sec ? `in ${secName(sec)}` : 'found'}</h3>
@@ -167,6 +169,7 @@ function body(r) {
   }
   if (r.sec === 'schools') return schoolBody(r.of);
   if (r.sec === 'secrets') return secretBody(r.of);
+  if (r.sec === 'abyss') return `<p class="small">${para(r.of.text)}</p><p class="muted small">${esc(r.of.src)}</p>`;
   if (r.sec === 'work') return workBody(r.of);
   if (r.sec === 'people') return personBody(r.of);
   return entryBody(r.of);
@@ -212,13 +215,17 @@ export function entryBody(e) {
   if (e.kind === 'daemon') return daemonBody(e);
   const c = SW.pc();
   const can = L.caster(c.build, e);
-  const cost = L.mpCost(e);
-  const rolls = e.rolls || [];
+  const base = L.mpCost(e);
+  const plan = can && e.enh ? A.castWith(c.build, e, chosen(e), base) : null;
+  const cost = plan ? plan.mp : base;
+  // An enhancement can raise the Power of the spell.
+  const rolls = (e.rolls || []).map((x) => (plan?.power == null ? x : { ...x, power: plan.power }));
   return `${factList(L.FACTS.filter(([k]) => e[k]).map(([k, label]) => [label, e[k]]))}
     ${e.text ? `<p class="small">${para(e.text)}</p>` : ''}
     ${(e.ranks || []).map((x) => `<p class="small">${x.rank ? `<b>${/^(B|A|S|SS)$/.test(x.rank) ? 'Rank ' : ''}${esc(x.rank)}:</b> ` : ''}${esc(x.sum)}${x.mp ? ` <span class="muted">(${x.mp} MP${x.each ? ' for each target' : ''})</span>` : ''}<br>${para(x.text)}</p>`).join('')}
     ${rolls.length ? `<p class="small">${rolls.map((x) => `${x.label ? `<b>${esc(x.label)}:</b> ` : ''}Power ${x.power}, Crit Value ${esc(x.crit)}${x.mp ? `, MP ${x.mp}` : ''}`).join('<br>')}</p>` : ''}
     ${e.npc ? '<p class="warn small">For Barbarous priests. Player characters cannot choose this.</p>' : ''}
+    ${spellBox(can && c.build, e)}${plan?.missing ? `<p class="warn small">You have no ${esc(plan.missing)} for this.</p>` : ''}
     ${can ? `<div class="chip-row"><button class="chip primary" data-act="libCast" data-id="${esc(e.id)}">🎲 Cast${cost ? ` (${cost} MP)` : ''}</button>${rolls.map((x, i) => (critOf(x) == null ? '' : `<button class="chip" data-act="libPower" data-id="${esc(e.id)}" data-i="${i}">💥 Power ${x.power}</button>`)).join('')}${e.table ? `<button class="chip" data-act="libTable" data-id="${esc(e.id)}">💥 2d damage</button>` : ''}${(e.gain || []).map((x, i) => `<button class="chip" data-act="libGain" data-id="${esc(e.id)}" data-i="${i}">🎲 ${esc(x.label)} (Power ${x.power})</button>`).join('')}</div>
       <p class="muted small">Rolls for ${esc(c.name)}: casting ${SW.signed(can.cast)}, Magic Power ${can.power}.${can.castParts.length ? ` ${esc(can.castParts.map(([label, n]) => `${label} ${SW.signed(n)}`).join(', '))}.` : ''}</p>` : ''}
     <p class="muted small">${esc(`${L.KIND_NAMES[e.kind]}${e.lvl ? `, level ${e.lvl}` : ` · ${e.cls}`} · ${e.src}`)}</p>`;
@@ -284,7 +291,9 @@ export const actions = {
   libCast: async (el) => {
     const e = entry(el); const c = SW.pc();
     const can = L.caster(c.build, e);
-    let mp = L.mpCost(e);
+    const plan = e.enh ? A.castWith(c.build, e, chosen(e), L.mpCost(e)) : null;
+    if (plan?.missing) { toast(`You have no ${plan.missing}`); return; }
+    let mp = plan ? plan.mp : L.mpCost(e);
     if (mp == null) {
       const typed = await askText(`MP to spend (${e.cost || 'cost varies'})`, '');
       if (typed == null) return;
@@ -293,6 +302,7 @@ export const actions = {
     const useless = D.spellBlock(c.build, e);
     if (useless) { toast(useless); return; }
     if (!P.spendMp(c.build, mp)) { toast('Not enough MP'); return; }
+    if (plan) A.payMaterials(c.build, e, chosen(e), plan);
     B.touch(c);
     const r = doCheck(`${e.name} (${mp} MP)`, can.cast, 'contest');
     if (r.auto !== 'failure') D.afterSpell(c.build, e);
@@ -303,6 +313,7 @@ export const actions = {
   libPower: (el) => {
     const e = entry(el); const x = e.rolls[+el.dataset.i];
     const can = L.caster(SW.pc().build, e);
-    rollDmg({ name: e.name, power: x.power, crit: critOf(x), extra: can.power, magic: true });
+    const power = (e.enh && A.castWith(SW.pc().build, e, chosen(e), 0).power) ?? x.power;
+    rollDmg({ name: e.name, power, crit: critOf(x), extra: can.power, magic: true });
   },
 };

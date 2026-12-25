@@ -9,7 +9,8 @@
 //     now    = { hurt, spent, out, dead, slept, extra: [names] }
 //              hurt/spent are the HP/MP MISSING, so raising the
 //              maximum (level up, new gear) raises what you have.
-//              form, on, parts, fell: see swforms.js
+//              form, on, parts, fell: see swforms.js; weave,
+//              shallow, enh: see swabyss.js
 //     ledger = [{ id, ts, what, xp, g, rep, shards, growths, rank,
 //                workXp, workUp, to, job, tie, stage (see swextras.js) }]
 //              everything gained or paid since creation. Totals are
@@ -130,8 +131,8 @@ export function extraRest(b, name) {
 export function newDay(b) { const n = now(b); n.slept = 0; n.extra = []; n.converted = 0; }
 /** Everything back to full. A transformed character stays transformed, and a Daemon stays summoned. */
 export function fullRecovery(b) {
-  const { form, on, fell, daemon } = b.now || {};
-  b.now = { hurt: 0, spent: 0, out: false, dead: false, slept: 0, extra: [], ...(form ? { form } : {}), ...(on ? { on } : {}), ...(fell?.length ? { fell } : {}), ...(daemon ? { daemon } : {}) };
+  const { form, on, fell, daemon, shallow } = b.now || {};
+  b.now = { hurt: 0, spent: 0, out: false, dead: false, slept: 0, extra: [], ...(form ? { form } : {}), ...(on ? { on } : {}), ...(fell?.length ? { fell } : {}), ...(daemon ? { daemon } : {}), ...(shallow ? { shallow } : {}) };
 }
 
 /** Runefolk style: turn HP into the same amount of MP, once a day (twice from level 11). */

@@ -11,6 +11,7 @@ import { addLog } from '../log.js';
 import { esc, toast, sheet, closeSheet, askConfirm, askText } from '../ui.js';
 import * as SW from '../swordworld.js';
 import * as B from '../swbuilder.js';
+import * as A from '../swabyss.js';
 import * as P from '../swplay.js';
 import { extras } from '../swextras.js';
 import * as F from '../swforms.js';
@@ -212,7 +213,8 @@ export function openPart(g) {
   const many = (g.qty || 1) > 1;
   const el = sheet(item.name, `${many ? field('qty', `How many of ${g.qty}`, 1) : ''}
     <button class="wide" data-how="used">Used up or lost <span class="muted small">(no money back)</span></button>
-    <button class="wide" data-how="sold">Sell for half <span class="muted small">(${G(Math.floor(worth / 2))}${many ? ' each' : ''})</span></button>
+    <button class="wide" data-how="sold" ${A.stuck(c.build, g) && !c.build.free ? 'disabled' : ''}>${item.sell ? 'Sell' : A.saleFactor(g) < 1 ? 'Sell for a quarter' : 'Sell for half'} <span class="muted small">(${G(Math.floor(worth / 2))}${many ? ' each' : ''})</span></button>
+    ${A.stuck(c.build, g) ? '<p class="warn small">It brought Abyss Corruption, so it can\'t be sold until all of that is removed.</p>' : ''}
     <button class="wide" data-how="undo" ${g.found ? 'hidden' : ''}>Undo the purchase <span class="muted small">(${G(price)}${many ? ' each' : ''} back)</span></button>`);
   el.addEventListener('click', (e) => {
     const how = e.target.closest('[data-how]')?.dataset.how;

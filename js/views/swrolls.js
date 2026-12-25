@@ -12,6 +12,8 @@ import { rollDie } from '../rng.js';
 import { esc, toast, askText } from '../ui.js';
 import * as SW from '../swordworld.js';
 import * as ST from '../swstory.js';
+import * as B from '../swbuilder.js';
+import { payMajor } from '../swabyss.js';
 
 const dice = (r) => `[${r.dice[0]}, ${r.dice[1]}]`;
 
@@ -53,7 +55,7 @@ export function show(result) {
 
 const XP_LINE = `Double 1s: +${SW.XP_PER_FAIL} XP`;
 
-export function showCheck(name, r, { sv, mod = 0, target, kind }, weaponId, grace = 0, death = false) {
+export function showCheck(name, r, { sv, mod = 0, target, kind }, weaponId, grace = 0, death = false, more = '') {
   const what = kind === 'contest' ? 'Evasion' : 'target';
   const answer = r.auto === 'failure' ? 'Automatic failure'
     : r.auto === 'success' ? 'Automatic success'
@@ -61,6 +63,7 @@ export function showCheck(name, r, { sv, mod = 0, target, kind }, weaponId, grac
   const lines = [`${dice(r)} ${SW.signed(sv)}${mod ? ` ${SW.signed(mod)}` : ''}${r.auto === 'success' ? ' +5 (double 6s)' : ''}${target == null ? '' : ` vs ${weaponId ? what : 'target'} ${target}`}`];
   if (r.auto === 'failure') lines.push(XP_LINE);
   if (grace) lines.push(`Sword's Grace: +${grace}`);
+  if (more) lines.push(more);
   show({
     check: { pc: SW.pc().id, name, dice: r.dice, auto: r.auto, opts: { sv, mod, target, kind }, weapon: weaponId, death, graced: !!grace, asked: grace === ST.GRACE_OWN && r.success == null },
     label: name, big: r.value, answer, good: r.success, lines,
@@ -68,18 +71,24 @@ export function showCheck(name, r, { sv, mod = 0, target, kind }, weaponId, grac
   });
 }
 
-export function doCheck(name, sv, kind, { mod = 0, target = null } = {}, weaponId = null) {
+/** `hpCost`: the dice also say how much HP this costs, up to that many (Essence Weaving). */
+export function doCheck(name, sv, kind, { mod = 0, target = null, hpCost = 0 } = {}, weaponId = null) {
   const c = SW.pc();
   const grace = takeGrace(c);
   const opts = { sv, kind, mod: mod + grace, target };
   const r = SW.rollCheck(c, opts);
   endGrace(c, grace, r);
-  showCheck(name, r, opts, weaponId, grace);
+  let more = '';
+  if (hpCost && c.build) {
+    more = `Costs ${payMajor(c.build, hpCost, r.dice, r.auto === 'failure')} HP`;
+    B.touch(c);
+  }
+  showCheck(name, r, opts, weaponId, grace, false, more);
   return r;
 }
 
 export function rollHit(w, { mod = 0, target = null } = {}) {
-  doCheck(`${w.name}: Accuracy`, w.acc, 'contest', { mod, target }, w.id);
+  doCheck(`${w.name}: Accuracy`, w.acc, 'contest', { mod, target, hpCost: w.hpCost }, w.id);
 }
 
 export const actions = {
