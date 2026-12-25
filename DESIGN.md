@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.16 (Sword World Outlaw Profile: Vagrants, four races, 17 character types)
+**Version:** 0.8.17 (Sword World Abyss Breaker: Abyss Gazer, Dark Hunter, Abyss Enhancement)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -57,6 +57,8 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/views/swextras.js` | Work skill, connection and mount cards on the sheet, between-adventures sheets, townsfolk pages, treasure drops card |
 | `js/swquest.js` | Scenarios without a GM: steps, events, checks, enemy tables, rewards |
 | `js/views/swquest.js` | Quests screen: choosing a request, playing it step by step |
+| `js/swabyss.js` | Abyss Enhancement and its curses, Abyss Corruption, Essence Weaving, materials for Abyssal Magic |
+| `js/views/swabyss.js` | Essence Weaving and Abyss cards, the enhancement window, choices on a spell |
 | `js/swmonsters.js` | Monster library: import, search, Monster Knowledge, typical numbers by level |
 | `js/views/swmonsters.js` | Monsters screen: list, monster page, knowledge roll, creator |
 | `js/swbuilder.js` | Character builder rules: choices → every number, feats, gear, filling the Rolls screen |
@@ -501,7 +503,18 @@ Under the same Settings toggle. Rules in `js/swstory.js`, `js/swbuilder.js` and 
 - **Race bonuses that grow** are in `fxAt`, by adventurer level. The largest one reached counts.
 - **States with the same `only`** can't be on together. Turning one on turns the other off.
 - **Vagrant** in the story sets `build.vagrant`, the same switch the builder has. It opens other reasons to leave and, on some rows, a Vagrant feat instead of the usual one.
-- **Next:** one release per book (Abyss Breaker, Arcane Relic), a Bibliomancer from the preview, then planner and compare.
+
+## v0.8.17 — Sword World Abyss Breaker
+Under the same Settings toggle. Rules in `js/swabyss.js`, screens in `js/views/swabyss.js`. All book data is in the private file.
+- **Data (global):** `state.sw.builder.abyss` (enhancements, Abyss Skills, two curse tables, corruption), Library kind `weaving`, `enh` on spells, `limited` on a check.
+  Without `builder.abyss` nothing new shows, and older app versions accept the newer file.
+- **Data (per campaign):** `gear[].abyss`, `gear[].knife`, `build.corrupt`, and `build.now.weave`, `.shallow` and `.enh`. Older characters need no change.
+- **Always read an item with `B.itemOf(g)`.** It works enhancements and curses into the name, numbers and notes. Effects on the whole character go through `A.extraFx(b)`.
+- **Curses:** plain number changes are counted. The rest are listed on the Abyss card as reminders.
+- **Throwing with the mind** makes extra attacks from the gear a Dark Hunter carries. `hpCost` on such a weapon makes the accuracy roll pay HP, on the sheet and on the Rolls screen.
+- **Materials** are normal gear items. Found ones are used first, then the cheapest that will do.
+- **Not included:** enhancing a Drake's own sword, and the random Shallow Abyss.
+- **Next:** the random Shallow Abyss (solo), Arcane Relic, a Bibliomancer from the preview, then planner and compare.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

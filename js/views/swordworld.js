@@ -26,6 +26,7 @@ import * as extraView from './swextras.js';
 import { actions as formActions } from './swforms.js';
 import { actions as fieldActions, fieldCards } from './swfield.js';
 import * as daemonView from './swdaemon.js';
+import * as abyssView from './swabyss.js';
 import * as questView from './swquest.js';
 
 export const title = 'Sword World';
@@ -69,7 +70,7 @@ function renderRolls() {
   </section>
 
   ${resultCard(ui.results.swordworld)}
-  ${c.build?.done && SWB.book() ? playView.vitals(c) + fieldCards(c) + daemonView.daemonCard(c) : ''}
+  ${c.build?.done && SWB.book() ? playView.vitals(c) + fieldCards(c) + daemonView.daemonCard(c) + abyssView.abyssCards(c) : ''}
   ${storyView.graceCard(c)}
 
   <section class="card">
@@ -147,6 +148,7 @@ export const actions = {
   ...formActions,
   ...fieldActions,
   ...daemonView.actions,
+  ...abyssView.actions,
   ...questView.actions,
   ...rollActions,
   swTab: (el) => { ui.swTab = el.dataset.id; ui.monId = ui.monFrom = null; ui.swbEdit = false; document.getElementById('main').scrollTop = 0; emit(); },
@@ -258,6 +260,7 @@ function openWeapon(w) {
       crit: val('#sw-crit') === '' ? null : SW.num(val('#sw-crit')),
       acc: SW.num(val('#sw-acc')), extra: SW.num(val('#sw-extra')),
       fencer: el.querySelector('#sw-fencer').checked, magic: el.querySelector('#sw-magic').checked,
+      ...(w?.hpCost ? { hpCost: w.hpCost } : {}),
     });
   }, () => SW.removeItem('weapons', w.id));
 }
