@@ -26,6 +26,7 @@ import { workCard, mountCard, tieCard } from './swextras.js';
 import * as F from '../swforms.js';
 import { formCard, sectionCards, skillCard, chooseField, swordCard, infusionPick, historyCard } from './swforms.js';
 import { fieldCards } from './swfield.js';
+import { daemonCard } from './swdaemon.js';
 import * as S from '../swschools.js';
 import { schoolCard, bonusRow, vagrantBox, flexToggle, schoolActions } from './swschools.js';
 
@@ -454,6 +455,7 @@ function sheetPage(c) {
   ${graceCard(c)}
   ${formCard(c)}
   ${fieldCards(c)}
+  ${daemonCard(c)}
   <section class="card"><div class="row spread"><h3>${esc(c.name)}</h3><button class="chip" data-act="renamePc">Rename</button></div>
     ${d.sections.length ? `<p class="small">These are the numbers of the <b>${esc(F.formOf(b).main.name)}</b>, the Main Section.</p>` : ''}
     <p>${esc(d.race?.name || 'No race')}, level ${d.level}<br><span class="muted">${esc(classText(b))}</span></p>

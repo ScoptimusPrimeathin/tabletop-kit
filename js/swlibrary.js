@@ -1,5 +1,5 @@
 // =============================================================
-// swlibrary.js — Sword World rules library (v0.8.14)
+// swlibrary.js — Sword World rules library (v0.8.15)
 // -------------------------------------------------------------
 // Everything you can look up: classes, races, spells, techniques,
 // songs, evocations, stunts, feats and items. No screen code here,
@@ -11,10 +11,14 @@
 //       kind  = spell | technique | spellsong | finale | evocation | stunt
 //               | infusion | unique (see swforms.js)
 //               | aspect | stratagem | maneuver (see swfield.js)
+//               | daemon (see swdaemon.js)
 //               | mount (with table: one row per section at each level)
 //       group = the god or fairy element ('Basic' = every caster of
 //               the class), npc = only for Barbarous priests
 //       rolls = [{ label?, power, crit, mp? }]
+//       table = [[up to, n], …]  2d on this table + Magic Power, physical
+//       gain  = [{ power, label }]  a Power roll without Magic Power
+//       banish, noRefund = what a spell does to a banishment
 //     note  = { cls, title, text, src }
 //   Races, classes, feats, items, schools and Secrets are read from state.sw.builder,
 //   and work skills and townsfolk from state.sw.extras (see swextras.js).
@@ -29,10 +33,10 @@ export const library = () => state.sw.library || null;
 /** The sections of the library, in menu order. */
 export const SECTIONS = [
   ['classes', 'Classes'], ['races', 'Races'], ['spells', 'Spells'], ['techniques', 'Techniques'], ['songs', 'Songs'],
-  ['evocations', 'Evocations'], ['stunts', 'Stunts'], ['infusions', 'Infusions'], ['aspects', 'Aspects'], ['tactics', 'Stratagems'], ['uniques', 'Unique skills'], ['mounts', 'Mounts'], ['feats', 'Combat feats'], ['schools', 'Schools'], ['secrets', 'Secrets'], ['items', 'Items'], ['work', 'Work skills'], ['people', 'Townsfolk'],
+  ['evocations', 'Evocations'], ['stunts', 'Stunts'], ['infusions', 'Infusions'], ['aspects', 'Aspects'], ['tactics', 'Stratagems'], ['daemons', 'Daemons'], ['uniques', 'Unique skills'], ['mounts', 'Mounts'], ['feats', 'Combat feats'], ['schools', 'Schools'], ['secrets', 'Secrets'], ['items', 'Items'], ['work', 'Work skills'], ['people', 'Townsfolk'],
 ];
-const KINDS = { spells: ['spell'], techniques: ['technique'], songs: ['spellsong', 'finale'], evocations: ['evocation'], stunts: ['stunt'], infusions: ['infusion'], aspects: ['aspect'], tactics: ['stratagem', 'maneuver'], uniques: ['unique'], mounts: ['mount'] };
-export const KIND_NAMES = { spell: 'Spell', technique: 'Technique', spellsong: 'Spellsong', finale: 'Finale', evocation: 'Evocation', stunt: 'Stunt', infusion: 'Infusion', aspect: 'Aspect', stratagem: 'Stratagem', maneuver: 'Maneuver', unique: 'Unique skill', mount: 'Mount' };
+const KINDS = { spells: ['spell'], techniques: ['technique'], songs: ['spellsong', 'finale'], evocations: ['evocation'], stunts: ['stunt'], infusions: ['infusion'], aspects: ['aspect'], tactics: ['stratagem', 'maneuver'], daemons: ['daemon'], uniques: ['unique'], mounts: ['mount'] };
+export const KIND_NAMES = { spell: 'Spell', technique: 'Technique', spellsong: 'Spellsong', finale: 'Finale', evocation: 'Evocation', stunt: 'Stunt', infusion: 'Infusion', aspect: 'Aspect', stratagem: 'Stratagem', maneuver: 'Maneuver', daemon: 'Daemon', unique: 'Unique skill', mount: 'Mount' };
 
 /** Labels of an entry's fields, in the order they are shown. */
 export const FACTS = [
@@ -104,7 +108,7 @@ export function groups(sec, cls = '') {
 export const classesIn = (sec) => [...new Set(rows().filter((r) => r.sec === sec && r.cls).map((r) => r.cls))];
 
 /** The sections your data file has something for. */
-export const sections = () => SECTIONS.filter(([id]) => !['mounts', 'work', 'people', 'infusions', 'aspects', 'tactics', 'uniques', 'schools', 'secrets'].includes(id) || rows().some((r) => r.sec === id));
+export const sections = () => SECTIONS.filter(([id]) => !['mounts', 'work', 'people', 'infusions', 'aspects', 'tactics', 'daemons', 'uniques', 'schools', 'secrets'].includes(id) || rows().some((r) => r.sec === id));
 
 /** Everything for a class, by section: [[sec, rows], …]. */
 export const learnedBy = (cls) => Object.keys(KINDS).map((sec) => [sec, search({ sec, cls })]).filter(([, r]) => r.length);

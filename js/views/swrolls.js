@@ -8,6 +8,7 @@
 
 import { ui, emit, save } from '../state.js';
 import { addLog } from '../log.js';
+import { rollDie } from '../rng.js';
 import { esc, toast, askText } from '../ui.js';
 import * as SW from '../swordworld.js';
 import * as ST from '../swstory.js';
@@ -74,6 +75,7 @@ export function doCheck(name, sv, kind, { mod = 0, target = null } = {}, weaponI
   const r = SW.rollCheck(c, opts);
   endGrace(c, grace, r);
   showCheck(name, r, opts, weaponId, grace);
+  return r;
 }
 
 export function rollHit(w, { mod = 0, target = null } = {}) {
@@ -100,6 +102,26 @@ export const actions = {
     emit();
   },
 };
+
+/** Damage from a spell's own 2d table, plus Magic Power. It never crits. */
+export function rollTable(name, table, power) {
+  const d = [rollDie(6), rollDie(6)];
+  const sum = d[0] + d[1];
+  const [, n] = table.find(([to]) => sum <= to);
+  show({ label: `${name}: damage`, big: n + power, lines: [`${dice({ dice: d })} = ${sum} → ${n}`, `+ Magic Power ${power} = ${n + power}`, 'Physical damage, so Defense counts'] });
+  emit();
+}
+
+/** Something other than damage read from the Power table, with nothing added. */
+export function rollGain(name, { power, label }) {
+  const row = SW.powerRow(power);
+  if (!row) { toast(`No Power ${power} row saved`); return; }
+  const d = [rollDie(6), rollDie(6)];
+  const sum = d[0] + d[1];
+  const n = sum === 2 ? 0 : row[sum - 3];
+  show({ label: `${name}: ${label}`, big: n, lines: [`${dice({ dice: d })} = ${sum} on Power ${power} → ${n}`] });
+  emit();
+}
 
 export async function rollDmg(w, { bonus = 0, defense = 0, critMod = 0, lethal = false } = {}) {
   let { power } = w;

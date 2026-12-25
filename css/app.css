@@ -455,3 +455,8 @@ ul.list li span { flex: 1; }
 .swd-qi .chip { padding: 0; width: 44px; min-width: 0; flex: none; }
 .swd-qi b { white-space: nowrap; }
 .swd-hit { font-size: 1.1em; }
+.swdm-chart td:nth-child(2), .swdm-chart td:nth-child(3) { text-align: left; }
+.swdm-hit td { background: var(--panel-2); font-weight: 600; }
+.swdm-now { border-left: 3px solid var(--accent); padding-left: 10px; margin: 10px 0; }
+.swdm-offer { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.swdm-offer .row { flex: none; }

@@ -1,5 +1,5 @@
 // =============================================================
-// swbuilder.js — Sword World 2.5 character builder (v0.8.14)
+// swbuilder.js — Sword World 2.5 character builder (v0.8.15)
 // -------------------------------------------------------------
 // No screen code here: this file keeps a character's CHOICES and
 // works every number out from them. The races, classes, feats and
@@ -31,7 +31,9 @@
 // list, and `learnedChecks`, which only count once that thing is learned.
 // builder.combined lists magic that comes from having two classes, such as
 // Deep Magic. School gear has `school`, see swschools.js; Geographs and
-// insignias are explained in swfield.js.
+// insignias are explained in swfield.js, Imp Seals in swdaemon.js.
+// A class can name an `armorPenalty`: { metal: -4, heavy: -2, stats },
+// for casting in armor. An effect { stat: 'armorFree' } cancels it.
 // Effects of the same item, or with the same `group`, don't add up:
 // only the largest one counts.
 // =============================================================
@@ -51,6 +53,7 @@ export const ABILITIES = [
 export const BASES = ['Skill', 'Body', 'Mind'];
 export const MAX_LEVEL = 15;
 const NEW_LEVEL_CAP = 2;          // no class above level 2 for a brand-new character
+const HEAVY_ARMOR = 10;           // minimum Strength from which even soft armor hampers some casters (Core I p. 176)
 const IMPLEMENT_COST = 100;       // turning a weapon into a magical implement
 const RANKS = ['B', 'A', 'S', 'SS'];
 const SLOTS = ['Head', 'Face', 'Ear', 'Neck', 'Back', 'Right Hand', 'Left Hand', 'Waist', 'Feet'];
@@ -413,7 +416,7 @@ export function buy(b, item, d = derive(b)) {
 /** Hands an item takes up while in use. `held` is everything in use with it. */
 function hands(g, held) {
   const item = itemOf(g);
-  if (g.eq === 'Held') return 1;
+  if (g.eq === 'Held') return item.hands || 1;
   if (item.kind === 'shield') return /^2H/.test(item.stance) ? 2 : 1;
   if (item.kind !== 'weapon' || item.natural) return 0;
   const s = item.modes?.[0]?.stance || '1H';
@@ -553,6 +556,34 @@ function effects(b, known) {
   return out.filter((e) => (!e.with || used.some((g) => g.id === e.with)) && (!e.emptyHands || free));
 }
 
+/** Effects that only count for one class carry its name in `class`. */
+const forClass = (...names) => (e) => !e.class || names.includes(e.class);
+
+/** What armor and an Imp Seal change about casting, as effects for one class. */
+function castingFx(cls, fx, armor, used) {
+  const out = [];
+  const free = fx.some((e) => e.stat === 'armorFree');
+  for (const c of cls) {
+    const p = c.armorPenalty;
+    const n = !p || !armor || free ? 0 : armor.cat === 'Metal Armor' ? p.metal : armor.min >= HEAVY_ARMOR ? p.heavy || 0 : 0;
+    if (n) for (const stat of p.stats) out.push({ stat, n, class: c.name, from: 'armor', label: armor.name });
+    // Several seals don't add up: use the best one for each thing.
+    const seals = used.map(itemOf).filter((g) => g.seal);
+    if (c.needs !== 'Imp Seal' || !seals.length) continue;
+    for (const stat of ['cast', 'banish']) {
+      const [best] = [...seals].sort((x, y) => (y.seal[stat] || 0) - (x.seal[stat] || 0));
+      if (best.seal[stat]) out.push({ stat, n: best.seal[stat], class: c.name, from: 'seal', label: best.name });
+    }
+  }
+  return out;
+}
+/** One kind of magic, as the sheet and the Library use it. Magic Power never goes below 0. */
+function magicLine(p, cls, magic, level, castParts) {
+  p.value = Math.max(0, p.value);
+  if (castParts.length) p.note = `Rolls to cast use ${p.value + sum(castParts)}: ${castParts.map(([label, n]) => `${label} ${n < 0 ? '−' : '+'}${Math.abs(n)}`).join(', ')}.`;
+  return { cls, magic, power: p.value, cast: p.value + sum(castParts), castParts, key: p.key, level };
+}
+
 export function derive(b) {
   const race = raceById(b.race);
   const { known, slots, bonus } = resolveFeats(b);
@@ -616,6 +647,7 @@ export function derive(b) {
   const shield = used.find((g) => itemOf(g).kind === 'shield');
   const a = armor && itemOf(armor); const s = shield && itemOf(shield);
   d.armor = a || null; d.shield = s || null;
+  fx.push(...castingFx(cls, fx, a, used));
   const wearing = (cat) => a?.cat === cat || s?.cat === cat;
   const def = F.mainDefense(b) || [];
   if (a) def.push([a.name, a.def || 0]);
@@ -644,9 +676,9 @@ export function derive(b) {
 
   // Magic: one Magic Power per wizard class.
   d.magic = wizards.map((c) => {
-    const p = stat(`magic:${c.name}`, c.magic, [[`${c.name} level`, c.level], ['Intelligence modifier', mods.int], ...total(fx, 'magic')], { cls: c.name });
+    const p = stat(`magic:${c.name}`, c.magic, [[`${c.name} level`, c.level], ['Intelligence modifier', mods.int], ...total(fx, 'magic', forClass(c.name))], { cls: c.name });
     if (b.adj.magic) { p.parts.push(['Your change', b.adj.magic]); p.value += b.adj.magic; }
-    return { cls: c.name, magic: c.magic, power: p.value, cast: p.value + sum(total(fx, 'cast')), key: p.key, level: c.level };
+    return magicLine(p, c.name, c.magic, c.level, total(fx, 'cast', forClass(c.name)));
   });
 
   // Magic that comes with two classes: spells up to the lower level, power from the higher.
@@ -654,9 +686,9 @@ export function derive(b) {
     const levels = x.of.map((name) => b.classes[name] || 0);
     if (levels.some((n) => !n)) continue;
     const top = x.of[levels.indexOf(Math.max(...levels))];
-    const p = stat(`magic:${x.name}`, x.magic, [[`${top} level`, Math.max(...levels)], ['Intelligence modifier', mods.int], ...total(fx, 'magic')], { cls: x.name });
+    const p = stat(`magic:${x.name}`, x.magic, [[`${top} level`, Math.max(...levels)], ['Intelligence modifier', mods.int], ...total(fx, 'magic', forClass(...x.of))], { cls: x.name });
     if (b.adj.magic) { p.parts.push(['Your change', b.adj.magic]); p.value += b.adj.magic; }
-    d.magic.push({ cls: x.name, magic: x.magic, power: p.value, cast: p.value + sum(total(fx, 'cast')), key: p.key, level: Math.min(...levels) });
+    d.magic.push(magicLine(p, x.name, x.magic, Math.min(...levels), total(fx, 'cast', forClass(...x.of))));
   }
 
   // Skill checks each class brings, named by class when two share one.
