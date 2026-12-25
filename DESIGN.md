@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.13 (Sword World Battle Dancer, schools and Secrets)
+**Version:** 0.8.14 (Sword World Geomancer, Tactician and Deep Magic)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -469,7 +469,17 @@ Under the same Settings toggle. Rules in `js/swschools.js` and `js/swbuilder.js`
 - **Secrets** show their rules as text. Their bonuses are not added to the numbers, because they are declared for one action. The spells among them can be cast.
 - **Shield Bash** adds an attack for the shield in use.
 - **Not included:** converting 2.0 schools, arenas (p. 178-192), action charts for Daemons.
-- **Next:** one release per book (Magus Arts, Monstrous Lore, Outlaw Profile, Abyss Breaker, Arcane Relic), a Bibliomancer from the preview, then planner and compare.
+
+## v0.8.14 — Sword World Geomancer, Tactician and Deep Magic
+Under the same Settings toggle. Rules in `js/swfield.js` and `js/swbuilder.js`, screens in `js/views/swfield.js`. All book data is in the private file.
+- **Data (global):** `state.sw.builder.combined` (magic from having two classes) and `commandArea`; `learnedChecks` on a class; `geo`, `insignia`, `area` and `edge`
+  on gear; Library kinds `aspect`, `stratagem` and `maneuver`. Without them nothing new shows, and older app versions accept the newer file.
+- **Data (per campaign):** `build.now.field` on the sheet: Qi, Aspects in effect, Edge and the Stratagem of the last round. "End of combat" and a full recovery clear it. Older characters need no change.
+- **Deep Magic** goes up to the lower of the two class levels and takes its power from the higher. Every line in `derive().magic` now has its own `level`, and casting looks there.
+- **Qi and Aspects:** the app counts Qi up to the Geograph's limit, allows one Aspect per turn, fills the Qi paid into the summary, and rolls the random target. It doesn't change anyone's HP.
+- **Stratagems:** `openRank()` holds the rank rule. A famed insignia is only used up when a rank would otherwise be closed. An unconscious Tactician has 0 Edge.
+- **Not included:** fairy contract patterns in the builder (a note in the Library has them), golem making, and the book's setting chapters.
+- **Next:** one release per book (Monstrous Lore, Outlaw Profile, Abyss Breaker, Arcane Relic), a Bibliomancer from the preview, then planner and compare.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

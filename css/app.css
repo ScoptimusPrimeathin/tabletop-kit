@@ -448,3 +448,10 @@ ul.list li span { flex: 1; }
 /* ---------- Sword World quests ---------- */
 @media (max-width: 480px) { .segmented.five button { font-size: 0.8rem; padding: 0 2px; } }
 .quest-later { padding: 8px 14px; }
+
+/* Sword World: Qi of a Geomancer */
+.swd-qi { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 8px 0; }
+.swd-qi .row { gap: 8px; margin-top: 4px; }
+.swd-qi .chip { padding: 0; width: 44px; min-width: 0; flex: none; }
+.swd-qi b { white-space: nowrap; }
+.swd-hit { font-size: 1.1em; }
