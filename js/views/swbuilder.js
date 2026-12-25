@@ -16,6 +16,8 @@ import * as SW from '../swordworld.js';
 import * as B from '../swbuilder.js';
 import * as OB from '../obsidian.js';
 import { resultCard, doCheck, rollHit, rollDmg } from './swrolls.js';
+import * as L from '../swlibrary.js';
+import { entryBody } from './swlibrary.js';
 import { vitals, progress, openPart } from './swplay.js';
 
 const { signed, num } = SW;
@@ -209,8 +211,8 @@ function featStep(c, b, d) {
     <details class="help"><summary>About the languages</summary>${all.map((l) => `<p class="small"><b>${esc(l.name)}</b> <span class="muted">${l.speak && l.write ? 'spoken and written' : l.speak ? 'spoken only' : 'written only'}${l.by ? ` · ${esc(l.by)}` : ''}</span><br>${para(l.text)}</p>`).join('')}</details>
   </section>
   ${d.cls.filter((k) => k.learn).map((k) => {
-    const bonus = d.known.reduce((n, f) => n + (B.featById(f.id).fx || []).filter((e) => e.stat === 'learn' && e.class === k.name).reduce((a, e) => a + e.n, 0), 0);
-    return `<section class="card"><h3>${esc(k.learn.what)}: ${k.learn.perLevel * k.level + bonus} to learn</h3>
+    return `<section class="card"><h3>${esc(k.learn.what)}: ${learnCount(k.name, d)} to learn</h3>
+      ${L.library() ? `<button class="wide" data-act="swbLearn" data-cls="${esc(k.name)}">Choose from the library</button>` : ''}
       <textarea rows="3" data-swb="learned" data-cls="${esc(k.name)}" placeholder="One per line. See ${esc(k.learn.src)}">${esc(b.learned?.[k.name] || '')}</textarea></section>`;
   }).join('')}`;
 }
@@ -261,15 +263,15 @@ function gearStep(c, b, d) {
 }
 
 /** One line of numbers for an item. */
-function itemLine(item) {
+export function itemLine(item) {
   const parts = [];
   if (item.rank) parts.push(`Rank ${item.rank}`);
   if (item.kind === 'armor' || item.kind === 'shield') parts.push(item.cat, `Min. Str ${item.min ?? 0}`, `Evasion ${signed(item.eva || 0)}`, `Defense ${item.def ?? 0}${item.defAttacking != null ? ` (${item.defAttacking} while attacking)` : ''}`);
   for (const w of item.modes || []) parts.push(`${w.cat} ${w.stance}: Min. Str ${w.min ?? 0}, Accuracy ${signed(w.acc || 0)}, ${w.power == null ? '' : `Power ${w.power}, `}Crit ${w.crit ?? '—'}, Extra ${signed(w.extra || 0)}${w.range ? `, Range ${w.range}` : ''}${w.load ? `, Load ${w.load}` : ''}`);
   return parts.filter(Boolean).join(' · ');
 }
-const priceOf = (item) => (item.price == null ? item.priceText || 'No price' : `${G(item.price)}${item.priceFrom ? ' and up' : ''}`) + (item.rep ? ` + ${item.rep} reputation` : '');
-const itemBody = (item) => `<p class="small">${esc(itemLine(item))}</p>
+export const priceOf = (item) => (item.price == null ? item.priceText || 'No price' : `${G(item.price)}${item.priceFrom ? ' and up' : ''}`) + (item.rep ? ` + ${item.rep} reputation` : '');
+export const itemBody = (item) => `<p class="small">${esc(itemLine(item))}</p>
   ${[item.note, ...(item.notes || []), item.detail].filter(Boolean).map((t) => `<p class="small">${para(t)}</p>`).join('')}
   <p class="muted small">${esc([item.group, item.src, item.detailSrc].filter(Boolean).join(' · '))}</p>`;
 
@@ -421,7 +423,8 @@ function sheetPage(c) {
   ${progress(c)}
   <section class="card"><div class="row spread"><h3>Combat feats</h3>${editChip('feats')}</div>
     ${feats.map(({ k, f }) => `<details class="ref"><summary><b>${esc(B.featName(f, k.pick))}</b> <span class="muted small">${esc(f.sum || '')}${k.auto ? ` · from ${esc(k.auto)}` : ''}</span></summary>${featBody(f)}</details>`).join('')}
-    ${Object.entries(b.learned || {}).filter(([n, t]) => t && b.classes[n]).map(([n, t]) => `<h4>${esc(B.classByName(n).learn.what)}</h4><p>${para(t)}</p>`).join('')}</section>
+    ${Object.entries(b.learned || {}).filter(([n, t]) => t && b.classes[n]).map(([n, t]) => `<h4>${esc(B.classByName(n).learn.what)}</h4>${lines(t).map((name) => learnedRow(n, name)).join('')}`).join('')}</section>
+  ${L.library() && d.magic.length ? `<section class="card"><h3>Spells</h3><p class="muted small">Every spell of the class up to your level. Open one to cast it.</p>${d.magic.map((m) => `<button class="wide" data-act="libList" data-sec="spells" data-cls="${esc(m.cls)}" data-max="${b.classes[m.cls]}">📚 ${esc(m.magic)} to level ${b.classes[m.cls]}</button>`).join('')}</section>` : ''}
   <section class="card"><div class="row spread"><h3>${esc(d.race?.name || 'Race')} and languages</h3>${editChip('race')}</div>
     ${(d.race?.abilities || []).concat((d.race?.enhanced || []).filter((a) => a.level <= d.level)).map((a) => `<details class="ref"><summary><b>${esc(a.name)}</b></summary><p class="small">${para(a.text)}</p></details>`).join('')}
     <p class="small">${B.languages(b).list.map((l) => `${esc(l.name)}${l.speak && l.write ? '' : l.speak ? ' (speak)' : ' (write)'}`).join(', ')}</p></section>
@@ -435,6 +438,46 @@ function sheetPage(c) {
     <button class="wide" data-act="swbRefill">↻ Refill Rolls from this sheet</button>
     <button class="chip danger" data-act="swbDelete">Delete this sheet</button></section>`;
 }
+
+/** The names in a "learned" box, one per line. */
+const lines = (t) => String(t || '').split('\n').map((x) => x.trim()).filter(Boolean);
+/** A learned technique, song, stunt or evocation; opens when the library knows it. */
+function learnedRow(cls, name) {
+  const r = L.byName(cls, name);
+  return r ? `<details class="ref"><summary><b>${esc(name)}</b> <span class="muted small">${esc(r.sum || '')}</span></summary>${entryBody(r.of)}</details>` : `<p>${esc(name)}</p>`;
+}
+
+/** Tick what a class has learned. Names typed by hand stay in the list. */
+function openLearn(cls) {
+  const c = SW.pc(); const b = c.build;
+  const level = b.classes[cls] || 0;
+  const el = sheet(B.classByName(cls).learn.what, '<p id="swb-learn-n"></p><div id="swb-learn"></div>');
+  const box = el.querySelector('#swb-learn');
+  const draw = () => {
+    const have = lines(b.learned?.[cls]);
+    const known = new Set(have.map((n) => L.byName(cls, n)?.id));
+    el.querySelector('#swb-learn-n').innerHTML = `Chosen: <b>${have.length}</b> of ${learnCount(cls, B.derive(b))}`;
+    const open = new Set([...box.querySelectorAll('details[open]')].map((x) => x.dataset.id));
+    box.innerHTML = L.search({ cls, max: level }).map((r) => `<details class="ref" data-id="${esc(r.id)}" ${open.has(r.id) ? 'open' : ''}><summary><span class="row spread swb-buy"><span><b>${esc(L.mark(r.of))}${esc(r.name)}</b> <span class="muted small">level ${r.lvl}</span></span><button class="chip ${known.has(r.id) ? 'primary' : ''}" data-learn="${esc(r.id)}">${known.has(r.id) ? '✓ Learned' : 'Learn'}</button></span><span class="small">${esc(r.sum || '')}</span></summary>${entryBody(r.of)}</details>`).join('') || '<p class="muted">Nothing at this level.</p>';
+  };
+  draw();
+  el.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-learn]');
+    if (!t) return;
+    e.preventDefault(); // the button sits inside a <summary>
+    const r = L.rows().find((x) => x.id === t.dataset.learn);
+    const have = lines(b.learned?.[cls]);
+    const rest = have.filter((n) => L.byName(cls, n)?.id !== r.id);
+    b.learned = { ...b.learned, [cls]: (rest.length < have.length ? rest : [...have, r.name]).join('\n') };
+    B.touch(c);
+    draw(); emit();
+  });
+}
+/** How many a class may know: one per level, plus feats. */
+const learnCount = (cls, d) => {
+  const k = d.cls.find((x) => x.name === cls);
+  return k.learn.perLevel * k.level + d.known.reduce((n, f) => n + (B.featById(f.id).fx || []).filter((e) => e.stat === 'learn' && e.class === cls).reduce((a, e) => a + e.n, 0), 0);
+};
 
 /** Where a number comes from, with room for a change by hand. */
 function openStat(key) {
@@ -596,6 +639,7 @@ export const actions = {
   swbImplement: edit((b, el) => { own(el).implement = el.checked; }),
 
   swbStat: (el) => openStat(el.dataset.id),
+  swbLearn: (el) => openLearn(el.dataset.cls),
   swbRoll: (el) => {
     const k = sheetChecks(B.derive(SW.pc().build)).find((x) => x.key === el.dataset.id);
     doCheck(k.name, k.sv, k.kind);

@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.7 (Sword World level up and play)
+**Version:** 0.8.8 (Sword World library)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -49,6 +49,8 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/swplay.js` | Characters in play: HP/MP, rest, Death Checks, session rewards, rank, soulscars, selling |
 | `js/views/swplay.js` | HP/MP card, rest and end-of-session sheets, growth and rewards card |
 | `js/views/swrolls.js` | Roll helpers and result card shared by the Rolls screen and the character sheet |
+| `js/swlibrary.js` | Library data and search: classes, races, spells, techniques, songs, evocations, stunts, feats, items |
+| `js/views/swlibrary.js` | Library screens: class and race pages, searchable lists, casting a spell |
 | `js/swmonsters.js` | Monster library: import, search, Monster Knowledge, typical numbers by level |
 | `js/views/swmonsters.js` | Monsters screen: list, monster page, knowledge roll, creator |
 | `js/swbuilder.js` | Character builder rules: choices → every number, feats, gear, filling the Rolls screen |
@@ -384,7 +386,17 @@ Rules in `js/swplay.js`, screens in `js/views/swplay.js`, under the same Setting
 - **Rolling:** `js/views/swrolls.js` holds what the Rolls screen and the sheet share. Rolls from the sheet use no target number or bonus.
 - **Rules assumed:** items sell for half price, rounded down; money, shards and reputation can go below zero through "Gain or pay" (the app only warns).
 - **Not automatic:** the −1 for missed food or sleep, hourly Death Checks, and what 5 soulscars does beyond the warning.
-- **Next:** 0.8.8 library, 0.8.9 story creation, 0.8.10 planner, then one release per extra book.
+
+## v0.8.8 — Sword World library
+A fourth part of the Sword World tab (📚 Library), under the same Settings toggle. Data and search in `js/swlibrary.js`, screens in `js/views/swlibrary.js`.
+- **Data (global):** `state.sw.library = { entries, notes }` from the private file's `library` key; each import replaces it. Races, classes, feats and
+  items come from `state.sw.builder`. Without `library`, those four still show and the screen asks for a new import. Nothing new is saved per campaign:
+  casting changes the character's `now.spent`, and picks go into the existing `build.learned` text (one name per line).
+- **Search** ignores accents and curly quotes, needs every word, and lists name matches first. `data-live` on an input re-draws while you type.
+- **Sheet:** learned techniques, songs, stunts and evocations open their full text when the name matches; each magic class links to its spells.
+- **Casting** pays the printed MP cost, then rolls. Costs that vary are asked. Feats and gear that change the cost are not counted.
+- **Not included:** mount data, and which god or fairies a character has (every spell of the class is listed; filter by god or element).
+- **Next:** 0.8.9 story creation, 0.8.10 planner, then one release per extra book.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

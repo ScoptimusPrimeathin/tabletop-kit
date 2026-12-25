@@ -145,6 +145,7 @@ document.addEventListener('input', (e) => {
   const el = e.target;
   if (el.dataset.draft) ui.drafts[el.dataset.draft] = el.value;
   if (el.dataset.edit && ui.drafts.editing) ui.drafts.editing[el.dataset.edit] = el.value;
+  if (el.hasAttribute('data-live')) emit(); // search boxes that filter as you type
 });
 
 document.addEventListener('change', (e) => {

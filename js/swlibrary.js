@@ -1,0 +1,133 @@
+// =============================================================
+// swlibrary.js — Sword World rules library (v0.8.8)
+// -------------------------------------------------------------
+// Everything you can look up: classes, races, spells, techniques,
+// songs, evocations, stunts, feats and items. No screen code here,
+// and no book text: it all comes from your private data file.
+//
+//   Global : state.sw.library = { version, entries, notes }
+//     entry = { id, name, kind, cls, group?, lvl, mark?, sum, text,
+//               src, rolls?, npc?, …fields shown by FACTS }
+//       kind  = spell | technique | spellsong | finale | evocation | stunt
+//       group = the god or fairy element ('Basic' = every caster of
+//               the class), npc = only for Barbarous priests
+//       rolls = [{ label?, power, crit, mp? }]
+//     note  = { cls, title, text, src }
+//   Races, classes, feats and items are read from state.sw.builder.
+// =============================================================
+
+import { state, save } from './state.js';
+import * as B from './swbuilder.js';
+
+export const library = () => state.sw.library || null;
+
+/** The sections of the library, in menu order. */
+export const SECTIONS = [
+  ['classes', 'Classes'], ['races', 'Races'], ['spells', 'Spells'], ['techniques', 'Techniques'], ['songs', 'Songs'],
+  ['evocations', 'Evocations'], ['stunts', 'Stunts'], ['feats', 'Combat feats'], ['items', 'Items'],
+];
+const KINDS = { spells: ['spell'], techniques: ['technique'], songs: ['spellsong', 'finale'], evocations: ['evocation'], stunts: ['stunt'] };
+export const KIND_NAMES = { spell: 'Spell', technique: 'Technique', spellsong: 'Spellsong', finale: 'Finale', evocation: 'Evocation', stunt: 'Stunt' };
+
+/** Labels of an entry's fields, in the order they are shown. */
+export const FACTS = [
+  ['cost', 'Cost'], ['cards', 'Cards'], ['rhythm', 'Rhythm cost'], ['sphere', 'Magisphere'], ['prer', 'Needs'], ['mounts', 'Mounts'], ['part', 'Applies to'],
+  ['tar', 'Target'], ['range', 'Range/Area'], ['dur', 'Duration'], ['res', 'Resistance'], ['type', 'Type'],
+  ['sing', 'Singing'], ['pet', 'Pet'], ['cond', 'Condition'], ['base', 'Base Rhythm'], ['flourish', 'Flourish Value'], ['extra', 'Extra Rhythm'],
+];
+
+/** Replace the library with the one in an import file. Returns the entry count, or 0. */
+export function importLibrary(lib) {
+  if (!Array.isArray(lib?.entries) || !lib.entries.length) return 0;
+  if (!lib.entries.every((e) => e?.id && e.name && e.kind && e.cls)) return 0;
+  state.sw.library = lib;
+  save('sw');
+  return lib.entries.length;
+}
+
+/** One searchable row per thing: { id, sec, name, cls, group, lvl, sum, src, of }. */
+let cache = null;
+export function rows() {
+  const lib = library(); const book = B.book();
+  if (cache && cache.lib === lib && cache.book === book) return cache.rows;
+  const out = [];
+  for (const [sec, kinds] of Object.entries(KINDS)) {
+    for (const e of lib?.entries || []) if (kinds.includes(e.kind)) out.push({ ...pick(e), id: e.id, sec, of: e });
+  }
+  for (const f of book?.feats || []) {
+    out.push({ id: `feat-${f.id}`, sec: 'feats', name: f.name, group: f.auto ? 'Learned automatically' : FEAT_KINDS[f.kind], sum: f.sum, src: f.src, text: f.text, of: f });
+  }
+  for (const g of book?.gear || []) {
+    out.push({ id: `item-${g.id}`, sec: 'items', name: g.name, group: g.cat || g.group || g.modes?.[0]?.cat || ITEM_KINDS[g.kind], sum: '', src: g.src, text: [g.note, ...(g.notes || []), g.detail].filter(Boolean).join('\n'), of: g });
+  }
+  for (const r of out) r.find = fold([r.name, r.cls, r.group, r.sum, r.text, r.of.type].filter(Boolean).join(' '));
+  cache = { lib, book, rows: out };
+  return out;
+}
+const pick = ({ name, cls, group, lvl, sum, src, text }) => ({ name, cls, group, lvl, sum, src, text });
+const FEAT_KINDS = { passive: 'Always on', active: 'Declared', major: 'Major Action' };
+const ITEM_KINDS = { weapon: 'Weapons', armor: 'Armor', shield: 'Shields', accessory: 'Accessories', item: 'Items', ammo: 'Ammunition' };
+
+/** Lower case without accents or curly quotes, so "epee" finds "Épée". */
+export const fold = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’‘]/g, "'").toLowerCase();
+
+/**
+ * Find rows. Every word must appear somewhere; name matches come first.
+ *   sec   section id, or '' for all
+ *   max   highest level (rows without a level always pass)
+ */
+export function search({ q = '', sec = '', cls = '', group = '', min = null, max = null } = {}) {
+  const words = fold(q).split(/\s+/).filter(Boolean);
+  const inName = (r) => { const n = fold(r.name); return words.every((w) => n.includes(w)); };
+  const found = rows().filter((r) => (!sec || r.sec === sec) && (!cls || r.cls === cls) && (!group || r.group === group)
+    && (r.lvl == null || ((min == null || r.lvl >= min) && (max == null || r.lvl <= max)))
+    && words.every((w) => r.find.includes(w)));
+  const by = (r) => (words.length && !inName(r) ? 1 : 0);
+  return found.sort((a, b) => by(a) - by(b) || (a.lvl ?? 99) - (b.lvl ?? 99));
+}
+
+/** The groups to filter a section by (gods, elements, item categories). */
+export function groups(sec, cls = '') {
+  return [...new Set(rows().filter((r) => r.sec === sec && (!cls || r.cls === cls) && r.group).map((r) => r.group))];
+}
+/** Classes that have entries in a section. */
+export const classesIn = (sec) => [...new Set(rows().filter((r) => r.sec === sec && r.cls).map((r) => r.cls))];
+
+/** Everything a class can learn, by section: [[sec, rows], …]. */
+export const learnedBy = (cls) => Object.keys(KINDS).map((sec) => [sec, search({ sec, cls })]).filter(([, r]) => r.length);
+export const notesFor = (cls) => (library()?.notes || []).filter((n) => n.cls === cls);
+
+/** Feats that name a class: gained automatically, or usable by it only. */
+export function featsFor(cls) {
+  const feats = B.book()?.feats || [];
+  return {
+    auto: feats.filter((f) => f.auto?.classes?.includes(cls)).sort((a, b) => a.auto.level - b.auto.level),
+    only: feats.filter((f) => !f.auto && (f.req?.classes?.includes(cls) || String(f.use || '').includes(cls))),
+  };
+}
+
+/** XP for each level of a class: [{ level, cost, total }]. */
+export function xpTable(cls) {
+  const c = B.classByName(cls);
+  let total = 0;
+  return (B.book().xp[c.track] || []).map((cost, i) => ({ level: i + 1, cost, total: total += cost }));
+}
+
+/** The entry with this name that a class can learn (for "learned" lists). */
+export function byName(cls, name) {
+  const n = plain(name);
+  return n ? rows().find((r) => r.cls === cls && plain(r.name) === n) || null : null;
+}
+const plain = (s) => fold(s).replace(/^\W*(finale:)?\s*/, '').replace(/[^a-z0-9]/g, '');
+
+/** The timing marks before a name, kept from turning into emoji. */
+export const mark = (e) => (e.mark || '').replace(/[⏩►]/g, '$&\uFE0E');
+
+/** Plain MP cost of a spell, or null when it varies or costs more than MP. */
+export const mpCost = (e) => { const m = /^MP(\d+)$/.exec(e.cost || ''); return m ? +m[1] : null; };
+
+/** Can this build cast the spell? Gods and fairies are left to you. */
+export function caster(b, e) {
+  if (e.kind !== 'spell' || !b?.done || !((b.classes[e.cls] || 0) >= e.lvl)) return null;
+  return B.derive(b).magic.find((m) => m.cls === e.cls) || null;
+}

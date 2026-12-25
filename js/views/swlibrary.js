@@ -1,0 +1,229 @@
+// =============================================================
+// views/swlibrary.js — Sword World tab → Library
+// -------------------------------------------------------------
+// Class and race pages, and searchable lists of everything else.
+// Rows open in place. Data and search live in ../swlibrary.js.
+// =============================================================
+
+import { ui, emit } from '../state.js';
+import { esc, toast, askText } from '../ui.js';
+import * as SW from '../swordworld.js';
+import * as B from '../swbuilder.js';
+import * as P from '../swplay.js';
+import * as L from '../swlibrary.js';
+import { resultCard, doCheck, rollDmg } from './swrolls.js';
+import { itemBody, priceOf, itemLine } from './swbuilder.js';
+
+const PAGE = 50; // rows shown before "Show more"
+const para = (s) => esc(s).replace(/\n/g, '<br>');
+const N = (n) => Number(n).toLocaleString('en-US');
+const goTop = () => { document.getElementById('main').scrollTop = 0; };
+const lib = () => (ui.lib ??= { sec: 'classes', page: null, back: [], open: new Set(), shown: PAGE });
+const DRAFTS = ['libQ', 'libCls', 'libGroup', 'libMin', 'libMax'];
+const secName = (id) => L.SECTIONS.find(([x]) => x === id)?.[1] || 'Everything';
+
+export function render() {
+  if (!B.book()) {
+    return `<section class="card"><h3>The library is empty</h3><p class="muted small">Import your private Sword World file to fill it.</p>
+      <button class="wide" data-act="importData">Import file</button></section>`;
+  }
+  const s = lib();
+  if (s.q !== (ui.drafts.libQ || '')) { s.q = ui.drafts.libQ || ''; s.shown = PAGE; }
+  if (s.page) return (s.page.type === 'class' ? classPage : racePage)(s.page.id);
+  const q = ui.drafts.libQ || '';
+  const isList = q || !['classes', 'races'].includes(s.sec);
+  return `${ui.results.swordworld && isList ? resultCard(ui.results.swordworld) : ''}
+  <section class="card">
+    <input type="search" placeholder="Search everything" aria-label="Search the library" data-draft="libQ" data-live value="${esc(q)}">
+    <div class="chip-row">${L.SECTIONS.map(([id, label]) => `<button class="chip ${id === s.sec ? 'primary' : ''}" data-act="libSec" data-id="${id}">${label}</button>`).join('')}</div>
+    ${L.library() ? '' : '<p class="warn small">Import your private Sword World file again to add spells, techniques, songs, evocations and stunts.</p><button class="wide" data-act="importData">Import file</button>'}
+  </section>
+  ${isList ? list(s, q) : s.sec === 'classes' ? classes() : races()}`;
+}
+
+// ---------- classes and races ----------
+const TYPES = [['warrior', 'Warrior-type'], ['wizard', 'Wizard-type'], ['other', 'Other']];
+const card = (type, id, name, sub) => `<button class="mon-row" data-act="libPage" data-type="${type}" data-id="${esc(id)}"><span class="grow"><b>${esc(name)}</b><br><span class="muted small">${esc(sub)}</span></span><span class="muted">›</span></button>`;
+const typeOf = (c) => TYPES.find(([k]) => k === c.kind) || TYPES[2];
+
+function classes() {
+  return TYPES.map((t) => {
+    const of = B.book().classes.filter((c) => typeOf(c) === t);
+    return of.length ? `<section class="card"><h3>${t[1]} classes</h3>${of.map((c) => card('class', c.name, c.name, firstLine(c.text))).join('')}</section>` : '';
+  }).join('');
+}
+const firstLine = (t) => { const m = /^.{20,}?[.!](?=\s|$)/s.exec(t || ''); return m ? m[0] : t || ''; };
+const races = () => `<section class="card"><h3>Races</h3>${B.book().races.map((r) => card('race', r.id, r.name, firstLine(r.text))).join('')}</section>`;
+const backBar = (name) => `<div class="row spread"><button class="chip" data-act="libBack">‹ Back</button><h2 class="swl-title">${esc(name)}</h2></div>`;
+
+function classPage(name) {
+  const c = B.classByName(name);
+  const feats = L.featsFor(name);
+  const xp = L.xpTable(name);
+  const facts = [
+    ['Type', typeOf(c)[1]],
+    c.magic && ['Magic', c.magic],
+    c.checks && ['Checks', c.checks.map((k) => `${k.name} (${B.ABILITIES.find(([x]) => x === k.stat)?.[1] || k.stat})`).join(', ')],
+    c.uses && ['Fights with', c.uses.map((u) => ({ melee: 'melee weapons', throw: 'thrown weapons', shoot: 'ranged weapons' }[u] || u)).join(', ')],
+    c.needs && ['Needs', c.needs],
+    c.learn && ['Learns', `${c.learn.perLevel} ${c.learn.what.toLowerCase()} per level`],
+    B.book().races.some((r) => r.restricted?.includes(name)) && ['Not for', B.book().races.filter((r) => r.restricted?.includes(name)).map((r) => r.name).join(', ')],
+  ].filter(Boolean);
+  return `${ui.results.swordworld ? resultCard(ui.results.swordworld) : ''}<section class="card">${backBar(name)}
+    <p>${para(c.text)}</p>${factList(facts)}<p class="muted small">${esc(c.src)}</p></section>
+  ${L.learnedBy(name).map(([sec, rows]) => `<section class="card"><h3>${secName(sec)} (${rows.length})</h3>${byLevel(rows)}</section>`).join('')}
+  ${L.notesFor(name).map((n) => `<section class="card"><details class="ref"><summary><b>${esc(n.title)}</b></summary><p class="small">${para(n.text)}</p><p class="muted small">${esc(n.src)}</p></details></section>`).join('')}
+  ${feats.auto.length ? `<section class="card"><h3>Feats learned automatically</h3>${feats.auto.map((f) => featRow(f, `Level ${f.auto.level}`)).join('')}</section>` : ''}
+  ${feats.only.length ? `<section class="card"><h3>Combat feats for this class</h3>${feats.only.map((f) => featRow(f)).join('')}</section>` : ''}
+  <section class="card"><details class="ref"><summary><b>XP for each level</b></summary>
+    <table class="swl-table"><tr><th>Level</th><th>XP</th><th>In total</th></tr>${xp.map((x) => `<tr><td>${x.level}</td><td>${N(x.cost)}</td><td>${N(x.total)}</td></tr>`).join('')}</table></details></section>`;
+}
+const featRow = (f, tag) => row(L.rows().find((r) => r.id === `feat-${f.id}`), tag);
+
+/** Rows under level headings; gods and elements are named on each row. */
+function byLevel(rows) {
+  const levels = [...new Set(rows.map((r) => r.lvl))];
+  return levels.map((n) => { const of = rows.filter((r) => r.lvl === n); return `<details class="help swl-level"><summary>Level ${n} <span class="muted small">(${of.length})</span></summary>${of.map((r) => row(r, '')).join('')}</details>`; }).join('');
+}
+
+function racePage(id) {
+  const r = B.raceById(id);
+  const names = r.languages.map((l) => `${l.name}${l.speak && l.write ? '' : l.speak ? ' (spoken)' : ' (written)'}`);
+  return `<section class="card">${backBar(r.name)}<p>${para(r.text)}</p>
+    ${factList([['Languages', names.join(', ')], r.restricted?.length && ["Can't learn", r.restricted.join(', ')], ['Starting dice', B.ABILITIES.map(([, name], i) => `${name} ${r.dice['ABCDEF'[i]]}`).join(', ')]].filter(Boolean))}
+    <p class="muted small">${esc(r.src)}</p></section>
+  <section class="card"><h3>Abilities</h3>${r.abilities.map((a) => `<p class="small"><b>${esc(a.name)}</b><br>${para(a.text)}</p>`).join('')}
+    ${(r.enhanced || []).map((a) => `<p class="small"><b>From level ${a.level}: ${esc(a.name)}</b><br>${para(a.text)}</p>`).join('')}</section>
+  <section class="card"><h3>Backgrounds</h3><table class="swl-table"><tr><th>Name</th><th>Classes</th><th>Base</th><th>XP</th></tr>
+    ${r.backgrounds.map((b) => `<tr><td>${esc(b.name)}</td><td>${esc(b.classes.map((x) => x.join(' + ') || 'none').join(' or '))}</td><td>${esc(b.base.join(' / '))}</td><td>${N(b.xp)}</td></tr>`).join('')}</table>
+    <p class="muted small">Base is Skill, Body and Mind.</p></section>`;
+}
+const factList = (facts) => `<dl class="swl-facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
+
+// ---------- lists ----------
+function list(s, q) {
+  // A search looks everywhere unless you are inside a list.
+  const sec = ['classes', 'races'].includes(s.sec) ? '' : s.sec;
+  const f = { q, sec, cls: ui.drafts.libCls || '', group: ui.drafts.libGroup || '', min: lv('libMin'), max: lv('libMax') };
+  const cls = sec ? L.classesIn(sec) : [];
+  const groups = sec ? L.groups(sec, f.cls) : [];
+  if (!cls.includes(f.cls)) f.cls = '';
+  if (!groups.includes(f.group)) f.group = '';
+  const leveled = cls.length > 0;
+  if (!leveled) f.min = f.max = null;
+  const found = L.search(f);
+  const words = L.fold(q).trim();
+  const pages = sec || !words ? [] : [
+    ...B.book().classes.filter((c) => L.fold(c.name).includes(words)).map((c) => card('class', c.name, c.name, 'Class')),
+    ...B.book().races.filter((r) => L.fold(r.name).includes(words)).map((r) => card('race', r.id, r.name, 'Race'))];
+  const select = (key, label, options, all) => `<label>${label}<select data-draft="${key}" data-rerender><option value="">${all}</option>${options.map((o) => `<option ${ui.drafts[key] === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
+  const level = (key, label) => `<label>${label}<input type="number" inputmode="numeric" min="1" max="15" data-draft="${key}" data-rerender value="${esc(ui.drafts[key] || '')}"></label>`;
+  const filters = [cls.length > 1 && select('libCls', 'Class', cls, 'All'), groups.length > 1 && select('libGroup', { spells: 'God or element', items: 'Category' }[sec] || 'Kind', groups, 'All'),
+    leveled && level('libMin', 'Level from'), leveled && level('libMax', 'Level to')].filter(Boolean);
+  return `${filters.length ? `<section class="card"><div class="sw-fields">${filters.join('')}</div>${DRAFTS.some((k) => ui.drafts[k]) ? '<button class="chip" data-act="libClear">Clear</button>' : ''}</section>` : ''}
+  <section class="card"><h3>${N(found.length + pages.length)} ${sec ? `in ${secName(sec)}` : 'found'}</h3>
+    ${pages.join('')}${found.slice(0, s.shown).map((r) => row(r)).join('')}
+    ${found.length > s.shown ? `<button class="wide" data-act="libMore">Show more (${N(found.length - s.shown)})</button>` : ''}
+    ${found.length + pages.length ? '' : '<p class="muted small">Nothing matches.</p>'}</section>`;
+}
+const lv = (key) => (ui.drafts[key] ? SW.num(ui.drafts[key], null) : null);
+
+/** One row that opens in place. `tag` replaces the line under the name. */
+function row(r, tag) {
+  const e = r.of;
+  const open = lib().open.has(r.id);
+  const where = tag ?? [r.sec === 'items' ? [itemLine(e), priceOf(e)].filter(Boolean).join(' · ') : '', r.cls && `${r.cls} ${r.lvl}`, r.sec !== 'items' && r.group].filter(Boolean).join(' · ');
+  const extra = tag === '' && r.group ? r.group : where;
+  return `<details class="ref" ${open ? 'open' : ''}><summary data-act="libOpen" data-id="${esc(r.id)}"><b>${esc(L.mark(e))}${esc(r.name)}</b>${extra ? ` <span class="muted small">${esc(extra)}</span>` : ''}${r.sum ? `<br><span class="small">${esc(r.sum)}</span>` : ''}</summary>
+    ${open ? body(r) : `<div data-lib="${esc(r.id)}"></div>`}</details>`;
+}
+function body(r) {
+  if (r.sec === 'items') return itemBody(r.of);
+  if (r.sec === 'feats') {
+    const f = r.of;
+    return `${factList([f.prer && ['Needs', f.prer], f.use && ['Use', f.use], f.appl && ['Applies to', f.appl], f.risk && ['Risk', f.risk]].filter(Boolean))}<p class="small">${para(f.text)}</p><p class="muted small">${esc(f.src)}</p>`;
+  }
+  return entryBody(r.of);
+}
+
+/** A spell, technique, song, evocation or stunt in full. */
+export function entryBody(e) {
+  const c = SW.pc();
+  const can = L.caster(c.build, e);
+  const cost = L.mpCost(e);
+  const rolls = e.rolls || [];
+  return `${factList(L.FACTS.filter(([k]) => e[k]).map(([k, label]) => [label, e[k]]))}
+    <p class="small">${para(e.text)}</p>
+    ${rolls.length ? `<p class="small">${rolls.map((x) => `${x.label ? `<b>${esc(x.label)}:</b> ` : ''}Power ${x.power}, Crit Value ${esc(x.crit)}${x.mp ? `, MP ${x.mp}` : ''}`).join('<br>')}</p>` : ''}
+    ${e.npc ? '<p class="warn small">For Barbarous priests. Player characters cannot choose this.</p>' : ''}
+    ${can ? `<div class="chip-row"><button class="chip primary" data-act="libCast" data-id="${esc(e.id)}">🎲 Cast${cost ? ` (${cost} MP)` : ''}</button>${rolls.map((x, i) => (critOf(x) == null ? '' : `<button class="chip" data-act="libPower" data-id="${esc(e.id)}" data-i="${i}">💥 Power ${x.power}</button>`)).join('')}</div>
+      <p class="muted small">Rolls for ${esc(c.name)}: casting ${SW.signed(can.cast)}, Magic Power ${can.power}.</p>` : ''}
+    <p class="muted small">${esc(`${L.KIND_NAMES[e.kind]}, level ${e.lvl} · ${e.src}`)}</p>`;
+}
+/** Crit Value as a number; 'None' never crits; '±0' depends on a gun. */
+const critOf = (x) => (/^\d+$/.test(x.crit) ? +x.crit : /^(none|-)$/i.test(x.crit) ? 13 : null);
+const entry = (el) => L.library().entries.find((e) => e.id === el.dataset.id);
+
+/** Open the library on a filtered list (used by the character sheet). */
+export function openList(sec, { cls = '', max = '' } = {}) {
+  clear();
+  ui.swTab = 'library';
+  Object.assign(lib(), { sec, page: null, back: [], shown: PAGE, open: new Set() });
+  ui.drafts.libCls = cls; ui.drafts.libMax = String(max);
+  goTop(); emit();
+}
+function clear() { for (const k of DRAFTS) ui.drafts[k] = ''; }
+
+// ---------- taps ----------
+export const actions = {
+  libSec: (el) => {
+    const s = lib();
+    const q = ui.drafts.libQ;
+    clear(); ui.drafts.libQ = q;
+    s.sec = el.dataset.id; s.shown = PAGE; s.open.clear();
+    emit();
+  },
+  libPage: (el) => {
+    const s = lib();
+    s.back.push({ page: s.page, scroll: document.getElementById('main').scrollTop });
+    s.page = { type: el.dataset.type, id: el.dataset.id };
+    goTop(); emit();
+  },
+  libBack: () => {
+    const s = lib();
+    const b = s.back.pop() || { page: null, scroll: 0 };
+    s.page = b.page;
+    emit();
+    requestAnimationFrame(() => { document.getElementById('main').scrollTop = b.scroll; });
+  },
+  // The browser opens and closes the row; this fills it and remembers it.
+  libOpen: (el) => {
+    const { open } = lib();
+    const { id } = el.dataset;
+    const hole = el.parentElement.querySelector('[data-lib]');
+    if (hole) hole.outerHTML = body(L.rows().find((r) => r.id === id));
+    if (el.parentElement.open) open.delete(id); else open.add(id);
+  },
+  libMore: () => { lib().shown += PAGE; emit(); },
+  libClear: () => { clear(); emit(); },
+  libList: (el) => openList(el.dataset.sec, { cls: el.dataset.cls, max: el.dataset.max }),
+  libCast: async (el) => {
+    const e = entry(el); const c = SW.pc();
+    const can = L.caster(c.build, e);
+    let mp = L.mpCost(e);
+    if (mp == null) {
+      const typed = await askText(`MP to spend (${e.cost || 'cost varies'})`, '');
+      if (typed == null) return;
+      mp = Math.max(0, SW.num(typed));
+    }
+    if (!P.spendMp(c.build, mp)) { toast('Not enough MP'); return; }
+    B.touch(c);
+    doCheck(`${e.name} (${mp} MP)`, can.cast, 'contest');
+    emit();
+  },
+  libPower: (el) => {
+    const e = entry(el); const x = e.rolls[+el.dataset.i];
+    const can = L.caster(SW.pc().build, e);
+    rollDmg({ name: e.name, power: x.power, crit: critOf(x), extra: can.power, magic: true });
+  },
+};
