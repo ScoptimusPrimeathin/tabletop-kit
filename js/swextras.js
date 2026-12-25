@@ -47,20 +47,25 @@ export const workInfo = (name) => extras()?.work.skills.find((s) => s.name === n
 /** Work XP left to spend (RL p. 48). */
 export const workXp = (b) => B.earned(b, 'workXp');
 
+/** Levels a character gets for free: more for a race with a gift for it. */
+export const freeWork = (b) => B.raceById(b.race)?.workTotal || extras()?.work.total;
+
 /**
  * What the next level costs in Work XP: 0 while the free levels last,
  * then the level you have now. `w` is null for a new skill, which
  * costs 1 (the book gives no price for it).
  */
 export function workCost(b, w = null) {
-  const { each, total, most } = extras()?.work || {};
+  const { each, most } = extras()?.work || {};
+  const total = freeWork(b);
   if (b.free || !each || !most) return 0;
   return (w?.level || 0) < each && workTotal(b) < total ? 0 : w?.level || 1;
 }
 
 /** Why a work skill can't go up ('' = it can). `w` is null for a new one. */
 export function workBlock(b, w = null) {
-  const { each, total, most } = extras()?.work || {};
+  const { each, most } = extras()?.work || {};
+  const total = freeWork(b);
   if (b.free || !each) return '';
   if (w && w.level >= (most || each)) return `${most || each} is the highest level${most ? '' : ' for an adventurer'}`;
   const cost = workCost(b, w);

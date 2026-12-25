@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.11 (Sword World work, townsfolk and quests)
+**Version:** 0.8.12 (Sword World Barbarous characters)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -443,7 +443,21 @@ Under the same Settings toggle. Rules in `js/swextras.js` and `js/swquest.js`, s
 - **Quests:** `readable()` decides what may be shown, so the outcome of a choice, the enemies and the climax stay hidden until you get there. Event effects are read, not
   applied; only checks, enemy groups, shards and rewards are worked out. A check without the class is a straight roll plus a fitting work skill.
 - **Finishing** opens the normal end-of-session sheet, filled in from the quest.
-- **Next:** 0.8.12 planner and compare, then one release per extra book.
+
+## v0.8.12 — Sword World Barbarous characters
+Under the same Settings toggle. Rules in `js/swforms.js`, screens in `js/views/swforms.js`. All book data is in the private file.
+- **Data (global):** `state.sw.builder.barbarous` (values per section and Heritor level, innate weapons, history tables), extra fields on races (`form`, `states`,
+  `skills`, `choose`, `sword`, `places`, `cap`…, listed at the top of `js/swforms.js`), and Library entries of kind `infusion` and `unique`.
+  Without them nothing new shows, and older app versions accept the newer file.
+- **Data (per campaign):** on the sheet: `choice`, `now.form`, `now.on`, `now.parts`, `now.fell`; `sword`, `plus`, `up` and `denuded` on gear. Older characters need no change.
+- **Sections:** the Main Section is the character itself (`derive`), so HP, MP and rolls keep working as before. The others are worked out by `sections()` and only store
+  damage, MP spent and whether they are out or disabled. They reset at each transformation, except those that were out.
+- **Gear when transforming:** what falls off is remembered in `now.fell` and can be put back on in one tap. Armor without Denudation asks first. Whether it is lost is the player's call.
+- **Infusions** are lines in `learned.Heritor`; one with a choice ends in `/choice`. Their numbers are applied, the rest is text.
+- **Flying** is a switch, because the book's sample sheets leave it out. Time limits (1 hour, 3 hours) are shown as reminders and not enforced.
+- **Backgrounds** whose class is in a book that isn't loaded are shown but can't be picked (`missing`).
+- **Not included:** the scenarios and setting chapters, life stories for these races, weapon enhancements other than Denudation.
+- **Next:** 0.8.13 planner and compare, then the other extra books.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

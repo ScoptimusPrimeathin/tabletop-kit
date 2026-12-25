@@ -31,13 +31,13 @@ export function workCard(c) {
   const w = X.extras()?.work;
   if (!w && !b.work?.length) return '';
   const list = b.work || [];
-  return `<section class="card"><div class="row spread"><h3>Work skills</h3>${w && !b.free ? `<span class="muted small">${X.workTotal(b)}${w.most ? ' levels' : ` of ${w.total} levels`}${X.workXp(b) ? ` · ${X.workXp(b)} Work XP` : ''}</span>` : ''}</div>
+  return `<section class="card"><div class="row spread"><h3>Work skills</h3>${w && !b.free ? `<span class="muted small">${X.workTotal(b)}${w.most ? ' levels' : ` of ${X.freeWork(b)} levels`}${X.workXp(b) ? ` · ${X.workXp(b)} Work XP` : ''}</span>` : ''}</div>
     ${list.map((x, i) => { const why = X.workBlock(b, x); const of = X.workInfo(x.name); return `<div class="counter"><span class="cname">${of ? `<details class="swb-more"><summary><b>${esc(x.name)}</b></summary><p class="small">${esc(of.text)}</p>${X.workBonuses(x).map(([n, t]) => `<p class="small"><b>Level ${n}:</b> ${esc(t)}</p>`).join('')}
         ${of.more ? `<button class="chip" data-act="swxWorkBook" data-id="${esc(of.name)}">📚 Read more</button>` : `<p class="muted small">${esc(of.src)}</p>`}</details>` : `<b>${esc(x.name)}</b>`}</span>
       <button class="round" data-act="swxWorkRoll" data-i="${i}" aria-label="Roll ${esc(x.name)}">🎲</button>
       <button class="round" data-act="swxWorkStep" data-i="${i}" data-d="-1" aria-label="${esc(x.name)}: level down">−</button><span class="cval">${x.level}</span>
       <button class="round" data-act="swxWorkStep" data-i="${i}" data-d="1" aria-label="${esc(x.name)}: level up" ${why ? 'disabled' : ''}>＋</button></div>`; }).join('') || '<p class="muted small">Optional: what your character can do besides adventuring. A check adds the level to an ability modifier.</p>'}
-    ${w?.most && !b.free ? `<p class="muted small">${X.workTotal(b) < w.total ? `The first ${w.total} levels are free, up to ${w.each} in one skill.` : 'More levels cost Work XP: as much as the level you have.'} Work between sessions can earn Work XP.</p>` : ''}
+    ${w?.most && !b.free ? `<p class="muted small">${X.workTotal(b) < X.freeWork(b) ? `The first ${X.freeWork(b)} levels are free, up to ${w.each} in one skill.` : 'More levels cost Work XP: as much as the level you have.'} Work between sessions can earn Work XP.</p>` : ''}
     ${w ? '<button class="wide" data-act="swxWorkAdd">＋ Add a work skill</button>' : ''}</section>`;
 }
 

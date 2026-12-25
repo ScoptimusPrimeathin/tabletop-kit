@@ -9,6 +9,7 @@
 //     entry = { id, name, kind, cls, group?, lvl, mark?, sum, text,
 //               src, rolls?, npc?, …fields shown by FACTS }
 //       kind  = spell | technique | spellsong | finale | evocation | stunt
+//               | infusion | unique (see swforms.js)
 //               | mount (with table: one row per section at each level)
 //       group = the god or fairy element ('Basic' = every caster of
 //               the class), npc = only for Barbarous priests
@@ -26,14 +27,14 @@ export const library = () => state.sw.library || null;
 /** The sections of the library, in menu order. */
 export const SECTIONS = [
   ['classes', 'Classes'], ['races', 'Races'], ['spells', 'Spells'], ['techniques', 'Techniques'], ['songs', 'Songs'],
-  ['evocations', 'Evocations'], ['stunts', 'Stunts'], ['mounts', 'Mounts'], ['feats', 'Combat feats'], ['items', 'Items'], ['work', 'Work skills'], ['people', 'Townsfolk'],
+  ['evocations', 'Evocations'], ['stunts', 'Stunts'], ['infusions', 'Infusions'], ['uniques', 'Unique skills'], ['mounts', 'Mounts'], ['feats', 'Combat feats'], ['items', 'Items'], ['work', 'Work skills'], ['people', 'Townsfolk'],
 ];
-const KINDS = { spells: ['spell'], techniques: ['technique'], songs: ['spellsong', 'finale'], evocations: ['evocation'], stunts: ['stunt'], mounts: ['mount'] };
-export const KIND_NAMES = { spell: 'Spell', technique: 'Technique', spellsong: 'Spellsong', finale: 'Finale', evocation: 'Evocation', stunt: 'Stunt', mount: 'Mount' };
+const KINDS = { spells: ['spell'], techniques: ['technique'], songs: ['spellsong', 'finale'], evocations: ['evocation'], stunts: ['stunt'], infusions: ['infusion'], uniques: ['unique'], mounts: ['mount'] };
+export const KIND_NAMES = { spell: 'Spell', technique: 'Technique', spellsong: 'Spellsong', finale: 'Finale', evocation: 'Evocation', stunt: 'Stunt', infusion: 'Infusion', unique: 'Unique skill', mount: 'Mount' };
 
 /** Labels of an entry's fields, in the order they are shown. */
 export const FACTS = [
-  ['cost', 'Cost'], ['cards', 'Cards'], ['rhythm', 'Rhythm cost'], ['sphere', 'Magisphere'], ['prer', 'Needs'], ['mounts', 'Mounts'], ['part', 'Applies to'],
+  ['cost', 'Cost'], ['cards', 'Cards'], ['rhythm', 'Rhythm cost'], ['sphere', 'Magisphere'], ['prer', 'Needs'], ['mounts', 'Mounts'], ['part', 'Applies to'], ['inHuman', 'In Human form'],
   ['tar', 'Target'], ['range', 'Range/Area'], ['dur', 'Duration'], ['res', 'Resistance'], ['type', 'Type'],
   ['sing', 'Singing'], ['pet', 'Pet'], ['cond', 'Condition'], ['base', 'Base Rhythm'], ['flourish', 'Flourish Value'], ['extra', 'Extra Rhythm'],
 ];
@@ -98,7 +99,7 @@ export function groups(sec, cls = '') {
 export const classesIn = (sec) => [...new Set(rows().filter((r) => r.sec === sec && r.cls).map((r) => r.cls))];
 
 /** The sections your data file has something for. */
-export const sections = () => SECTIONS.filter(([id]) => !['mounts', 'work', 'people'].includes(id) || rows().some((r) => r.sec === id));
+export const sections = () => SECTIONS.filter(([id]) => !['mounts', 'work', 'people', 'infusions', 'uniques'].includes(id) || rows().some((r) => r.sec === id));
 
 /** Everything for a class, by section: [[sec, rows], …]. */
 export const learnedBy = (cls) => Object.keys(KINDS).map((sec) => [sec, search({ sec, cls })]).filter(([, r]) => r.length);
@@ -122,8 +123,9 @@ export function xpTable(cls) {
 
 /** The entry with this name that a class can learn (for "learned" lists). */
 export function byName(cls, name) {
-  const n = plain(name);
-  return n ? rows().find((r) => r.cls === cls && plain(r.name) === n) || null : null;
+  const find = (n) => (n ? rows().find((r) => r.cls === cls && plain(r.name) === n) || null : null);
+  // "Natural Aspect/Fire" is the entry "Natural Aspect", learned for fire.
+  return find(plain(name)) || (name.includes('/') ? find(plain(name.slice(0, name.lastIndexOf('/')))) : null);
 }
 const plain = (s) => fold(s).replace(/^\W*(finale:)?\s*/, '').replace(/[^a-z0-9]/g, '');
 

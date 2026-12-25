@@ -23,6 +23,7 @@ import * as monView from './swmonsters.js';
 import * as buildView from './swbuilder.js';
 import { importExtras } from '../swextras.js';
 import * as extraView from './swextras.js';
+import { actions as formActions } from './swforms.js';
 import * as questView from './swquest.js';
 
 export const title = 'Sword World';
@@ -141,6 +142,7 @@ export const actions = {
   ...libView.actions,
   ...storyView.actions,
   ...extraView.actions,
+  ...formActions,
   ...questView.actions,
   ...rollActions,
   swTab: (el) => { ui.swTab = el.dataset.id; ui.monId = ui.monFrom = null; ui.swbEdit = false; document.getElementById('main').scrollTop = 0; emit(); },

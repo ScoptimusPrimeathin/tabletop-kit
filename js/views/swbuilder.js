@@ -23,6 +23,8 @@ import * as ST from '../swstory.js';
 import { storyPage, storyEntry, graceCard } from './swstory.js';
 import { extras } from '../swextras.js';
 import { workCard, mountCard, tieCard } from './swextras.js';
+import * as F from '../swforms.js';
+import { formCard, sectionCards, skillCard, chooseField, swordCard, infusionPick, historyCard } from './swforms.js';
 
 const { signed, num } = SW;
 const STEPS = [
@@ -101,6 +103,7 @@ function raceStep(c, b) {
       ${rows.map((h) => option(h.level, `Experienced: about level ${h.level}`, b.high === h.level)).join('')}</select></label>
     ${B.highRow(b) ? `<p class="muted small">${highText(B.highRow(b))}</p>` : ''}
   </section>
+  ${chooseField(b)}
   <section class="card"><h3>Race</h3>
     ${B.book().races.map((r) => `<details class="ref" ${b.race === r.id ? 'open' : ''}><summary>${b.race === r.id ? '✓ ' : ''}<b>${esc(r.name)}</b>
       <span class="muted small">${esc(r.abilities.map((a) => a.name).join(', '))}</span></summary>
@@ -109,6 +112,7 @@ function raceStep(c, b) {
       ${(r.enhanced || []).map((a) => `<p class="small muted"><b>From level ${a.level}: ${esc(a.name)}</b><br>${para(a.text)}</p>`).join('')}
       <p class="small">Languages: ${esc(r.languages.map((l) => `${l.name}${l.speak && l.write ? '' : l.speak ? ' (spoken)' : ' (written)'}`).join(', '))}
         ${r.restricted?.length ? `<br>Can't learn: ${esc(r.restricted.join(', '))}` : ''}
+        ${r.soulscars ? `<br>Soulscars: ${r.soulscars}` : ''}${r.cap ? `<br>Classes stop at level ${r.cap}` : ''}
         <br>Dice: ${B.ABILITIES.map(([, name], i) => `${name} ${esc(r.dice['ABCDEF'[i]])}`).join(', ')}
         <br><span class="muted">${esc(r.src)}</span></p>
       ${b.race === r.id ? '' : `<button class="primary wide" data-act="swbRace" data-id="${esc(r.id)}">Choose ${esc(r.name)}</button>`}
@@ -130,9 +134,9 @@ function bgStep(c, b) {
       <p class="muted small">${b.bg.xp.toLocaleString('en-US')} XP to spend.${cur.note ? ` ${esc(cur.note)}` : ''}
       ${cur.base.some((x) => typeof x !== 'number') ? 'Its base scores are rolled; change them if you rolled real dice.' : ''}</p></section>` : ''}
   ${groups.map((src) => `<section class="card"><div class="row spread"><h3>${esc(src)}</h3><button class="chip" data-act="swbRollBg" data-src="${esc(src)}">🎲 Roll 2d</button></div>
-    ${r.backgrounds.map((x, i) => (x.src !== src ? '' : `<button class="mon-row ${b.bg?.i === i ? 'swb-on' : ''}" data-act="swbBg" data-i="${i}">
+    ${r.backgrounds.map((x, i) => (x.src !== src ? '' : `<button class="mon-row ${b.bg?.i === i ? 'swb-on' : ''}" data-act="swbBg" data-i="${i}" ${x.missing && !b.free ? 'disabled' : ''}>
       <span class="mon-level">${x.roll ? (x.roll[0] === x.roll[1] ? x.roll[0] : `${x.roll[0]}–${x.roll[1]}`) : '·'}</span>
-      <span class="grow"><b>${b.bg?.i === i ? '✓ ' : ''}${esc(x.name)}</b> <span class="muted small">${esc(x.classes.length ? x.classes.map(optName).join(' or ') : 'No starting class')}</span><br>
+      <span class="grow"><b>${b.bg?.i === i ? '✓ ' : ''}${esc(x.name)}</b> <span class="muted small">${esc(x.classes.length ? x.classes.map(optName).join(' or ') : x.missing ? `${x.missing}, from a book you haven't added` : 'No starting class')}</span><br>
       <span class="muted small">Skill ${x.base[0]} · Body ${x.base[1]} · Mind ${x.base[2]} · ${x.xp.toLocaleString('en-US')} XP</span></span></button>`)).join('')}</section>`).join('')}`;
 }
 const needFirst = (step, text) => `<section class="card"><p>${text}</p><button class="wide" data-act="swbStep" data-id="${step}">Go there</button></section>`;
@@ -281,6 +285,7 @@ function gearStep(c, b, d) {
   const rest = b.gear.filter((g) => !worn.includes(g));
   return `<section class="card"><div class="row spread"><span>Money left: <b class="${m.left < 0 ? 'warn' : ''}">${G(m.left)}</b> of ${G(m.start)}</span>${m.rep || m.repSpent ? `<span>Reputation: <b>${m.repLeft}</b></span>` : `<span class="muted small">Hands in use: ${B.handsUsed(b)}</span>`}</div>
     <div class="row"><button class="grow primary" data-act="swbShop">＋ Buy from the book</button><button class="grow" data-act="swbCustom">＋ Something else</button></div></section>
+  ${swordCard(b)}
   ${worn.length ? `<section class="card"><h3>Weapons and armor</h3>${worn.map((g) => gearRow(b, d, g)).join('')}</section>` : ''}
   ${rest.length ? `<section class="card"><h3>Other things</h3>${rest.map((g) => gearRow(b, d, g)).join('')}</section>` : ''}`;
 }
@@ -304,13 +309,14 @@ function gearRow(b, d, g) {
   const slots = B.slotsFor(b, item, g);
   const battle = ['weapon', 'armor', 'shield'].includes(item.kind);
   const picks = (item.fx || []).find((e) => Array.isArray(e.pick))?.pick;
-  const implement = item.kind === 'weapon' && d.cls.some((k) => k.needs === 'Magical Implement');
-  return `<div class="swb-item"><details class="swb-more"><summary><b>${esc(item.name)}</b>${g.qty > 1 ? ` ×${g.qty}` : ''} <span class="muted small">${g.found ? 'treasure' : G(B.unitPrice(g) * (g.qty || 1))}</span></summary>${itemBody(item)}
+  const implement = item.kind === 'weapon' && !g.sword && d.cls.some((k) => k.needs === 'Magical Implement');
+  return `<div class="swb-item"><details class="swb-more"><summary><b>${esc(item.name)}</b>${g.qty > 1 ? ` ×${g.qty}` : ''} <span class="muted small">${g.found ? 'treasure' : g.sword ? 'your own' : G(B.unitPrice(g) * (g.qty || 1))}</span></summary>${itemBody(item)}
       <div class="sw-fields"><label>How many<input type="number" min="1" inputmode="numeric" data-swb="qty" data-uid="${g.uid}" value="${g.qty || 1}"></label>
       <label>Price each (G)<input type="number" min="0" inputmode="numeric" data-swb="paid" data-uid="${g.uid}" value="${g.paid ?? item.price ?? ''}"></label></div>
       ${item.rent ? `<label class="toggle"><input type="checkbox" data-act="swbRent" data-id="${g.uid}" ${g.rented ? 'checked' : ''}> Rented for ${G(item.rent)}</label>` : ''}
       ${implement ? `<label class="toggle"><input type="checkbox" data-act="swbImplement" data-id="${g.uid}" ${g.implement ? 'checked' : ''}> Also a magical implement (+100G)</label>` : ''}
-      <button class="chip danger" data-act="swbSell" data-id="${g.uid}">Remove${b.done ? ' or sell' : ''}</button></details>
+      ${item.kind === 'armor' && B.raceById(b.race)?.form?.strip ? `<label class="toggle"><input type="checkbox" data-act="swbDenude" data-id="${g.uid}" ${g.denuded ? 'checked' : ''}> Denudation (+${G(F.denudePrice(item))}): comes off safely when you transform</label>` : ''}
+      ${g.sword ? '' : `<button class="chip danger" data-act="swbSell" data-id="${g.uid}">Remove${b.done ? ' or sell' : ''}</button>`}</details>
     ${battle ? `<div class="muted small">${esc(itemLine(item))}</div><label class="toggle"><input type="checkbox" data-act="swbEquip" data-id="${g.uid}" ${g.eq ? 'checked' : ''}> In use</label>` : ''}
     ${!battle && slots.length ? `<label>Worn<select data-swb="slot" data-uid="${g.uid}">${option('', 'Not worn', !g.eq)}${slots.map((s) => option(s, s, g.eq === s)).join('')}</select></label>` : ''}
     ${picks ? `<label>Which ability<select data-swb="pick" data-uid="${g.uid}">${option('', 'Choose…', !g.pick)}${picks.map((k) => option(k, B.ABILITIES.find(([x]) => x === k)[1], g.pick === k)).join('')}</select></label>` : ''}
@@ -404,6 +410,7 @@ function finishStep(c, b, d) {
     <label class="toggle"><input type="checkbox" data-act="swbFree" ${b.free ? 'checked' : ''}> Let me break the rules <span class="muted small">(blocked choices become warnings)</span></label></section>
   ${b.done ? '' : storyEntry(b)}
   ${workCard(c)}
+  ${historyCard(b)}
   <section class="card"><h3>About ${esc(c.name)}</h3>
     ${ST.tables() ? `<div class="chip-row"><button class="chip" data-act="styNames">🎲 Name ideas</button><button class="chip" data-act="styPersonality">🎲 Personality</button><button class="chip" data-act="styBond">🎲 Tie to another character</button><button class="chip" data-act="styFaith">🎲 Faith</button></div>` : ''}
     <div class="sw-fields">${INFO.map(([k, l]) => `<label>${l}<input type="text" data-swb="info" data-key="${k}" value="${esc(b.info[k] || '')}"></label>`).join('')}</div>
@@ -435,7 +442,9 @@ function sheetPage(c) {
   ${ui.results.swordworld ? resultCard(ui.results.swordworld) : ''}
   ${vitals(c)}
   ${graceCard(c)}
+  ${formCard(c)}
   <section class="card"><div class="row spread"><h3>${esc(c.name)}</h3><button class="chip" data-act="renamePc">Rename</button></div>
+    ${d.sections.length ? `<p class="small">These are the numbers of the <b>${esc(F.formOf(b).main.name)}</b>, the Main Section.</p>` : ''}
     <p>${esc(d.race?.name || 'No race')}, level ${d.level}<br><span class="muted">${esc(classText(b))}</span></p>
     ${bad.length ? `<p class="warn small">${bad.length} thing${bad.length > 1 ? 's' : ''} to check. ${editChip('finish', 'Show')}</p>` : ''}
     ${abilityGrid(d)}
@@ -443,11 +452,13 @@ function sheetPage(c) {
       ${tile('eva', 'Evasion', st.eva.value, st.eva.cls)}${tile('def', 'Defense', st.def.value)}${tile('move', 'Movement', `${st.move.value}m`, d.fullMove == null ? 'no Full Move' : `Full ${d.fullMove}m`)}
       ${d.magic.map((x) => tile(x.key, x.magic, x.power, 'Magic Power')).join('')}</div>
     <p class="muted small">Tap a number to see where it comes from or change it by hand.</p></section>
-  <section class="card"><div class="row spread"><h3>Attacks</h3>${editChip('gear')}</div>
+  <section class="card"><div class="row spread"><h3>Attacks${d.sections.length ? `: ${esc(F.formOf(b).main.name)}` : ''}</h3>${editChip('gear')}</div>
     ${d.attacks.map((a) => `<div class="sw-weapon"><button class="swb-link" data-act="swbAttack" data-id="${esc(a.key)}"><b>${esc(a.name)}</b><br>
       <span class="${a.why ? 'warn' : 'muted'} small">${a.why ? esc(a.why) : `Accuracy ${a.acc} · ${a.power == null ? 'Power from the bullet' : `Power ${a.power}`} · Crit ${a.crit == null ? '—' : a.crit + (a.critDown ? -1 : 0)} · Extra ${signed(a.extra)}${a.range ? ` · Range ${esc(a.range)}` : ''}`}</span></button>
       ${a.why && !b.free ? '' : `<div class="row"><button class="grow" data-act="swbHit" data-id="${esc(a.key)}">🎯 Accuracy</button><button class="grow" data-act="swbDmg" data-id="${esc(a.key)}">💥 Damage</button></div>`}</div>`).join('') || '<p class="muted small">No weapon in use.</p>'}
     <button class="wide" data-act="swTab" data-id="rolls">⚔️ Rolls screen <span class="muted small">(target numbers, bonuses)</span></button></section>
+  ${sectionCards(c, d)}
+  ${skillCard(c, d)}
   <section class="card"><h3>Checks</h3><div class="chip-row">${sheetChecks(d).map((k) => `<span class="chip fav"><button data-act="swbRoll" data-id="${esc(k.key)}">🎲 ${esc(k.name)} ${signed(k.sv)}</button><button class="x" data-act="swbStat" data-id="${esc(k.key)}" aria-label="${esc(k.name)}: where it comes from">✎</button></span>`).join('')}</div></section>
   ${mountCard(c)}
   ${workCard(c)}
@@ -461,7 +472,7 @@ function sheetPage(c) {
     ${(d.race?.abilities || []).concat((d.race?.enhanced || []).filter((a) => a.level <= d.level)).map((a) => `<details class="ref"><summary><b>${esc(a.name)}</b></summary><p class="small">${para(a.text)}</p></details>`).join('')}
     <p class="small">${B.languages(b).list.map((l) => `${esc(l.name)}${l.speak && l.write ? '' : l.speak ? ' (speak)' : ' (write)'}`).join(', ')}</p></section>
   <section class="card"><div class="row spread"><h3>Gear</h3>${editChip('gear')}</div>
-    ${b.gear.map((g) => { const item = B.itemOf(g); return `<details class="ref"><summary>${esc(item.name)}${g.qty > 1 ? ` ×${g.qty}` : ''}${g.eq ? ` <span class="muted small">${g.eq === true ? 'in use' : esc(g.eq)}</span>` : ''}</summary>${itemBody(item)}<button class="chip" data-act="swbSell" data-id="${g.uid}">Use up, sell or remove</button></details>`; }).join('') || '<p class="muted small">Nothing yet.</p>'}</section>
+    ${b.gear.map((g) => { const item = B.itemOf(g); return `<details class="ref"><summary>${esc(item.name)}${g.qty > 1 ? ` ×${g.qty}` : ''}${g.eq ? ` <span class="muted small">${g.eq === true ? 'in use' : esc(g.eq)}</span>` : ''}</summary>${itemBody(item)}${g.sword ? '' : `<button class="chip" data-act="swbSell" data-id="${g.uid}">Use up, sell or remove</button>`}</details>`; }).join('') || '<p class="muted small">Nothing yet.</p>'}</section>
   <section class="card"><div class="row spread"><h3>About</h3>${editChip('finish')}</div>
     <p class="small">${b.bg ? `Background: ${esc(b.bg.name)}<br>` : ''}${[...INFO, ...PERSONALITY].filter(([k]) => b.info[k]).map(([k, l]) => `${l}: ${esc(b.info[k])}<br>`).join('')}</p>
     ${b.info.looks ? `<p>${para(b.info.looks)}</p>` : ''}${b.info.story ? `<p>${para(b.info.story)}</p>` : ''}
@@ -490,10 +501,27 @@ function openLearn(cls) {
     const known = new Set(have.map((n) => L.byName(cls, n)?.id));
     el.querySelector('#swb-learn-n').innerHTML = `Chosen: <b>${have.length}</b> of ${B.learnCount(cls, B.derive(b))}`;
     const open = new Set([...box.querySelectorAll('details[open]')].map((x) => x.dataset.id));
+    if (cls === 'Heritor') {
+      const mine = L.search({ cls, max: level }).filter((r) => b.free || !r.of.race || r.of.race === b.race);
+      box.innerHTML = (F.formOf(b)?.parts ? '' : '<p class="warn small">Infusions only help Diablos, Drakes, Basilisks and Scissorscorpions.</p>') + mine.map((r) => {
+        const p = infusionPick(b, r, have);
+        return `<details class="ref" data-id="${esc(r.id)}" ${open.has(r.id) ? 'open' : ''}><summary><span class="row spread swb-buy"><span><b>${esc(r.name)}</b> <span class="muted small">level ${r.lvl}</span></span>${p.many ? '' : p.chips}</span><span class="small">${esc(r.sum || '')}</span>${p.why ? `<br><span class="warn small">${esc(p.why)}</span>` : ''}${p.many ? `<span class="chip-row">${p.chips}</span>` : ''}</summary>${entryBody(r.of)}</details>`;
+      }).join('');
+      return;
+    }
     box.innerHTML = L.search({ cls, max: level }).filter((r) => r.sec !== 'mounts').map((r) => `<details class="ref" data-id="${esc(r.id)}" ${open.has(r.id) ? 'open' : ''}><summary><span class="row spread swb-buy"><span><b>${esc(L.mark(r.of))}${esc(r.name)}</b> <span class="muted small">level ${r.lvl}</span></span><button class="chip ${known.has(r.id) ? 'primary' : ''}" data-learn="${esc(r.id)}">${known.has(r.id) ? '✓ Learned' : 'Learn'}</button></span><span class="small">${esc(r.sum || '')}</span></summary>${entryBody(r.of)}</details>`).join('') || '<p class="muted">Nothing at this level.</p>';
   };
   draw();
   el.addEventListener('click', (e) => {
+    const x = e.target.closest('[data-infuse]');
+    if (x) {
+      e.preventDefault();
+      if (x.disabled) return;
+      const had = lines(b.learned?.[cls]); const line = x.dataset.infuse;
+      b.learned = { ...b.learned, [cls]: (had.includes(line) ? had.filter((n) => n !== line) : [...had, line]).join('\n') };
+      B.touch(c); draw(); emit();
+      return;
+    }
     const t = e.target.closest('[data-learn]');
     if (!t) return;
     e.preventDefault(); // the button sits inside a <summary>
@@ -618,6 +646,7 @@ export const actions = {
     const list = B.raceById(b.race).backgrounds;
     const i = list.findIndex((x) => x.src === el.dataset.src && x.roll && n >= x.roll[0] && n <= x.roll[1]);
     if (i < 0) { toast(`Rolled ${n}`); return; }
+    if (list[i].missing && !b.free) { toast(`Rolled ${n}: ${list[i].name} needs the ${list[i].missing} class. Roll again.`); return; }
     B.pickBackground(b, i);
     toast(`Rolled ${n}: ${list[i].name}`);
     goTop();
@@ -670,6 +699,7 @@ export const actions = {
     g.rented = el.checked;
     if (el.checked) g.paid = B.itemOf(g).rent; else delete g.paid;
   }),
+  swbDenude: edit((b, el) => { own(el).denuded = el.checked; }),
   swbImplement: edit((b, el) => { own(el).implement = el.checked; }),
 
   swbStat: (el) => openStat(el.dataset.id),
@@ -712,6 +742,9 @@ const FIELDS = {
   base: (b, el) => { b.bg.base[+el.dataset.i] = num(el.value); },
   point: (b, el) => { b.sets[b.set][+el.dataset.i] = num(el.value); },
   home: (b, el) => { b.home = el.value; },
+  choice: (b, el) => { b.choice = el.value; },
+  sword: (b, el) => F.setSword(b, el.value),
+  swordUp: (b, el) => { F.swordOf(b).up = num(el.value); },
   lang: (b, el) => { langPick(b, el).name = el.value; },
   langMode: (b, el) => { langPick(b, el).mode = el.value; },
   learned: (b, el) => { b.learned = { ...b.learned, [el.dataset.cls]: el.value }; },

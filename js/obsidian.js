@@ -23,6 +23,7 @@ import { signed } from './swordworld.js';
 import * as SWB from './swbuilder.js';
 import { mountsOf, tiesOf, STAGES } from './swextras.js';
 import * as SWP from './swplay.js';
+import * as SWF from './swforms.js';
 
 export const VAULT_DEFAULTS = {
   name: '',                     // Obsidian vault name ('' = the global Settings value)
@@ -198,6 +199,7 @@ export function characterNote(c) {
     `# ${c.name}`, '',
     OWNED('character'), '',
     `*${d.race?.name || ''}, level ${d.level}: ${classes}*`, '',
+    ...(SWF.inForm(b) && b.now?.form ? [`Now in ${SWF.formOf(b).name}${SWF.formOf(b).main ? `. The numbers are those of the ${SWF.formOf(b).main.name}` : ''}.`, ''] : []),
     `| ${SWB.ABILITIES.map(([, n]) => n).join(' | ')} |`,
     `|${' --- |'.repeat(6)}`,
     `| ${SWB.ABILITIES.map(([k]) => `${d.scores[k]} (${signed(d.mods[k])})`).join(' | ')} |`, '',
@@ -205,6 +207,9 @@ export function characterNote(c) {
     `|${' --- |'.repeat(7)}`,
     `| ${st.hp.value} | ${st.mp.value ?? 'none'} | ${st.fort.value} | ${st.will.value} | ${st.eva.value} | ${st.def.value} | ${st.move.value}m |`, '',
     ...section('Attacks', d.attacks.filter((a) => !a.why).map((a) => `- **${a.name}:** Accuracy ${a.acc}, ${a.power == null ? 'Power from the bullet' : `Power ${a.power}`}, Crit ${a.crit == null ? 'never' : a.crit + (a.critDown ? -1 : 0)}, Extra ${signed(a.extra)}`)),
+    ...d.sections.flatMap((x) => section(`Section: ${x.name}`, [`- HP ${x.hp}/${x.maxHp}, MP ${x.mp}/${x.maxMp}, Evasion ${x.eva}, Defense ${x.def}${x.off ? ', disabled' : x.out ? ', unconscious' : ''}`,
+      ...x.attacks.filter((k) => !k.why).map((k) => `- **${k.name}:** Accuracy ${k.acc}, Power ${k.power ?? 'none'}, Crit ${k.crit ?? 'never'}, Extra ${signed(k.extra)}`)])),
+    ...section('Unique skills', SWF.uniques(b, d).map(({ e, ranks }) => `- **${e.name}:** ${ranks.map((r) => [r.rank && `rank ${r.rank}`, r.sv == null ? '' : `Success Value ${r.sv}`, r.mp ? `${r.mp} MP` : ''].filter(Boolean).join(', ')).join('; ')}`)),
     ...section('Magic Power and checks', [...d.magic.map((x) => `- **${x.magic}:** ${x.power}`), ...d.checks.map((k) => `- **${k.name}:** ${signed(k.sv)}`)]),
     ...section('Mounts', mountsOf(b).filter((x) => x.rows).flatMap(({ m, level, rows }) => rows.map((r) => `- **${m.name}${rows.length > 1 ? `, ${r.style}` : ''}** (level ${level}): ${r.acc == null ? '' : `Accuracy ${r.acc}, Damage ${r.dmg}, `}Evasion ${r.eva}, Defense ${r.def}, HP ${r.hp}${r.mp == null ? '' : `, MP ${r.mp}`}`))),
     ...section('Work skills', (b.work || []).map((w) => `- ${w.name} ${w.level}`)),

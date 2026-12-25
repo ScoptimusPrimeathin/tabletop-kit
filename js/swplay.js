@@ -9,6 +9,7 @@
 //     now    = { hurt, spent, out, dead, slept, extra: [names] }
 //              hurt/spent are the HP/MP MISSING, so raising the
 //              maximum (level up, new gear) raises what you have.
+//              form, on, parts, fell: see swforms.js
 //     ledger = [{ id, ts, what, xp, g, rep, shards, growths, rank,
 //                workXp, workUp, to, job, tie, stage (see swextras.js) }]
 //              everything gained or paid since creation. Totals are
@@ -30,7 +31,7 @@ export const REVIVE_COST = 10000;                           // p. 185
 const SLEEP_LIMIT = 6;                                      // hours a day that restore anything, p. 184
 const LOST_AT = 5;                                          // soulscars that end a character, p. 186
 
-const now = (b) => (b.now ??= { hurt: 0, spent: 0, out: false, dead: false, slept: 0, extra: [] });
+export const now = (b) => (b.now ??= { hurt: 0, spent: 0, out: false, dead: false, slept: 0, extra: [] });
 
 /** Current and maximum HP and MP. MP is null for races without any. */
 export function vitals(b, d = B.derive(b)) {
@@ -126,7 +127,11 @@ export function extraRest(b, name) {
   return got;
 }
 export function newDay(b) { const n = now(b); n.slept = 0; n.extra = []; n.converted = 0; }
-export function fullRecovery(b) { b.now = { hurt: 0, spent: 0, out: false, dead: false, slept: 0, extra: [] }; }
+/** Everything back to full. A transformed character stays transformed. */
+export function fullRecovery(b) {
+  const { form, on, fell } = b.now || {};
+  b.now = { hurt: 0, spent: 0, out: false, dead: false, slept: 0, extra: [], ...(form ? { form } : {}), ...(on ? { on } : {}), ...(fell?.length ? { fell } : {}) };
+}
 
 /** Runefolk style: turn HP into the same amount of MP, once a day (twice from level 11). */
 export const conversionsLeft = (b) => (B.adventurerLevel(b) >= 11 ? 2 : 1) - (b.now?.converted || 0);

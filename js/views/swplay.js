@@ -13,6 +13,7 @@ import * as SW from '../swordworld.js';
 import * as B from '../swbuilder.js';
 import * as P from '../swplay.js';
 import { extras } from '../swextras.js';
+import * as F from '../swforms.js';
 import { showCheck, takeGrace, endGrace } from './swrolls.js';
 
 const { signed, num } = SW;
@@ -24,11 +25,15 @@ const bar = (n, max) => `<span class="swp-bar"><span style="width:${Math.max(0, 
 // ---------- HP and MP ----------
 export function vitals(c) {
   const b = c.build;
-  const v = P.vitals(b);
+  const d = B.derive(b);
+  const v = P.vitals(b, d);
   const race = B.raceById(b.race);
+  const at = partOf(d);
+  const tabs = d.sections.length ? `<div class="chip-row">${[{ name: '', hp: v.hp, maxHp: v.maxHp }, ...d.sections].map((s) => `<button class="chip ${s.name === (at?.name || '') ? 'primary' : ''}" data-act="swpPart" data-id="${esc(s.name)}">${esc(s.name || F.formOf(b).main.name)} ${s.hp}/${s.maxHp}</button>`).join('')}</div>` : '';
+  if (at) return partVitals(at, tabs);
   const state = v.dead ? 'Dead' : v.out ? 'Unconscious' : '';
   const btn = (act, label, cls = '') => `<button class="chip ${cls}" data-act="${act}">${label}</button>`;
-  return `<section class="card swp-vitals">
+  return `<section class="card swp-vitals">${tabs}
     <div class="swp-line"><b>HP</b><span class="swp-num ${v.hp <= 0 ? 'warn' : ''}">${v.hp} / ${v.maxHp}</span>${bar(v.hp, v.maxHp)}</div>
     ${v.mp == null ? '' : `<div class="swp-line"><b>MP</b><span class="swp-num">${v.mp} / ${v.maxMp}</span>${bar(v.mp, v.maxMp)}</div>`}
     ${state ? `<p class="warn"><b>${state}</b></p>` : ''}
@@ -39,7 +44,26 @@ export function vitals(c) {
     <div class="chip-row">${btn('swpHit', 'Physical hit')}${btn('swpHitM', 'Magic hit')}${btn('swpHeal', 'Heal')}
       ${v.mp == null ? '' : btn('swpSpend', 'Spend MP') + btn('swpGain', 'Regain MP')}
       ${race?.convert ? btn('swpConvert', `${esc(race.convert)}`) : ''}${btn('swpRest', '😴 Rest')}</div>
-    <p class="muted small">A physical hit subtracts Defense (${B.derive(b).stats.def.value}) for you.</p>`}
+    <p class="muted small">A physical hit subtracts Defense (${d.stats.def.value}) for you.</p>`}
+  </section>`;
+}
+
+/** The section picked above the bars, or null for the Main Section. */
+const partOf = (d) => d.sections.find((s) => s.name === ui.swpPart) || null;
+const picked = () => partOf(B.derive(SW.pc().build));
+
+/** The same card for another section of the body (Barbarous Rage p. 55). */
+function partVitals(s, tabs) {
+  const btn = (act, label, cls = '') => `<button class="chip ${cls}" data-act="${act}">${label}</button>`;
+  return `<section class="card swp-vitals">${tabs}
+    <div class="swp-line"><b>HP</b><span class="swp-num ${s.hp <= 0 ? 'warn' : ''}">${s.hp} / ${s.maxHp}</span>${bar(s.hp, s.maxHp)}</div>
+    <div class="swp-line"><b>MP</b><span class="swp-num">${s.mp} / ${s.maxMp}</span>${bar(s.mp, s.maxMp)}</div>
+    ${s.off ? `<p class="warn"><b>Disabled</b></p><p class="muted small">Only effects that revive someone or restore body parts bring this section back.</p><div class="chip-row">${btn('swpWake', 'Restore it')}</div>` : `
+    ${s.out ? `<p class="warn"><b>Unconscious</b></p><div class="chip-row">${s.hp <= 0 ? btn('swpDeath', '🎲 Death Check', 'primary') : ''}${btn('swpWake', 'Wake up')}</div>
+      <p class="muted small">If its Death Check fails, the section is disabled. You don't die from it.</p>` : ''}
+    <div class="row"><input type="number" inputmode="numeric" min="0" data-draft="swpAmt" value="${esc(ui.drafts.swpAmt ?? '')}" placeholder="Amount" aria-label="Amount"></div>
+    <div class="chip-row">${btn('swpHit', 'Physical hit')}${btn('swpHitM', 'Magic hit')}${btn('swpHeal', 'Heal')}${btn('swpSpend', 'Spend MP')}${btn('swpGain', 'Regain MP')}</div>
+    <p class="muted small">A physical hit subtracts this section's Defense (${s.def}) for you.</p>`}
   </section>`;
 }
 
@@ -55,6 +79,14 @@ function hit(physical) {
   const n = amount();
   if (!n) return;
   const c = SW.pc();
+  const at = picked();
+  if (at) {
+    const r = F.hitPart(c.build, B.derive(c.build), at.name, n, physical);
+    addLog('track', `${c.name}, ${at.name}: ${r.dealt} damage, HP ${r.hp}/${r.maxHp}`, r.hp <= 0 && !at.out ? 'Falls unconscious' : '');
+    toast(r.hp <= 0 ? `${r.dealt} damage. Make a Death Check for the ${at.name}.` : `${r.dealt} damage`);
+    done(c);
+    return;
+  }
   const was = P.vitals(c.build);
   const r = P.harm(c.build, n, { physical });
   addLog('track', `${c.name}: ${r.dealt} damage, HP ${r.hp}/${r.maxHp}`, r.hp <= 0 && !was.out ? 'Falls unconscious' : '');
@@ -194,24 +226,27 @@ export function openPart(g) {
 export const actions = {
   swpHit: () => hit(true),
   swpHitM: () => hit(false),
-  swpHeal: () => { const n = amount(); if (!n) return; const c = SW.pc(); const v = P.heal(c.build, n); addLog('track', `${c.name}: healed ${n}, HP ${v.hp}/${v.maxHp}`); done(c); },
+  swpPart: (el) => { ui.swpPart = el.dataset.id; emit(); },
+  swpHeal: () => { const n = amount(); if (!n) return; const c = SW.pc(); const at = picked(); if (at) { F.healPart(c.build, at.name, n); addLog('track', `${c.name}, ${at.name}: healed ${n}`); done(c); return; } const v = P.heal(c.build, n); addLog('track', `${c.name}: healed ${n}, HP ${v.hp}/${v.maxHp}`); done(c); },
   swpSpend: () => {
     const n = amount();
     if (!n) return;
     const c = SW.pc();
-    if (!P.spendMp(c.build, n)) toast('Not enough MP');
+    const at = picked();
+    if (!(at ? F.spendPart(c.build, B.derive(c.build), at.name, n) : P.spendMp(c.build, n))) toast('Not enough MP');
     done(c);
   },
-  swpGain: () => { const n = amount(); if (!n) return; const c = SW.pc(); P.gainMp(c.build, n); done(c); },
+  swpGain: () => { const n = amount(); if (!n) return; const c = SW.pc(); const at = picked(); if (at) F.gainPart(c.build, at.name, n); else P.gainMp(c.build, n); done(c); },
   swpConvert: () => { const n = amount(); if (!n) return; const c = SW.pc(); const got = P.convert(c.build, n); toast(got ? `${got} HP became ${got} MP` : P.conversionsLeft(c.build) <= 0 ? 'Already used today. Rest has a new day button.' : 'That would not leave any HP, or MP is full'); done(c); },
   swpRest: () => openRest(),
-  swpWake: () => { const c = SW.pc(); P.wake(c.build); done(c); },
+  swpWake: () => { const c = SW.pc(); const at = picked(); if (at) F.wakePart(c.build, B.derive(c.build), at.name); else P.wake(c.build); done(c); },
   swpDeath: () => {
     const c = SW.pc();
     const grace = takeGrace(c);
-    const r = P.deathCheck(c, grace);
+    const at = picked();
+    const r = at ? F.deathPart(c, at.name, grace) : P.deathCheck(c, grace);
     endGrace(c, grace, r);
-    showCheck(`${c.name}: Death Check`, r, { sv: r.sv, mod: grace, target: r.target, kind: 'check' }, null, grace, true);
+    showCheck(`${c.name}${at ? `, ${at.name}` : ''}: Death Check`, r, { sv: r.sv, mod: grace, target: r.target, kind: 'check' }, null, grace, true);
     done(c);
   },
   swpAlive: () => { const c = SW.pc(); c.build.now.dead = false; done(c); },
