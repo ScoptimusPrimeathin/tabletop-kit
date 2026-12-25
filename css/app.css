@@ -437,3 +437,6 @@ ul.list li span { flex: 1; }
 .swl-table th, .swl-table td { text-align: left; padding: 5px 6px 5px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
 /* Four tabs on a phone: the words fit without their icons. */
 @media (max-width: 480px) { .segmented .ico { display: none; } }
+
+/* Sword World story creation */
+.sty-btns { display: flex; gap: 6px; flex: none; }

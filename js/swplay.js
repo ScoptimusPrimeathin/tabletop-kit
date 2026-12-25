@@ -195,6 +195,7 @@ export function endSession(c, o) {
     growths: o.growth === false ? 0 : 1,
   });
   c.fails = 0;
+  if (c.grace) c.grace = {}; // Sword's Grace comes back, but never adds up
   b.floor = { ...b.classes };
   return { line, parts, dice };
 }

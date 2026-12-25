@@ -13,10 +13,12 @@ import { gameOn } from '../games.js';
 import * as SW from '../swordworld.js';
 import { importMonsters, monsters } from '../swmonsters.js';
 import * as SWB from '../swbuilder.js';
-import { resultCard, doCheck, rollHit, rollDmg } from './swrolls.js';
+import { resultCard, doCheck, rollHit, rollDmg, actions as rollActions } from './swrolls.js';
 import * as playView from './swplay.js';
 import * as libView from './swlibrary.js';
 import { importLibrary } from '../swlibrary.js';
+import * as ST from '../swstory.js';
+import * as storyView from './swstory.js';
 import * as monView from './swmonsters.js';
 import * as buildView from './swbuilder.js';
 
@@ -36,7 +38,7 @@ export function render() {
 }
 
 /** Fields that react as soon as they change (called by app.js). */
-export const onChange = (el) => { monView.onChange(el); buildView.onChange(el); };
+export const onChange = (el) => { monView.onChange(el); buildView.onChange(el); storyView.onChange(el); };
 
 function renderRolls() {
   const p = SW.play();
@@ -61,6 +63,7 @@ function renderRolls() {
 
   ${resultCard(ui.results.swordworld)}
   ${c.build?.done && SWB.book() ? playView.vitals(c) : ''}
+  ${storyView.graceCard(c)}
 
   <section class="card">
     <h3>Attack</h3>
@@ -95,6 +98,7 @@ function renderRolls() {
     </div>
   </section>
 
+  ${storyView.graceToggle()}
   ${powersCard()}`;
 }
 
@@ -131,6 +135,8 @@ export const actions = {
   ...buildView.actions,
   ...playView.actions,
   ...libView.actions,
+  ...storyView.actions,
+  ...rollActions,
   swTab: (el) => { ui.swTab = el.dataset.id; ui.monId = null; ui.swbEdit = false; document.getElementById('main').scrollTop = 0; emit(); },
   pickPc: (el) => { SW.play().active = el.dataset.id; ui.results.swordworld = null; ui.swbEdit = false; save('swPlay'); emit(); },
   addPc: async () => {
@@ -188,8 +194,9 @@ export const actions = {
       const { added, kept } = importMonsters(Array.isArray(file.monsters) ? file.monsters : []);
       const built = SWB.importBuilder(file.builder);
       const entries = importLibrary(file.library);
-      if (!rows && !added && !kept && !built && !entries) throw new Error('Nothing to import in that file.');
-      toast(`${rows} Power rows, ${added} monsters${kept ? ` (kept ${kept} you changed)` : ''}${built ? `, ${built.classes} classes, ${built.feats} feats, ${built.gear} items` : ''}${entries ? `, ${entries} spells and techniques` : ''}`);
+      const lives = ST.importStory(file.story);
+      if (!rows && !added && !kept && !built && !entries && !lives) throw new Error('Nothing to import in that file.');
+      toast(`${rows} Power rows, ${added} monsters${kept ? ` (kept ${kept} you changed)` : ''}${built ? `, ${built.classes} classes, ${built.feats} feats, ${built.gear} items` : ''}${entries ? `, ${entries} spells and techniques` : ''}${lives ? ', life story tables' : ''}`);
       emit();
     } catch (e) { toast(e.message); }
   },

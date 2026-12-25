@@ -12,7 +12,7 @@ import { esc, toast, sheet, closeSheet, askConfirm, askText } from '../ui.js';
 import * as SW from '../swordworld.js';
 import * as B from '../swbuilder.js';
 import * as P from '../swplay.js';
-import { showCheck } from './swrolls.js';
+import { showCheck, takeGrace, endGrace } from './swrolls.js';
 
 const { signed, num } = SW;
 const G = (n) => `${Number(n).toLocaleString('en-US')}G`;
@@ -201,8 +201,10 @@ export const actions = {
   swpWake: () => { const c = SW.pc(); P.wake(c.build); done(c); },
   swpDeath: () => {
     const c = SW.pc();
-    const r = P.deathCheck(c);
-    showCheck(`${c.name}: Death Check`, r, { sv: r.sv, target: r.target, kind: 'check' });
+    const grace = takeGrace(c);
+    const r = P.deathCheck(c, grace);
+    endGrace(c, grace, r);
+    showCheck(`${c.name}: Death Check`, r, { sv: r.sv, mod: grace, target: r.target, kind: 'check' }, null, grace, true);
     done(c);
   },
   swpAlive: () => { const c = SW.pc(); c.build.now.dead = false; done(c); },
