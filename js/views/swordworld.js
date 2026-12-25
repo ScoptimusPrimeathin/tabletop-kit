@@ -25,6 +25,7 @@ import { importExtras } from '../swextras.js';
 import * as extraView from './swextras.js';
 import { actions as formActions } from './swforms.js';
 import { actions as fieldActions, fieldCards } from './swfield.js';
+import * as daemonView from './swdaemon.js';
 import * as questView from './swquest.js';
 
 export const title = 'Sword World';
@@ -44,7 +45,7 @@ export function render() {
 }
 
 /** Fields that react as soon as they change (called by app.js). */
-export const onChange = (el) => { monView.onChange(el); buildView.onChange(el); storyView.onChange(el); extraView.onChange(el); questView.onChange(el); };
+export const onChange = (el) => { monView.onChange(el); buildView.onChange(el); storyView.onChange(el); extraView.onChange(el); questView.onChange(el); daemonView.onChange(el); };
 
 function renderRolls() {
   const p = SW.play();
@@ -68,7 +69,7 @@ function renderRolls() {
   </section>
 
   ${resultCard(ui.results.swordworld)}
-  ${c.build?.done && SWB.book() ? playView.vitals(c) + fieldCards(c) : ''}
+  ${c.build?.done && SWB.book() ? playView.vitals(c) + fieldCards(c) + daemonView.daemonCard(c) : ''}
   ${storyView.graceCard(c)}
 
   <section class="card">
@@ -145,6 +146,7 @@ export const actions = {
   ...extraView.actions,
   ...formActions,
   ...fieldActions,
+  ...daemonView.actions,
   ...questView.actions,
   ...rollActions,
   swTab: (el) => { ui.swTab = el.dataset.id; ui.monId = ui.monFrom = null; ui.swbEdit = false; document.getElementById('main').scrollTop = 0; emit(); },

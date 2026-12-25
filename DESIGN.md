@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.14 (Sword World Geomancer, Tactician and Deep Magic)
+**Version:** 0.8.15 (Sword World Druid, Daemonologist and Daemons)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -479,7 +479,18 @@ Under the same Settings toggle. Rules in `js/swfield.js` and `js/swbuilder.js`, 
 - **Qi and Aspects:** the app counts Qi up to the Geograph's limit, allows one Aspect per turn, fills the Qi paid into the summary, and rolls the random target. It doesn't change anyone's HP.
 - **Stratagems:** `openRank()` holds the rank rule. A famed insignia is only used up when a rank would otherwise be closed. An unconscious Tactician has 0 Edge.
 - **Not included:** fairy contract patterns in the builder (a note in the Library has them), golem making, and the book's setting chapters.
-- **Next:** one release per book (Monstrous Lore, Outlaw Profile, Abyss Breaker, Arcane Relic), a Bibliomancer from the preview, then planner and compare.
+
+## v0.8.15 — Sword World Druid, Daemonologist and Daemons
+Under the same Settings toggle. Rules in `js/swdaemon.js` and `js/swbuilder.js`, screens in `js/views/swdaemon.js`. All book data is in the private file.
+- **Data (global):** Library kind `daemon` (Action Charts, offerings, costs), `state.sw.builder.gateImp`, `armorPenalty` on a class, `armorFree` on a race state, and `table` / `gain` on spells.
+  Without them nothing new shows, and older app versions accept the newer file.
+- **Data (per campaign):** `build.now.daemon` (the Daemon that is out), `build.imp` (the Gate Imp), and offerings as own gear items with `custom.offering`. Older characters need no change.
+- **One Daemon at a time.** It has no HP to track, because enemies can't harm it. A full recovery leaves it out, since only banishing sends it back.
+- **Offerings** bought and found are separate stacks, and found ones are used first. The app takes them and the MP when you summon or banish.
+- **Casting in heavy or metal armor** is now counted for every class whose data has `armorPenalty`. Magic Power never goes below 0, and the sheet says why a number is lower.
+- **Spells with a 2d table** roll on their own table and add Magic Power, not the Power Table.
+- **Not included:** golems and familiars, race changes for playing humanoid monsters, and the natural history chapter.
+- **Next:** one release per book (Outlaw Profile, Abyss Breaker, Arcane Relic), a Bibliomancer from the preview, then planner and compare.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

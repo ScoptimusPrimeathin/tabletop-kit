@@ -128,10 +128,10 @@ export function extraRest(b, name) {
   return got;
 }
 export function newDay(b) { const n = now(b); n.slept = 0; n.extra = []; n.converted = 0; }
-/** Everything back to full. A transformed character stays transformed. */
+/** Everything back to full. A transformed character stays transformed, and a Daemon stays summoned. */
 export function fullRecovery(b) {
-  const { form, on, fell } = b.now || {};
-  b.now = { hurt: 0, spent: 0, out: false, dead: false, slept: 0, extra: [], ...(form ? { form } : {}), ...(on ? { on } : {}), ...(fell?.length ? { fell } : {}) };
+  const { form, on, fell, daemon } = b.now || {};
+  b.now = { hurt: 0, spent: 0, out: false, dead: false, slept: 0, extra: [], ...(form ? { form } : {}), ...(on ? { on } : {}), ...(fell?.length ? { fell } : {}), ...(daemon ? { daemon } : {}) };
 }
 
 /** Runefolk style: turn HP into the same amount of MP, once a day (twice from level 11). */

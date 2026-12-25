@@ -11,13 +11,15 @@ import * as SW from '../swordworld.js';
 import * as B from '../swbuilder.js';
 import * as P from '../swplay.js';
 import * as L from '../swlibrary.js';
-import { resultCard, doCheck, rollDmg } from './swrolls.js';
+import { resultCard, doCheck, rollDmg, rollTable, rollGain } from './swrolls.js';
 import { itemBody, priceOf, itemLine } from './swbuilder.js';
 import { personBody, bookText } from './swextras.js';
 import { extras } from '../swextras.js';
 import { data as barbarous } from '../swforms.js';
 import * as S from '../swschools.js';
 import { schoolBody, secretBody } from './swschools.js';
+import * as D from '../swdaemon.js';
+import { chartTable } from './swdaemon.js';
 
 const PAGE = 50; // rows shown before "Show more"
 const para = (s) => esc(s).replace(/\n/g, '<br>');
@@ -197,9 +199,16 @@ export function mountBody(m) {
     <p class="muted small">${esc([m.group, m.src, m.see && `see also ${m.see}`].filter(Boolean).join(' · '))}</p>`;
 }
 
+/** A Daemon to summon: what it costs and its Action Chart. */
+function daemonBody(e) {
+  return `${factList([['Summon', `${D.summonCost(e)} MP`], ['Cancel an action', `${D.cancelCost(e)} MP`], ['Sacrifice', `${e.sac.name}${e.sac.price == null ? ' (not sold legally)' : ` (${N(e.sac.price)}G)`}`], ['Banish Tribute', `${N(e.tribute)}G`], ['Willpower', D.willpower(e)]])}
+    ${chartTable(e)}<p class="small">${para(e.text)}</p><p class="muted small">${esc(`Daemon, level ${e.lvl} · ${e.src}`)}</p>`;
+}
+
 /** A spell, technique, song, evocation or stunt in full. */
 export function entryBody(e) {
   if (e.kind === 'mount') return mountBody(e);
+  if (e.kind === 'daemon') return daemonBody(e);
   const c = SW.pc();
   const can = L.caster(c.build, e);
   const cost = L.mpCost(e);
@@ -209,8 +218,8 @@ export function entryBody(e) {
     ${(e.ranks || []).map((x) => `<p class="small">${x.rank ? `<b>${/^(B|A|S|SS)$/.test(x.rank) ? 'Rank ' : ''}${esc(x.rank)}:</b> ` : ''}${esc(x.sum)}${x.mp ? ` <span class="muted">(${x.mp} MP${x.each ? ' for each target' : ''})</span>` : ''}<br>${para(x.text)}</p>`).join('')}
     ${rolls.length ? `<p class="small">${rolls.map((x) => `${x.label ? `<b>${esc(x.label)}:</b> ` : ''}Power ${x.power}, Crit Value ${esc(x.crit)}${x.mp ? `, MP ${x.mp}` : ''}`).join('<br>')}</p>` : ''}
     ${e.npc ? '<p class="warn small">For Barbarous priests. Player characters cannot choose this.</p>' : ''}
-    ${can ? `<div class="chip-row"><button class="chip primary" data-act="libCast" data-id="${esc(e.id)}">🎲 Cast${cost ? ` (${cost} MP)` : ''}</button>${rolls.map((x, i) => (critOf(x) == null ? '' : `<button class="chip" data-act="libPower" data-id="${esc(e.id)}" data-i="${i}">💥 Power ${x.power}</button>`)).join('')}</div>
-      <p class="muted small">Rolls for ${esc(c.name)}: casting ${SW.signed(can.cast)}, Magic Power ${can.power}.</p>` : ''}
+    ${can ? `<div class="chip-row"><button class="chip primary" data-act="libCast" data-id="${esc(e.id)}">🎲 Cast${cost ? ` (${cost} MP)` : ''}</button>${rolls.map((x, i) => (critOf(x) == null ? '' : `<button class="chip" data-act="libPower" data-id="${esc(e.id)}" data-i="${i}">💥 Power ${x.power}</button>`)).join('')}${e.table ? `<button class="chip" data-act="libTable" data-id="${esc(e.id)}">💥 2d damage</button>` : ''}${(e.gain || []).map((x, i) => `<button class="chip" data-act="libGain" data-id="${esc(e.id)}" data-i="${i}">🎲 ${esc(x.label)} (Power ${x.power})</button>`).join('')}</div>
+      <p class="muted small">Rolls for ${esc(c.name)}: casting ${SW.signed(can.cast)}, Magic Power ${can.power}.${can.castParts.length ? ` ${esc(can.castParts.map(([label, n]) => `${label} ${SW.signed(n)}`).join(', '))}.` : ''}</p>` : ''}
     <p class="muted small">${esc(`${L.KIND_NAMES[e.kind]}${e.lvl ? `, level ${e.lvl}` : ` · ${e.cls}`} · ${e.src}`)}</p>`;
 }
 /** Crit Value as a number; 'None' never crits; '±0' depends on a gun. */
@@ -280,11 +289,16 @@ export const actions = {
       if (typed == null) return;
       mp = Math.max(0, SW.num(typed));
     }
+    const useless = D.spellBlock(c.build, e);
+    if (useless) { toast(useless); return; }
     if (!P.spendMp(c.build, mp)) { toast('Not enough MP'); return; }
     B.touch(c);
-    doCheck(`${e.name} (${mp} MP)`, can.cast, 'contest');
+    const r = doCheck(`${e.name} (${mp} MP)`, can.cast, 'contest');
+    if (r.auto !== 'failure') D.afterSpell(c.build, e);
     emit();
   },
+  libTable: (el) => { const e = entry(el); rollTable(e.name, e.table, L.caster(SW.pc().build, e).power); },
+  libGain: (el) => { const e = entry(el); rollGain(e.name, e.gain[+el.dataset.i]); },
   libPower: (el) => {
     const e = entry(el); const x = e.rolls[+el.dataset.i];
     const can = L.caster(SW.pc().build, e);
