@@ -1,5 +1,5 @@
 // =============================================================
-// swbuilder.js — Sword World 2.5 character builder (v0.8.13)
+// swbuilder.js — Sword World 2.5 character builder (v0.8.14)
 // -------------------------------------------------------------
 // No screen code here: this file keeps a character's CHOICES and
 // works every number out from them. The races, classes, feats and
@@ -28,7 +28,10 @@
 // A feat can be `vagrant` (only for people outside the Adventurer's
 // Guild), stand in for an automatic one (insteadOf), or turn a shield
 // into a weapon (bash). A class can bring a `bonus` feat from its own
-// list. School gear has `school`, see swschools.js.
+// list, and `learnedChecks`, which only count once that thing is learned.
+// builder.combined lists magic that comes from having two classes, such as
+// Deep Magic. School gear has `school`, see swschools.js; Geographs and
+// insignias are explained in swfield.js.
 // Effects of the same item, or with the same `group`, don't add up:
 // only the largest one counts.
 // =============================================================
@@ -643,20 +646,31 @@ export function derive(b) {
   d.magic = wizards.map((c) => {
     const p = stat(`magic:${c.name}`, c.magic, [[`${c.name} level`, c.level], ['Intelligence modifier', mods.int], ...total(fx, 'magic')], { cls: c.name });
     if (b.adj.magic) { p.parts.push(['Your change', b.adj.magic]); p.value += b.adj.magic; }
-    return { cls: c.name, magic: c.magic, power: p.value, cast: p.value + sum(total(fx, 'cast')), key: p.key };
+    return { cls: c.name, magic: c.magic, power: p.value, cast: p.value + sum(total(fx, 'cast')), key: p.key, level: c.level };
   });
+
+  // Magic that comes with two classes: spells up to the lower level, power from the higher.
+  for (const x of book().combined || []) {
+    const levels = x.of.map((name) => b.classes[name] || 0);
+    if (levels.some((n) => !n)) continue;
+    const top = x.of[levels.indexOf(Math.max(...levels))];
+    const p = stat(`magic:${x.name}`, x.magic, [[`${top} level`, Math.max(...levels)], ['Intelligence modifier', mods.int], ...total(fx, 'magic')], { cls: x.name });
+    if (b.adj.magic) { p.parts.push(['Your change', b.adj.magic]); p.value += b.adj.magic; }
+    d.magic.push({ cls: x.name, magic: x.magic, power: p.value, cast: p.value + sum(total(fx, 'cast')), key: p.key, level: Math.min(...levels) });
+  }
 
   // Skill checks each class brings, named by class when two share one.
   const speaks = (name) => languages(b).list.some((l) => l.name === name && l.speak);
   const wanted = [];
   for (const c of cls) for (const k of c.checks || []) wanted.push({ ...k, cls: c.name, level: c.level });
+  for (const c of cls) for (const k of c.learnedChecks || []) if (String(b.learned?.[c.name] || '').split('\n').some((x) => x.trim() === k.learned)) wanted.push({ ...k, cls: c.name, level: c.level });
   for (const { e: { fx: { check } } } of F.infusions(b)) if (check) wanted.push({ ...check, cls: check.adv ? 'Adventurer' : 'Heritor', level: check.adv ? level : b.classes.Heritor });
   for (const k of race?.checks || []) wanted.push({ ...k, cls: 'Adventurer', level });
   d.checks = wanted.map((k) => {
     const same = wanted.filter((x) => x.name === k.name).length > 1;
     const bonus = k.monsters ? total(fx, 'mk', (e) => !e.language || speaks(e.language)) : k.stats ? total(fx, k.stats) : [];
     const st = stat(`check:${k.cls}:${k.name}`, same ? `${k.name} (${k.cls})` : k.name,
-      [[`${k.cls} level`, k.level], [`${ABILITIES.find(([x]) => x === k.stat)[1]} modifier`, mods[k.stat]], ...bonus]);
+      [[`${k.cls} level`, k.level], [`${ABILITIES.find(([x]) => x === k.stat)[1]} modifier`, mods[k.stat]], [k.learned, k.plus || 0], ...bonus]);
     return { key: st.key, name: st.name, sv: st.value, kind: k.kind || 'check', monsters: !!k.monsters, identify: !!k.identify, cls: k.cls };
   });
 
