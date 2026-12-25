@@ -15,6 +15,7 @@ import { resultCard, doCheck, rollDmg } from './swrolls.js';
 import { itemBody, priceOf, itemLine } from './swbuilder.js';
 import { personBody, bookText } from './swextras.js';
 import { extras } from '../swextras.js';
+import { data as barbarous } from '../swforms.js';
 
 const PAGE = 50; // rows shown before "Show more"
 const para = (s) => esc(s).replace(/\n/g, '<br>');
@@ -74,6 +75,7 @@ function classPage(name) {
   return `${ui.results.swordworld ? resultCard(ui.results.swordworld) : ''}<section class="card">${backBar(name)}
     <p>${para(c.text)}</p>${factList(facts)}<p class="muted small">${esc(c.src)}</p></section>
   ${L.learnedBy(name).map(([sec, rows]) => `<section class="card"><h3>${secName(sec)} (${rows.length})</h3>${byLevel(rows)}</section>`).join('')}
+  ${name === 'Heritor' ? sectionTable() : ''}
   ${L.notesFor(name).map((n) => `<section class="card"><details class="ref"><summary><b>${esc(n.title)}</b></summary><p class="small">${para(n.text)}</p><p class="muted small">${esc(n.src)}</p></details></section>`).join('')}
   ${feats.auto.length ? `<section class="card"><h3>Feats learned automatically</h3>${feats.auto.map((f) => featRow(f, `Level ${f.auto.level}`)).join('')}</section>` : ''}
   ${feats.only.length ? `<section class="card"><h3>Combat feats for this class</h3>${feats.only.map((f) => featRow(f)).join('')}</section>` : ''}
@@ -81,6 +83,17 @@ function classPage(name) {
     <table class="swl-table"><tr><th>Level</th><th>XP</th><th>In total</th></tr>${xp.map((x) => `<tr><td>${x.level}</td><td>${N(x.cost)}</td><td>${N(x.total)}</td></tr>`).join('')}</table></details></section>`;
 }
 const featRow = (f, tag) => row(L.rows().find((r) => r.id === `feat-${f.id}`), tag);
+
+/** HP, MP and Defense of a body with several sections (Barbarous Rage p. 63). */
+function sectionTable() {
+  const b = barbarous();
+  if (!b) return '';
+  const names = Object.keys(b.values);
+  return `<section class="card"><details class="ref"><summary><b>HP, MP and Defense of each section</b></summary>
+    <div class="mon-scroll"><table class="mon-table"><tr><th>Level</th>${names.map((n) => `<th>${esc(n)}</th>`).join('')}</tr>
+    ${b.values[names[0]].map((_, i) => `<tr><td>${i}</td>${names.map((n) => `<td>${b.values[n][i].join(' / ')}</td>`).join('')}</tr>`).join('')}</table></div>
+    <p class="muted small">The Main Section only uses the Defense. ${esc(b.valuesSrc)}</p></details></section>`;
+}
 
 /** Rows under level headings; gods and elements are named on each row. */
 function byLevel(rows) {
@@ -92,12 +105,12 @@ function racePage(id) {
   const r = B.raceById(id);
   const names = r.languages.map((l) => `${l.name}${l.speak && l.write ? '' : l.speak ? ' (spoken)' : ' (written)'}`);
   return `<section class="card">${backBar(r.name)}<p>${para(r.text)}</p>
-    ${factList([['Languages', names.join(', ')], r.restricted?.length && ["Can't learn", r.restricted.join(', ')], ['Starting dice', B.ABILITIES.map(([, name], i) => `${name} ${r.dice['ABCDEF'[i]]}`).join(', ')]].filter(Boolean))}
+    ${factList([['Languages', names.join(', ')], r.restricted?.length && ["Can't learn", r.restricted.join(', ')], r.soulscars && ['Soulscars', r.soulscars], r.weak && ['Weak Point', r.weak], r.cap && ['Highest class level', r.cap], ['Starting dice', B.ABILITIES.map(([, name], i) => `${name} ${r.dice['ABCDEF'[i]]}`).join(', ')]].filter(Boolean))}
     <p class="muted small">${esc(r.src)}</p></section>
   <section class="card"><h3>Abilities</h3>${r.abilities.map((a) => `<p class="small"><b>${esc(a.name)}</b><br>${para(a.text)}</p>`).join('')}
     ${(r.enhanced || []).map((a) => `<p class="small"><b>From level ${a.level}: ${esc(a.name)}</b><br>${para(a.text)}</p>`).join('')}</section>
   <section class="card"><h3>Backgrounds</h3><table class="swl-table"><tr><th>Name</th><th>Classes</th><th>Base</th><th>XP</th></tr>
-    ${r.backgrounds.map((b) => `<tr><td>${esc(b.name)}</td><td>${esc(b.classes.map((x) => x.join(' + ') || 'none').join(' or '))}</td><td>${esc(b.base.join(' / '))}</td><td>${N(b.xp)}</td></tr>`).join('')}</table>
+    ${r.backgrounds.map((b) => `<tr><td>${esc(b.name)}</td><td>${esc(b.missing ? `${b.missing} (book not added)` : b.classes.map((x) => x.join(' + ') || 'none').join(' or '))}</td><td>${esc(b.base.join(' / '))}</td><td>${N(b.xp)}</td></tr>`).join('')}</table>
     <p class="muted small">Base is Skill, Body and Mind.</p></section>`;
 }
 const factList = (facts) => `<dl class="swl-facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
@@ -111,7 +124,7 @@ function list(s, q) {
   const groups = sec ? L.groups(sec, f.cls) : [];
   if (!cls.includes(f.cls)) f.cls = '';
   if (!groups.includes(f.group)) f.group = '';
-  const leveled = cls.length > 0;
+  const leveled = cls.length > 0 && sec !== 'uniques';
   if (!leveled) f.min = f.max = null;
   const found = L.search(f);
   const words = L.fold(q).trim();
@@ -120,7 +133,7 @@ function list(s, q) {
     ...B.book().races.filter((r) => L.fold(r.name).includes(words)).map((r) => card('race', r.id, r.name, 'Race'))];
   const select = (key, label, options, all) => `<label>${label}<select data-draft="${key}" data-rerender><option value="">${all}</option>${options.map((o) => `<option ${ui.drafts[key] === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
   const level = (key, label) => `<label>${label}<input type="number" inputmode="numeric" min="1" max="15" data-draft="${key}" data-rerender value="${esc(ui.drafts[key] || '')}"></label>`;
-  const filters = [cls.length > 1 && select('libCls', 'Class', cls, 'All'), groups.length > 1 && select('libGroup', { spells: 'God or element', items: 'Category', mounts: 'Type', people: 'Race', work: 'Where' }[sec] || 'Kind', groups, 'All'),
+  const filters = [cls.length > 1 && select('libCls', sec === 'uniques' ? 'Race' : 'Class', cls, 'All'), groups.length > 1 && select('libGroup', { spells: 'God or element', items: 'Category', mounts: 'Type', people: 'Race', work: 'Where', infusions: 'Who can learn it' }[sec] || 'Kind', groups, 'All'),
     leveled && level('libMin', 'Level from'), leveled && level('libMax', 'Level to')].filter(Boolean);
   return `${filters.length ? `<section class="card"><div class="sw-fields">${filters.join('')}</div>${DRAFTS.some((k) => ui.drafts[k]) ? '<button class="chip" data-act="libClear">Clear</button>' : ''}</section>` : ''}
   <section class="card"><h3>${N(found.length + pages.length)} ${sec ? `in ${secName(sec)}` : 'found'}</h3>
@@ -134,7 +147,7 @@ const lv = (key) => (ui.drafts[key] ? SW.num(ui.drafts[key], null) : null);
 function row(r, tag) {
   const e = r.of;
   const open = lib().open.has(r.id);
-  const where = tag ?? [r.sec === 'items' ? [itemLine(e), priceOf(e)].filter(Boolean).join(' · ') : '', r.cls && `${r.cls} ${r.lvl}`, r.sec !== 'items' && r.group].filter(Boolean).join(' · ');
+  const where = tag ?? [r.sec === 'items' ? [itemLine(e), priceOf(e)].filter(Boolean).join(' · ') : '', r.cls && [r.cls, r.lvl].filter(Boolean).join(' '), r.sec !== 'items' && r.group].filter(Boolean).join(' · ');
   const extra = tag === '' && r.group ? r.group : where;
   return `<details class="ref" ${open ? 'open' : ''}><summary data-act="libOpen" data-id="${esc(r.id)}"><b>${esc(L.mark(e))}${esc(r.name)}</b>${extra ? ` <span class="muted small">${esc(extra)}</span>` : ''}${r.sum ? `<br><span class="small">${esc(r.sum)}</span>` : ''}</summary>
     ${open ? body(r) : `<div data-lib="${esc(r.id)}"></div>`}</details>`;
@@ -186,12 +199,13 @@ export function entryBody(e) {
   const cost = L.mpCost(e);
   const rolls = e.rolls || [];
   return `${factList(L.FACTS.filter(([k]) => e[k]).map(([k, label]) => [label, e[k]]))}
-    <p class="small">${para(e.text)}</p>
+    ${e.text ? `<p class="small">${para(e.text)}</p>` : ''}
+    ${(e.ranks || []).map((x) => `<p class="small">${x.rank ? `<b>${/^(B|A|S|SS)$/.test(x.rank) ? 'Rank ' : ''}${esc(x.rank)}:</b> ` : ''}${esc(x.sum)}${x.mp ? ` <span class="muted">(${x.mp} MP${x.each ? ' for each target' : ''})</span>` : ''}<br>${para(x.text)}</p>`).join('')}
     ${rolls.length ? `<p class="small">${rolls.map((x) => `${x.label ? `<b>${esc(x.label)}:</b> ` : ''}Power ${x.power}, Crit Value ${esc(x.crit)}${x.mp ? `, MP ${x.mp}` : ''}`).join('<br>')}</p>` : ''}
     ${e.npc ? '<p class="warn small">For Barbarous priests. Player characters cannot choose this.</p>' : ''}
     ${can ? `<div class="chip-row"><button class="chip primary" data-act="libCast" data-id="${esc(e.id)}">🎲 Cast${cost ? ` (${cost} MP)` : ''}</button>${rolls.map((x, i) => (critOf(x) == null ? '' : `<button class="chip" data-act="libPower" data-id="${esc(e.id)}" data-i="${i}">💥 Power ${x.power}</button>`)).join('')}</div>
       <p class="muted small">Rolls for ${esc(c.name)}: casting ${SW.signed(can.cast)}, Magic Power ${can.power}.</p>` : ''}
-    <p class="muted small">${esc(`${L.KIND_NAMES[e.kind]}, level ${e.lvl} · ${e.src}`)}</p>`;
+    <p class="muted small">${esc(`${L.KIND_NAMES[e.kind]}${e.lvl ? `, level ${e.lvl}` : ` · ${e.cls}`} · ${e.src}`)}</p>`;
 }
 /** Crit Value as a number; 'None' never crits; '±0' depends on a gun. */
 const critOf = (x) => (/^\d+$/.test(x.crit) ? +x.crit : /^(none|-)$/i.test(x.crit) ? 13 : null);
