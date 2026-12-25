@@ -400,3 +400,21 @@ ul.list li span { flex: 1; }
 .symbols + p, .symbols ~ .send-preview { max-height: none; }
 /* Phone: the note box stays in reach however long the log gets. */
 @media (max-width: 899px) { #main .note-row { position: sticky; bottom: 0; background: var(--bg); padding: 8px 0; z-index: 1; } }
+
+/* ---------- Sword World character builder (v0.8.6) ---------- */
+.swb-head h3 { margin: 0; }
+.swb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin: 8px 0; }
+.swb-six { grid-template-columns: repeat(3, 1fr); }
+@media (min-width: 700px) { .swb-six { grid-template-columns: repeat(6, 1fr); } }
+.swb-buy { display: inline-flex; width: calc(100% - 22px); vertical-align: middle; }
+.swb-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 8px 4px; min-height: 72px; min-width: 0; text-align: center; overflow-wrap: anywhere; }
+.swb-tile b { font-size: 1.25rem; }
+.swb-item { padding: 10px 0; border-top: 1px solid var(--line); }
+.swb-item p { margin: 4px 0; }
+.swb-more summary { color: var(--text); margin: 0; font-size: 1rem; }
+.swb-on { background: var(--panel-2); }
+.mon-row.swb-on { border-left: 3px solid var(--accent); padding-left: 8px; }
+.swb-mode { width: auto; flex: 0 0 96px; }
+.swb-link { width: 100%; text-align: left; border: 0; background: none; padding: 0; }
+.swb-sum td:first-child { text-align: left; }
+.swb-nav { margin-bottom: 12px; }

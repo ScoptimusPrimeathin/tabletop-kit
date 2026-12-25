@@ -12,7 +12,9 @@ import { esc, toast, sheet, closeSheet, openJSON, askConfirm, askText } from '..
 import { gameOn } from '../games.js';
 import * as SW from '../swordworld.js';
 import { importMonsters, monsters } from '../swmonsters.js';
+import { importBuilder } from '../swbuilder.js';
 import * as monView from './swmonsters.js';
+import * as buildView from './swbuilder.js';
 
 export const title = 'Sword World';
 export const visible = () => gameOn('swordworld');
@@ -21,16 +23,16 @@ const d = (key) => esc(ui.drafts[key] ?? '');
 const field = (key, label, hint = '') => `<label>${label}
   <input type="number" inputmode="numeric" data-draft="${key}" value="${d(key)}" placeholder="${hint}"></label>`;
 
-const TABS = [['rolls', '⚔️ Rolls'], ['monsters', '👹 Monsters']];
+const TABS = [['rolls', '⚔️ Rolls'], ['sheet', '📜 Characters'], ['monsters', '👹 Monsters']];
 
 export function render() {
   const tab = ui.swTab || 'rolls';
   return `<div class="segmented">${TABS.map(([id, label]) => `<button class="${id === tab ? 'on' : ''}" data-act="swTab" data-id="${id}">${label}</button>`).join('')}</div>
-  ${tab === 'monsters' ? monView.render() : renderRolls()}`;
+  ${tab === 'monsters' ? monView.render() : tab === 'sheet' ? buildView.render() : renderRolls()}`;
 }
 
 /** Fields that react as soon as they change (called by app.js). */
-export const onChange = (el) => monView.onChange(el);
+export const onChange = (el) => { monView.onChange(el); buildView.onChange(el); };
 
 function renderRolls() {
   const p = SW.play();
@@ -96,9 +98,9 @@ function weaponRow(w) {
   const hasRow = SW.powerRow(w.power);
   return `<div class="sw-weapon">
     <div class="row spread"><b>${esc(w.name)}</b><button class="icon-btn" data-act="editWeapon" data-id="${w.id}" aria-label="Edit ${esc(w.name)}">✎</button></div>
-    <div class="muted small">Accuracy ${w.acc} · Power ${w.power} · Crit ${crit ?? 'never'} · Extra ${SW.signed(w.extra)}${w.magic ? ' · magical' : ''}</div>
+    <div class="muted small">Accuracy ${w.acc} · ${w.power == null ? 'Power from the bullet' : `Power ${w.power}`} · Crit ${crit ?? 'never'} · Extra ${SW.signed(w.extra)}${w.magic ? ' · magical' : ''}</div>
     <div class="row"><button class="grow" data-act="hit" data-id="${w.id}">🎯 Accuracy</button>
-      ${hasRow ? `<button class="grow" data-act="dmg" data-id="${w.id}">💥 Damage</button>`
+      ${hasRow || w.power == null ? `<button class="grow" data-act="dmg" data-id="${w.id}">💥 Damage</button>`
         : `<button class="grow" data-act="editRow" data-power="${w.power}">Add Power ${w.power} row</button>`}</div>
   </div>`;
 }
@@ -107,7 +109,7 @@ function powersCard() {
   const powers = Object.keys(state.sw.powers || {}).sort((a, b) => a - b);
   return `<section class="card">
     <h3>Data from your books <span class="muted small">(shared by all campaigns)</span></h3>
-    <p class="muted small">${powers.length} Power rows and ${monsters().length} monsters saved. Import your private Sword World file, or type a Power row from your book.</p>
+    <p class="muted small">${powers.length} Power rows and ${monsters().length} monsters saved${state.sw.builder ? `, plus the character builder (${state.sw.builder.races.length} races, ${state.sw.builder.classes.length} classes)` : ''}. Import your private Sword World file, or type a Power row from your book.</p>
     <div class="row"><button class="grow" data-act="importData">Import file</button><button class="grow" data-act="newRow">＋ Type a Power row</button></div>
     ${powers.length ? `<details class="help"><summary>Show saved Power rows</summary><div class="chip-row">
       ${powers.map((n) => `<button class="chip" data-act="editRow" data-power="${n}">${n}</button>`).join('')}</div></details>` : ''}
@@ -125,7 +127,7 @@ function resultCard(r) {
     <div class="big-number">${r.big}</div>
     ${r.answer ? `<div class="answer ${r.good ? 'yes' : 'no'}">${esc(r.answer)}</div>` : ''}
     <div class="breakdown">${r.lines.map(esc).join('<br>')}</div>
-    ${w && SW.powerRow(w.power) ? `<button class="primary wide" data-act="dmg" data-id="${w.id}">💥 Roll damage</button>` : ''}
+    ${w && (w.power == null || SW.powerRow(w.power)) ? `<button class="primary wide" data-act="dmg" data-id="${w.id}">💥 Roll damage</button>` : ''}
   </section>`;
 }
 
@@ -162,8 +164,9 @@ const find = (list, el) => SW.pc()[list].find((x) => x.id === el.dataset.id);
 
 export const actions = {
   ...monView.actions,
-  swTab: (el) => { ui.swTab = el.dataset.id; ui.monId = null; document.getElementById('main').scrollTop = 0; emit(); },
-  pickPc: (el) => { SW.play().active = el.dataset.id; ui.results.swordworld = null; save('swPlay'); emit(); },
+  ...buildView.actions,
+  swTab: (el) => { ui.swTab = el.dataset.id; ui.monId = null; ui.swbEdit = false; document.getElementById('main').scrollTop = 0; emit(); },
+  pickPc: (el) => { SW.play().active = el.dataset.id; ui.results.swordworld = null; ui.swbEdit = false; save('swPlay'); emit(); },
   addPc: async () => {
     const name = (await askText('Character name'))?.trim();
     if (name) { SW.addPc(name); ui.results.swordworld = null; emit(); }
@@ -171,11 +174,11 @@ export const actions = {
   renamePc: async () => {
     const c = SW.pc();
     const name = (await askText('Character name', c.name))?.trim();
-    if (name) { c.name = name; save('swPlay'); emit(); }
+    if (name) { c.name = name; if (c.build) c.build.updatedAt = Date.now(); save('swPlay'); emit(); }
   },
   rmPc: async () => {
     const c = SW.pc();
-    if (!(await askConfirm(`Delete ${c.name} with their weapons and checks?`, 'Delete'))) return;
+    if (!(await askConfirm(`Delete ${c.name} with their ${c.build ? 'sheet, ' : ''}weapons and checks?`, 'Delete'))) return;
     SW.removePc(c.id);
     ui.results.swordworld = null;
     emit();
@@ -198,11 +201,19 @@ export const actions = {
     const opts = { sv: w.acc, kind: 'contest', mod: SW.num(ui.drafts.swHit), target: optional('swEva') };
     showCheck(`${w.name}: Accuracy`, SW.rollCheck(SW.pc(), opts), opts, w.id);
   },
-  dmg: (el) => {
+  dmg: async (el) => {
     const w = find('weapons', el);
+    let power = w.power;
+    if (power == null) { // a gun: the bullet spell sets the Power
+      const typed = await askText('Power of the bullet', w.lastPower ?? '');
+      if (typed == null) return;
+      power = SW.num(typed, null);
+      if (!SW.powerRow(power)) return toast(`No Power ${typed.trim() || '?'} row saved`);
+      w.lastPower = power;
+    }
     const o = {
       bonus: SW.num(ui.drafts.swBonus), defense: SW.num(ui.drafts.swDef),
-      critMod: SW.num(ui.drafts.swCrit), lethal: !!ui.swLethal,
+      critMod: SW.num(ui.drafts.swCrit), lethal: !!ui.swLethal, power,
     };
     const r = SW.rollDamage(SW.pc(), w, o);
     const lines = r.rolls.map((x) => `${dice(x)} = ${x.sum}${o.lethal && x.sum !== x.dice[0] + x.dice[1] ? ' (Lethal Strike)' : ''} → ${x.value}${x.crit ? '  CRITICAL' : ''}`);
@@ -236,8 +247,9 @@ export const actions = {
       if (file?.format !== 'tabletop-kit-swordworld') throw new Error("That file isn't a Sword World data file.");
       const rows = SW.importPowers(file);
       const { added, kept } = importMonsters(Array.isArray(file.monsters) ? file.monsters : []);
-      if (!rows && !added && !kept) throw new Error('Nothing to import in that file.');
-      toast(`${rows} Power rows, ${added} monsters${kept ? ` (kept ${kept} you changed)` : ''}`);
+      const built = importBuilder(file.builder);
+      if (!rows && !added && !kept && !built) throw new Error('Nothing to import in that file.');
+      toast(`${rows} Power rows, ${added} monsters${kept ? ` (kept ${kept} you changed)` : ''}${built ? `, ${built.classes} classes, ${built.feats} feats, ${built.gear} items` : ''}`);
       emit();
     } catch (e) { toast(e.message); }
   },
@@ -267,7 +279,7 @@ function openWeapon(w) {
     ${input('sw-name', 'Name', w?.name, 'text')}
     <div class="sw-fields">
       ${input('sw-acc', 'Accuracy <span class="small">(total)</span>', w?.acc)}
-      ${input('sw-power', 'Power', w?.power)}
+      ${input('sw-power', 'Power <span class="small">(blank = ask, for guns)</span>', w?.power)}
       ${input('sw-crit', 'Crit Value <span class="small">(blank = never)</span>', w ? w.crit : 10)}
       ${input('sw-extra', 'Extra Damage <span class="small">(total)</span>', w?.extra)}
     </div>
@@ -279,9 +291,10 @@ function openWeapon(w) {
   const val = (id) => el.querySelector(id).value.trim();
   editor(el, () => {
     if (!val('#sw-name')) return 'Give it a name';
-    if (!/^\d+$/.test(val('#sw-power'))) return 'Enter its Power';
+    if (!/^\d*$/.test(val('#sw-power'))) return 'Power is a whole number';
+    if (val('#sw-power') === '' && !el.querySelector('#sw-magic').checked) return 'Enter its Power';
     SW.putItem('weapons', {
-      id: w?.id, name: val('#sw-name'), power: SW.num(val('#sw-power')),
+      id: w?.id, name: val('#sw-name'), power: val('#sw-power') === '' ? null : SW.num(val('#sw-power')),
       crit: val('#sw-crit') === '' ? null : SW.num(val('#sw-crit')),
       acc: SW.num(val('#sw-acc')), extra: SW.num(val('#sw-extra')),
       fencer: el.querySelector('#sw-fencer').checked, magic: el.querySelector('#sw-magic').checked,

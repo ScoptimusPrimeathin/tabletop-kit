@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.5 (general random tables)
+**Version:** 0.8.6 (general random tables)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -48,6 +48,8 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/views/swordworld.js` | Sword World tab: attack, checks, 50 XP failures, Power rows and import |
 | `js/swmonsters.js` | Monster library: import, search, Monster Knowledge, typical numbers by level |
 | `js/views/swmonsters.js` | Monsters screen: list, monster page, knowledge roll, creator |
+| `js/swbuilder.js` | Character builder rules: choices → every number, feats, gear, filling the Rolls screen |
+| `js/views/swbuilder.js` | Characters screen: seven-step builder, finished sheet |
 | `js/une.js` | UNE procedures only; tables are user-pasted and linked to slots (auto-matched by name) |
 | `js/views/npcs.js` | NPCs tab: list → card → talk; UNE setup and conversation options sheets |
 | `js/mythic.js` | Mythic 2e procedures only. The book's tables are pasted in by the user |
@@ -64,9 +66,9 @@ Every piece of data is either **global** or **per-campaign**. A new feature MUST
 
 | Scope | What | Stored under |
 |---|---|---|
-| Global | settings, Mythic setup (rules, odds data, table choices), UNE setup (slot → table), campaign list, Apothecaria library (reagents, ailments), Sword World Power rows and monsters | `settings`, `mythic`, `une`, `campaigns`, `apo`, `sw` |
+| Global | settings, Mythic setup (rules, odds data, table choices), UNE setup (slot → table), campaign list, Apothecaria library (reagents, ailments), Sword World Power rows, monsters and character builder data | `settings`, `mythic`, `une`, `campaigns`, `apo`, `sw` |
 | Global by default | tables (`campaign: null`). A table with `campaign: id` belongs to that campaign only | `tables` |
-| Per-campaign | Apothecaria game (`apoPlay`), Sword World characters with their weapons, checks and failures, and identified monsters (`swPlay`), log, decks, trackers (counters and lists, including Mythic Threads and Characters), dice favourites, Mythic play state (chaos, scene, tracks, keyed scenes), NPC cards, social options (Let's Talk + KC), the dialogue in progress, NPC↔NPC pairs and faction ties (`relations`), factions | `c:<campaignId>` |
+| Per-campaign | Apothecaria game (`apoPlay`), Sword World characters with their sheets, weapons, checks and failures, and identified monsters (`swPlay`), log, decks, trackers (counters and lists, including Mythic Threads and Characters), dice favourites, Mythic play state (chaos, scene, tracks, keyed scenes), NPC cards, social options (Let's Talk + KC), the dialogue in progress, NPC↔NPC pairs and faction ties (`relations`), factions | `c:<campaignId>` |
 | Per-campaign overrides | Mythic method, chaos variant (`campaign.overrides`, '' = use global) | in `campaigns` |
 | Per-campaign vault | `campaign.vault` = { name, npcFolder, factionFolder, logMode, logNote, overviewNote, pinned, recent } | in `campaigns` |
 
@@ -352,6 +354,22 @@ General tools, not a game module, so no Settings toggle. All text is original (`
   "but…" answer when asking for something offers 🎲 But what? These only describe results; the Let's Talk rules are unchanged.
 - **Scene log:** ＋ Scene → 🎲 Suggest an opening (fills an empty Where, trouble becomes the first line); 🎲 Complication under the note box.
 - Rolls are ordinary `table` log entries (per campaign) via `addTableRoll`; rerolling replaces the entry unless it was already sent.
+
+## v0.8.6 — Sword World character builder
+A third part of the Sword World tab (📜 Characters), under the existing Settings toggle. Rules in `js/swbuilder.js`, screens in `js/views/swbuilder.js`.
+- **Data (global):** `state.sw.builder` = races, backgrounds, classes, XP table, languages, feats, gear, high-level table. It comes only from the private
+  file (`builder` key) and replaces the older copy on each import. The repo holds no book data, and its tests stay out too.
+- **Characters (per campaign):** `pc.build` in `state.swPlay` holds only the *choices* (see `newBuild()`). `derive(build)` works out every number, so
+  corrected data corrects old characters. Characters without `build` work as before.
+- **Effects:** entries carry `fx` (`{ stat, n, group, cat, pick, … }`, explained at the top of `swbuilder.js`). Things that only count sometimes
+  (declared feats, songs, spells) are shown as text and not counted.
+- **Hand changes:** tap a number → "Change by hand" (`build.adj`). "Let me break the rules" (`build.free`) turns blocks into warnings.
+- **Rolls:** a finished sheet fills Rolls. Those entries have `from: 'sheet'` and fixed ids; `edited` ones keep your numbers, deleted ones are listed in
+  `build.hidden`. "Refill Rolls" resets both. Entries typed by hand are never touched. Guns have `power: null`; the app asks for the bullet's Power.
+- **Obsidian:** one-way, app-owned note `Characters/<name> (app sheet)`; folder set per campaign (`vault.characterFolder`). Also in the zip export.
+- **Rules assumed:** with Fencer as the only fighting class, half Strength (rounded up) counts for Minimum Strength; with Fighter or Grappler levels too,
+  full Strength counts for that class. Feats with a higher version upgrade themselves at the next learning slot. High-level money replaces the 1,200G.
+- **Next:** 0.8.7 level up and play (XP, growth, current HP/MP), 0.8.8 library, 0.8.9 planner, then one release per extra book.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

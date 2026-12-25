@@ -10,7 +10,10 @@
 //                know: { sv, sage } (Monster Knowledge, see swmonsters.js),
 //                weapons: [{ id, name, power, crit, extra, acc,
 //                            fencer, magic }],
-//                checks:  [{ id, name, sv, kind }] }] }
+//                checks:  [{ id, name, sv, kind }],
+//                build: { … } (the character sheet, see swbuilder.js) }] }
+//   Weapons and checks filled in by a sheet also have from: 'sheet',
+//   and edited: true once you change them by hand.
 //
 // Page numbers in comments are Core Rulebook I.
 // =============================================================
@@ -74,12 +77,14 @@ export function removePc(id) {
 export function putItem(list, item) {
   const items = pc()[list];
   const i = items.findIndex((x) => x.id === item.id);
-  if (i >= 0) items[i] = item; else items.push({ ...item, id: uid() });
+  if (i >= 0) items[i] = items[i].from ? { ...item, from: items[i].from, edited: true } : item; else items.push({ ...item, id: uid() });
   save('swPlay');
 }
 
 export function removeItem(list, id) {
   const c = pc();
+  // Remember a deleted sheet entry, so the sheet doesn't put it back.
+  if (c.build && c[list].some((x) => x.id === id && x.from)) c.build.hidden.push(id);
   c[list] = c[list].filter((x) => x.id !== id);
   save('swPlay');
 }
@@ -194,9 +199,10 @@ export function damage({ row, crit, extra = 0, bonus = 0, defense = 0, magic = f
 }
 
 /** Roll a weapon's damage for a character. Double 1s earn 50 XP. */
-export function rollDamage(c, w, { bonus = 0, defense = 0, critMod = 0, lethal = false } = {}) {
-  const row = powerRow(w.power);
-  if (!row) throw new Error(`Add the numbers for Power ${w.power} first.`);
+/** `power` is only needed for guns, whose Power comes from the bullet. */
+export function rollDamage(c, w, { bonus = 0, defense = 0, critMod = 0, lethal = false, power = w.power } = {}) {
+  const row = powerRow(power);
+  if (!row) throw new Error(`Add the numbers for Power ${power} first.`);
   const r = damage({ row, crit: weaponCrit(w, critMod), extra: w.extra, bonus, defense, magic: w.magic, lethal });
   if (r.fumble) changeFails(c, 1);
   return r;

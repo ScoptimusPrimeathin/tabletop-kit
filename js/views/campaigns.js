@@ -48,6 +48,7 @@ export function openCampaigns() {
       <input type="text" id="ov-name" autocapitalize="off" value="${esc(vault().name)}" placeholder="e.g. Fabula Ultima"></label>
     <label>NPC folder <input type="text" id="ov-npc" autocapitalize="off" value="${esc(vault().npcFolder)}"></label>
     <label>Faction folder <input type="text" id="ov-fac" autocapitalize="off" value="${esc(vault().factionFolder)}"></label>
+    <label>Character folder <span class="muted small">(sheets from the Sword World builder)</span><input type="text" id="ov-char" autocapitalize="off" value="${esc(vault().characterFolder)}"></label>
     <label>Log goes to
       <select id="ov-logmode"><option value="file" ${vault().logMode === 'file' ? 'selected' : ''}>A note</option>
         <option value="daily" ${vault().logMode === 'daily' ? 'selected' : ''}>Today's daily note</option></select></label>
@@ -99,7 +100,7 @@ export function openCampaigns() {
             name: val('#cp-name').trim() || c.name, game: val('#cp-game').trim(), notes: val('#cp-notes'),
             overrides: { method: val('#cp-method'), variant: val('#cp-variant') },
           });
-          updateVault({ name: val('#ov-name').trim(), npcFolder: val('#ov-npc').trim() || 'NPC', factionFolder: val('#ov-fac').trim() || 'Factions',
+          updateVault({ name: val('#ov-name').trim(), npcFolder: val('#ov-npc').trim() || 'NPC', factionFolder: val('#ov-fac').trim() || 'Factions', characterFolder: val('#ov-char').trim() || 'Characters',
             logMode: val('#ov-logmode'), logNote: val('#ov-log').trim() || 'Sessions/Session Log', overviewNote: val('#ov-over').trim() || 'Campaign Overview' });
           closeSheet(); toast('Saved');
           break;
