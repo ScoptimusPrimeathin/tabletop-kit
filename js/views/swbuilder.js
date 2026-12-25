@@ -19,6 +19,8 @@ import { resultCard, doCheck, rollHit, rollDmg } from './swrolls.js';
 import * as L from '../swlibrary.js';
 import { entryBody } from './swlibrary.js';
 import { vitals, progress, openPart } from './swplay.js';
+import * as ST from '../swstory.js';
+import { storyPage, storyEntry, graceCard } from './swstory.js';
 
 const { signed, num } = SW;
 const STEPS = [
@@ -26,6 +28,8 @@ const STEPS = [
   ['feats', 'Feats & languages'], ['gear', 'Gear'], ['finish', 'Finish'],
 ];
 const INFO = [['gender', 'Gender'], ['age', 'Age'], ['god', 'Faith'], ['dialect', 'Which regional dialect']];
+// Personality is optional and changes no numbers (Character Building Book p. 68).
+export const PERSONALITY = [['creed', 'Creeds'], ['pride', 'Pride or obsession'], ['bond', 'Ties to other characters']];
 const FEAT_KINDS = { passive: 'Passive', active: 'Active', major: 'Declared (major action)' };
 const G = (n) => `${Number(n).toLocaleString('en-US')}G`;
 const goTop = () => { document.getElementById('main').scrollTop = 0; };
@@ -62,6 +66,7 @@ const noSheet = (c) => `<section class="card"><h3>${esc(c.name)} has no sheet ye
 // =============================================================
 function builder(c) {
   const b = c.build;
+  if (b.step === 'story' && ST.tables() && b.story) return storyPage(c);
   const d = B.derive(b);
   const bad = B.problems(b, d);
   const step = STEPS.some(([id]) => id === b.step) ? b.step : 'race';
@@ -88,7 +93,7 @@ function builder(c) {
 // ---------- 1. race ----------
 function raceStep(c, b) {
   const rows = B.book().highLevel || [];
-  return `<section class="card">
+  return `${storyEntry(b)}<section class="card">
     <label>Experience<select data-swb="high">
       ${option('', 'Brand-new adventurer', !b.high)}
       ${rows.map((h) => option(h.level, `Experienced: about level ${h.level}`, b.high === h.level)).join('')}</select></label>
@@ -202,7 +207,7 @@ function featStep(c, b, d) {
   </section>
   <section class="card"><h3>Languages</h3>
     <p>${lang.list.map((l) => `${esc(l.name)} <span class="muted small">${l.speak && l.write ? 'speak, write' : l.speak ? 'speak' : 'write'}</span>`).join('<br>')}</p>
-    ${d.race?.askLanguage ? `<label>Parents' language<select data-swb="home">${option('', 'Choose…', !b.home)}${d.race.askLanguage.map((n) => option(n, n, b.home === n)).join('')}</select></label>` : ''}
+    ${d.race?.askLanguage ? `<label>Parents' language<select data-swb="home">${option('', 'Choose…', !b.home)}${[...new Set([...d.race.askLanguage, b.home])].filter(Boolean).map((n) => option(n, n, b.home === n)).join('')}</select></label>` : ''}
     ${lang.open.map((o) => `<h4>${esc(o.cls)}: ${o.count} ${o.either ? 'to speak or write' : 'to speak'}</h4>${Array.from({ length: o.count }, (_, i) => {
     const p = o.picks[i] || {};
     return `<div class="row"><select class="grow" aria-label="${esc(o.cls)} language ${i + 1}" data-swb="lang" data-cls="${esc(o.cls)}" data-i="${i}">${option('', 'Choose…', !p.name)}${all.filter((l) => o.either || l.speak).map((l) => option(l.name, l.name, p.name === l.name)).join('')}</select>
@@ -211,7 +216,7 @@ function featStep(c, b, d) {
     <details class="help"><summary>About the languages</summary>${all.map((l) => `<p class="small"><b>${esc(l.name)}</b> <span class="muted">${l.speak && l.write ? 'spoken and written' : l.speak ? 'spoken only' : 'written only'}${l.by ? ` · ${esc(l.by)}` : ''}</span><br>${para(l.text)}</p>`).join('')}</details>
   </section>
   ${d.cls.filter((k) => k.learn).map((k) => {
-    return `<section class="card"><h3>${esc(k.learn.what)}: ${learnCount(k.name, d)} to learn</h3>
+    return `<section class="card"><h3>${esc(k.learn.what)}: ${B.learnCount(k.name, d)} to learn</h3>
       ${L.library() ? `<button class="wide" data-act="swbLearn" data-cls="${esc(k.name)}">Choose from the library</button>` : ''}
       <textarea rows="3" data-swb="learned" data-cls="${esc(k.name)}" placeholder="One per line. See ${esc(k.learn.src)}">${esc(b.learned?.[k.name] || '')}</textarea></section>`;
   }).join('')}`;
@@ -378,9 +383,12 @@ function finishStep(c, b, d) {
     ${bad.map(([step, text, soft]) => `<div class="row spread"><span class="${soft ? 'muted' : 'warn'} small">${esc(text)}</span><button class="chip" data-act="swbStep" data-id="${step}">Go</button></div>`).join('')}
     ${bad.length ? '<p class="muted small">You can finish anyway and come back later.</p>' : ''}
     <label class="toggle"><input type="checkbox" data-act="swbFree" ${b.free ? 'checked' : ''}> Let me break the rules <span class="muted small">(blocked choices become warnings)</span></label></section>
+  ${b.done ? '' : storyEntry(b)}
   <section class="card"><h3>About ${esc(c.name)}</h3>
+    ${ST.tables() ? `<div class="chip-row"><button class="chip" data-act="styNames">🎲 Name ideas</button><button class="chip" data-act="styPersonality">🎲 Personality</button><button class="chip" data-act="styBond">🎲 Tie to another character</button><button class="chip" data-act="styFaith">🎲 Faith</button></div>` : ''}
     <div class="sw-fields">${INFO.map(([k, l]) => `<label>${l}<input type="text" data-swb="info" data-key="${k}" value="${esc(b.info[k] || '')}"></label>`).join('')}</div>
     <label>Looks<textarea rows="2" data-swb="info" data-key="looks">${esc(b.info.looks || '')}</textarea></label>
+    ${ST.tables() ? PERSONALITY.map(([k, l]) => `<label>${l}<textarea rows="2" data-swb="info" data-key="${k}">${esc(b.info[k] || '')}</textarea></label>`).join('') : ''}
     <label>Story<textarea rows="4" data-swb="info" data-key="story">${esc(b.info.story || '')}</textarea></label></section>`;
 }
 
@@ -406,6 +414,7 @@ function sheetPage(c) {
   return `
   ${ui.results.swordworld ? resultCard(ui.results.swordworld) : ''}
   ${vitals(c)}
+  ${graceCard(c)}
   <section class="card"><div class="row spread"><h3>${esc(c.name)}</h3><button class="chip" data-act="renamePc">Rename</button></div>
     <p>${esc(d.race?.name || 'No race')}, level ${d.level}<br><span class="muted">${esc(classText(b))}</span></p>
     ${bad.length ? `<p class="warn small">${bad.length} thing${bad.length > 1 ? 's' : ''} to check. ${editChip('finish', 'Show')}</p>` : ''}
@@ -431,7 +440,7 @@ function sheetPage(c) {
   <section class="card"><div class="row spread"><h3>Gear</h3>${editChip('gear')}</div>
     ${b.gear.map((g) => { const item = B.itemOf(g); return `<details class="ref"><summary>${esc(item.name)}${g.qty > 1 ? ` ×${g.qty}` : ''}${g.eq ? ` <span class="muted small">${g.eq === true ? 'in use' : esc(g.eq)}</span>` : ''}</summary>${itemBody(item)}<button class="chip" data-act="swbSell" data-id="${g.uid}">Use up, sell or remove</button></details>`; }).join('') || '<p class="muted small">Nothing yet.</p>'}</section>
   <section class="card"><div class="row spread"><h3>About</h3>${editChip('finish')}</div>
-    <p class="small">${b.bg ? `Background: ${esc(b.bg.name)}<br>` : ''}${INFO.filter(([k]) => b.info[k]).map(([k, l]) => `${l}: ${esc(b.info[k])}<br>`).join('')}</p>
+    <p class="small">${b.bg ? `Background: ${esc(b.bg.name)}<br>` : ''}${[...INFO, ...PERSONALITY].filter(([k]) => b.info[k]).map(([k, l]) => `${l}: ${esc(b.info[k])}<br>`).join('')}</p>
     ${b.info.looks ? `<p>${para(b.info.looks)}</p>` : ''}${b.info.story ? `<p>${para(b.info.story)}</p>` : ''}
     <button class="wide" data-act="swbSend">📤 Send sheet to Obsidian${b.sentAt && !OB.needsSend(b) ? ' <span class="muted small">(up to date)</span>' : ''}</button>
     <p class="muted small">Goes to ${esc(OB.characterPath(c))}, a note the app rewrites each time. Your own sheet notes are never touched.</p>
@@ -456,7 +465,7 @@ function openLearn(cls) {
   const draw = () => {
     const have = lines(b.learned?.[cls]);
     const known = new Set(have.map((n) => L.byName(cls, n)?.id));
-    el.querySelector('#swb-learn-n').innerHTML = `Chosen: <b>${have.length}</b> of ${learnCount(cls, B.derive(b))}`;
+    el.querySelector('#swb-learn-n').innerHTML = `Chosen: <b>${have.length}</b> of ${B.learnCount(cls, B.derive(b))}`;
     const open = new Set([...box.querySelectorAll('details[open]')].map((x) => x.dataset.id));
     box.innerHTML = L.search({ cls, max: level }).map((r) => `<details class="ref" data-id="${esc(r.id)}" ${open.has(r.id) ? 'open' : ''}><summary><span class="row spread swb-buy"><span><b>${esc(L.mark(r.of))}${esc(r.name)}</b> <span class="muted small">level ${r.lvl}</span></span><button class="chip ${known.has(r.id) ? 'primary' : ''}" data-learn="${esc(r.id)}">${known.has(r.id) ? '✓ Learned' : 'Learn'}</button></span><span class="small">${esc(r.sum || '')}</span></summary>${entryBody(r.of)}</details>`).join('') || '<p class="muted">Nothing at this level.</p>';
   };
@@ -473,12 +482,6 @@ function openLearn(cls) {
     draw(); emit();
   });
 }
-/** How many a class may know: one per level, plus feats. */
-const learnCount = (cls, d) => {
-  const k = d.cls.find((x) => x.name === cls);
-  return k.learn.perLevel * k.level + d.known.reduce((n, f) => n + (B.featById(f.id).fx || []).filter((e) => e.stat === 'learn' && e.class === cls).reduce((a, e) => a + e.n, 0), 0);
-};
-
 /** Where a number comes from, with room for a change by hand. */
 function openStat(key) {
   const c = SW.pc(); const b = c.build;

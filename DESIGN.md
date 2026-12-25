@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.8 (Sword World library)
+**Version:** 0.8.9 (Sword World story creation)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -51,6 +51,8 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/views/swrolls.js` | Roll helpers and result card shared by the Rolls screen and the character sheet |
 | `js/swlibrary.js` | Library data and search: classes, races, spells, techniques, songs, evocations, stunts, feats, items |
 | `js/views/swlibrary.js` | Library screens: class and race pages, searchable lists, casting a spell |
+| `js/swstory.js` | Story creation rules: rolling a life, level 4 start, gear sets, names, personality, Sword's Grace |
+| `js/views/swstory.js` | Story creation page, the choosers, name ideas, Sword's Grace card |
 | `js/swmonsters.js` | Monster library: import, search, Monster Knowledge, typical numbers by level |
 | `js/views/swmonsters.js` | Monsters screen: list, monster page, knowledge roll, creator |
 | `js/swbuilder.js` | Character builder rules: choices → every number, feats, gear, filling the Rolls screen |
@@ -396,7 +398,19 @@ A fourth part of the Sword World tab (📚 Library), under the same Settings tog
 - **Sheet:** learned techniques, songs, stunts and evocations open their full text when the name matches; each magic class links to its spells.
 - **Casting** pays the printed MP cost, then rolls. Costs that vary are asked. Feats and gear that change the cost are not counted.
 - **Not included:** mount data, and which god or fairies a character has (every spell of the class is listed; filter by god or element).
-- **Next:** 0.8.9 story creation, 0.8.10 planner, then one release per extra book.
+
+## v0.8.9 — Sword World story creation
+An optional way through the builder, under the same Settings toggle. Rules in `js/swstory.js`, screens in `js/views/swstory.js`.
+- **Data (global):** `state.sw.story`, from the private file's `story` key; each import replaces it. Without it nothing new shows.
+- **Data (per campaign):** `build.story` (every choice, as row numbers, so it can be reopened), `build.info.creed/pride/bond`,
+  `pc.grace` = `{ spent, armed }`, and the switch `swPlay.grace`. Older characters need no change.
+- **Flow:** type, race, life (home, childhood, event, youth, event, coming of age, reason), level 4 extras, gear. `make(story, old)` writes an ordinary
+  `build`, so the sheet, level up and export work as before. Making it again replaces the sheet after asking.
+- **Tables decide each other:** the childhood's tendency picks the coming of age table, and barred youth classes are rolled again. Changing a type or race clears what no longer fits.
+- **Level 4** uses the core higher start for growth, money, reputation and shards. A feat can't be learned twice.
+- **Gear sets** are priced from the item list. Going over budget is allowed, as the book does: it shows as money owed.
+- **Sword's Grace** is off until turned on. Once per session: +4 before an own check (kept if it fails) or +2 after seeing another character's. `endSession` gives it back.
+- **Next:** 0.8.10 planner and compare, then one release per extra book.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

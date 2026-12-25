@@ -217,6 +217,7 @@ export function characterNote(c) {
       ...(b.ledger || []).filter((l) => l.session).map((l) => `- ${new Date(l.ts).toISOString().slice(0, 10)} ${l.what}: ${l.xp || 0} XP`),
     ]),
     ...section('About', info.map(([k, v]) => `- **${k}:** ${v}`)),
+    ...section('Personality', [['Creeds', b.info.creed], ['Pride or obsession', b.info.pride], ['Ties', b.info.bond]].filter(([, v]) => text(v)).map(([k, v]) => `- **${k}:** ${text(v).replace(/\n+/g, '; ')}`)),
     ...(text(b.info.looks) ? ['### Looks', text(b.info.looks), ''] : []),
     ...(text(b.info.story) ? ['### Story', text(b.info.story), ''] : []),
   ].join('\n').replace(/\n{3,}/g, '\n\n');

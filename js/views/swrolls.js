@@ -10,6 +10,7 @@ import { ui, emit, save } from '../state.js';
 import { addLog } from '../log.js';
 import { esc, toast, askText } from '../ui.js';
 import * as SW from '../swordworld.js';
+import * as ST from '../swstory.js';
 
 const dice = (r) => `[${r.dice[0]}, ${r.dice[1]}]`;
 
@@ -21,8 +22,25 @@ export function resultCard(r, empty = 'Tap a weapon or check to roll.') {
     <div class="big-number">${r.big}</div>
     ${r.answer ? `<div class="answer ${r.good ? 'yes' : 'no'}">${esc(r.answer)}</div>` : ''}
     <div class="breakdown">${r.lines.map(esc).join('<br>')}</div>
+    ${graceButtons(r)}
     ${w && (w.power == null || SW.powerRow(w.power)) ? `<button class="primary wide" data-act="dmg" data-id="${w.id}">💥 Roll damage</button>` : ''}
   </section>`;
+}
+
+/** Ways Sword's Grace can still change the check on screen (Character Building Book p. 70). */
+function graceButtons(r) {
+  if (!r.check || !ST.graceOn() || r.check.auto) return '';
+  // Without a target number the app can't tell whether the check failed.
+  if (r.check.asked) return `<button class="chip" data-act="graceKeep">It failed: keep Sword's Grace</button>`;
+  if (r.check.graced || r.good === true) return '';
+  return SW.play().pcs.filter((x) => x.id !== r.check.pc && ST.graceReady(x)).map((x) => `<button class="chip" data-act="graceHelp" data-id="${esc(x.id)}">+${ST.GRACE_OTHER} from ${esc(x.name)}</button>`).join('');
+}
+
+/** Use an armed Sword's Grace: returns the bonus for this check. */
+export const takeGrace = (c) => (ST.graceReady(c) && c.grace?.armed ? ST.GRACE_OWN : 0);
+/** After the check: a failure doesn't use it up. */
+export function endGrace(c, bonus, r) {
+  if (bonus) ST.setGrace(c, { armed: false, spent: r.success !== false });
 }
 
 /** Put a result on screen and in the log. */
@@ -34,28 +52,54 @@ export function show(result) {
 
 const XP_LINE = `Double 1s: +${SW.XP_PER_FAIL} XP`;
 
-export function showCheck(name, r, { sv, mod, target, kind }, weaponId) {
+export function showCheck(name, r, { sv, mod = 0, target, kind }, weaponId, grace = 0, death = false) {
   const what = kind === 'contest' ? 'Evasion' : 'target';
   const answer = r.auto === 'failure' ? 'Automatic failure'
     : r.auto === 'success' ? 'Automatic success'
       : r.success == null ? '' : weaponId ? (r.success ? 'Hit' : 'Miss') : (r.success ? 'Success' : 'Failure');
   const lines = [`${dice(r)} ${SW.signed(sv)}${mod ? ` ${SW.signed(mod)}` : ''}${r.auto === 'success' ? ' +5 (double 6s)' : ''}${target == null ? '' : ` vs ${weaponId ? what : 'target'} ${target}`}`];
   if (r.auto === 'failure') lines.push(XP_LINE);
+  if (grace) lines.push(`Sword's Grace: +${grace}`);
   show({
+    check: { pc: SW.pc().id, name, dice: r.dice, auto: r.auto, opts: { sv, mod, target, kind }, weapon: weaponId, death, graced: !!grace, asked: grace === ST.GRACE_OWN && r.success == null },
     label: name, big: r.value, answer, good: r.success, lines,
     weaponId: weaponId && r.success !== false ? weaponId : null,
   });
 }
 
-export function doCheck(name, sv, kind, { mod = 0, target = null } = {}) {
-  const opts = { sv, kind, mod, target };
-  showCheck(name, SW.rollCheck(SW.pc(), opts), opts);
+export function doCheck(name, sv, kind, { mod = 0, target = null } = {}, weaponId = null) {
+  const c = SW.pc();
+  const grace = takeGrace(c);
+  const opts = { sv, kind, mod: mod + grace, target };
+  const r = SW.rollCheck(c, opts);
+  endGrace(c, grace, r);
+  showCheck(name, r, opts, weaponId, grace);
 }
 
 export function rollHit(w, { mod = 0, target = null } = {}) {
-  const opts = { sv: w.acc, kind: 'contest', mod, target };
-  showCheck(`${w.name}: Accuracy`, SW.rollCheck(SW.pc(), opts), opts, w.id);
+  doCheck(`${w.name}: Accuracy`, w.acc, 'contest', { mod, target }, w.id);
 }
+
+export const actions = {
+  /** Another character helps after seeing the result: +2, no second roll. */
+  graceHelp: (el) => {
+    const k = ui.results.swordworld.check;
+    const helper = SW.play().pcs.find((x) => x.id === el.dataset.id);
+    const opts = { ...k.opts, mod: k.opts.mod + ST.GRACE_OTHER };
+    const r = SW.judge(k.dice, opts);
+    ST.setGrace(helper, { spent: true, armed: false });
+    const c = SW.play().pcs.find((x) => x.id === k.pc);
+    if (k.death && r.success && c.build?.now) c.build.now.dead = false;
+    showCheck(k.name, r, opts, k.weapon, ST.GRACE_OTHER);
+    save('swPlay'); emit();
+  },
+  graceKeep: () => {
+    const k = ui.results.swordworld.check;
+    k.asked = false;
+    ST.setGrace(SW.play().pcs.find((x) => x.id === k.pc), { spent: false });
+    emit();
+  },
+};
 
 export async function rollDmg(w, { bonus = 0, defense = 0, critMod = 0, lethal = false } = {}) {
   let { power } = w;

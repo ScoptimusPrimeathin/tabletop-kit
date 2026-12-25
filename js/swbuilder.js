@@ -90,6 +90,7 @@ export function newBuild() {
     attackWith: {},    // { uid: class } when you don't want the best one
     info: {},          // name-tag details: gender, age, looks, story…
     hidden: [],        // Rolls entries you deleted, so they stay gone
+    // story: the life story it was made from, see swstory.js
     // now, ledger, used, floor, scars: added in play, see swplay.js
   };
 }
@@ -250,6 +251,13 @@ export function featChoices(b, feat) {
   return [];
 }
 export const featName = (f, pick) => (f.pick ? f.name.replace('**', pick || '…') : f.name);
+
+/** How many techniques, songs, stunts or evocations a class may know: one per level, plus feats. */
+export function learnCount(name, d) {
+  const k = d.cls.find((x) => x.name === name);
+  if (!k?.learn) return 0;
+  return k.learn.perLevel * k.level + d.known.reduce((n, f) => n + (featById(f.id).fx || []).filter((e) => e.stat === 'learn' && e.class === name).reduce((a, e) => a + e.n, 0), 0);
+}
 
 // ---------- languages ----------
 /** Every language: [{ name, speak, write, from }], plus open picks per class. */
