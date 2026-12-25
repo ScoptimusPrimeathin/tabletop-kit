@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.15 (Sword World Druid, Daemonologist and Daemons)
+**Version:** 0.8.16 (Sword World Outlaw Profile: Vagrants, four races, 17 character types)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -490,7 +490,18 @@ Under the same Settings toggle. Rules in `js/swdaemon.js` and `js/swbuilder.js`,
 - **Casting in heavy or metal armor** is now counted for every class whose data has `armorPenalty`. Magic Power never goes below 0, and the sheet says why a number is lower.
 - **Spells with a 2d table** roll on their own table and add Magic Power, not the Power Table.
 - **Not included:** golems and familiars, race changes for playing humanoid monsters, and the natural history chapter.
-- **Next:** one release per book (Outlaw Profile, Abyss Breaker, Arcane Relic), a Bibliomancer from the preview, then planner and compare.
+
+## v0.8.16 — Sword World Outlaw Profile
+Under the same Settings toggle. Rules in `js/swstory.js`, `js/swbuilder.js` and `js/swforms.js`. All book data is in the private file.
+- **Data (global):** `state.sw.story2`, a second set of life-story tables beside `state.sw.story`. It is a separate field, so older app versions accept the newer file.
+  Importing a file without it removes it, and the app then works as in 0.8.15.
+- **Data (per campaign):** the story draft gains `main` and `vagrant`. A character's `choice` now also holds the kind of race. Older characters need no change.
+- **Two books of types.** Each type uses the tables of its own book. The newer book also adds races to the older types (`addRaces`), and those races use its tables.
+- **Kinds of a race** (`race.kinds`): what `choice` adds to the race. Always read a character's race with `B.raceOf(b)`, not `B.raceById(b.race)`, when its skills or bonuses matter.
+- **Race bonuses that grow** are in `fxAt`, by adventurer level. The largest one reached counts.
+- **States with the same `only`** can't be on together. Turning one on turns the other off.
+- **Vagrant** in the story sets `build.vagrant`, the same switch the builder has. It opens other reasons to leave and, on some rows, a Vagrant feat instead of the usual one.
+- **Next:** one release per book (Abyss Breaker, Arcane Relic), a Bibliomancer from the preview, then planner and compare.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

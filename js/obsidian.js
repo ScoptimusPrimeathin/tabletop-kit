@@ -183,7 +183,7 @@ export function characterNote(c) {
   const text = (s) => String(s || '').trim();
   const cell = (s) => String(s).replace(/\|/g, '\\|');
   const section = (title, lines) => (lines.length ? [`## ${title}`, ...lines, ''] : []);
-  const info = [['Gender', b.info.gender], ['Age', b.info.age], ['Faith', b.info.god], ['Background', b.bg?.name], ['Regional dialect', b.info.dialect]].filter(([, v]) => v);
+  const info = [['Gender', b.info.gender], ['Age', b.info.age], ['Faith', b.info.god], ['Background', b.bg?.name], ['Guild', b.vagrant && 'Vagrant, not a member'], ['Regional dialect', b.info.dialect]].filter(([, v]) => v);
   return [
     '---',
     'tabletop-kit: character',
@@ -199,7 +199,7 @@ export function characterNote(c) {
     '---',
     `# ${c.name}`, '',
     OWNED('character'), '',
-    `*${d.race?.name || ''}, level ${d.level}: ${classes}*`, '',
+    `*${d.race?.name || ''}${d.race?.kind ? ` (${d.race.kind})` : ''}, level ${d.level}: ${classes}*`, '',
     ...(SWF.inForm(b) && b.now?.form ? [`Now in ${SWF.formOf(b).name}${SWF.formOf(b).main ? `. The numbers are those of the ${SWF.formOf(b).main.name}` : ''}.`, ''] : []),
     `| ${SWB.ABILITIES.map(([, n]) => n).join(' | ')} |`,
     `|${' --- |'.repeat(6)}`,

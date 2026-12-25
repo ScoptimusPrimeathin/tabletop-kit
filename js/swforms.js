@@ -1,5 +1,5 @@
 // =============================================================
-// swforms.js — Sword World Barbarous characters (v0.8.12)
+// swforms.js — Sword World Barbarous characters (v0.8.16)
 // -------------------------------------------------------------
 // Transformations, bodies with several sections, Infusions of the
 // Heritor class, unique skills, and a Drake's magic sword. No screen
@@ -13,6 +13,7 @@
 //                form   = { name, ability, actions, strip, full, always,
 //                           main, parts: [section], fx }
 //                states = things you switch on, such as flying
+//                kinds  = what each option of `choose` adds to the race
 //                choose, sword, skills, innate, places, cap, dodge
 //              Library entries of kind 'infusion' (numbers in `fx`)
 //              and 'unique' (one entry per skill, with `ranks`).
@@ -37,7 +38,7 @@ import { uid } from './rng.js';
 
 const RANKS = ['B', 'A', 'S', 'SS'];
 export const data = () => B.book()?.barbarous || null;
-const race = (b) => B.raceById(b.race);
+const race = (b) => B.raceOf(b);
 export const heritor = (b) => b.classes.Heritor || 0;
 const byLevel = (list, level) => (list || []).filter((x) => (x.level ?? x[0]) <= Math.max(1, level)).pop();
 const add = (list, key) => list.reduce((n, x) => n + (x?.[key] || 0), 0);
@@ -180,7 +181,14 @@ export function states(b) {
     return { ...s, why, on: !!b.now?.on?.[s.id] && !why, fx: byLevel(s.at, B.adventurerLevel(b)).fx };
   });
 }
-export function setState(b, id, on) { const n = now(b); n.on = { ...n.on, [id]: on }; }
+/** Switch something on or off. States with the same `only` exclude each other. */
+export function setState(b, id, on) {
+  const n = now(b);
+  const all = race(b)?.states || [];
+  const only = all.find((s) => s.id === id)?.only;
+  const off = on && only ? Object.fromEntries(all.filter((s) => s.only === only).map((s) => [s.id, false])) : {};
+  n.on = { ...n.on, ...off, [id]: on };
+}
 
 /** Effects on the character's own numbers (the Main Section): [[label, fx]]. */
 export function extraFx(b) {
@@ -221,7 +229,11 @@ export function mainWeapons(b) {
 /** Weapons a race grows by itself, with their own bonuses. */
 export function grownWeapons(b) {
   const w = byLevel(race(b)?.innate, B.adventurerLevel(b));
-  return w ? [{ uid: w.id, id: w.id, eq: true, plus: { acc: w.acc, dmg: w.dmg, name: race(b).name } }] : [];
+  if (!w) return [];
+  // `ranks`: the weapon itself gets better with Weapon Proficiency A and S for Wrestling.
+  const has = (rank) => B.resolveFeats(b).known.some((k) => k.id === `weapon-proficiency-${rank}` && k.pick === 'Wrestling');
+  const id = w.ranks ? w.ranks[has('s') ? 2 : has('a') ? 1 : 0] : w.id;
+  return [{ uid: id, id, eq: true, plus: { acc: w.acc, dmg: w.dmg, name: race(b).name } }];
 }
 
 // ---------- the other sections (p. 54–57) ----------
@@ -328,8 +340,8 @@ export function uniques(b, d = B.derive(b)) {
     const base = (x) => (x.cls ? b.classes[x.cls] || 0 : d.level) + d.mods[x.stat];
     const known = e.ranks.filter((x) => (x.inf ? knows(b, x.inf) : x.adv ? d.level >= x.adv
       : e.eye && x.rank !== 'B' ? knows(b, `Enhanced Evil Eye ${x.rank}/**`, e.eye) : true));
-    // An Evil Eye may be used at any rank you know; other skills are simply replaced by the better one.
-    const ranks = (e.eye ? known : known.slice(-1)).map((x) => ({
+    // An Evil Eye (and a skill marked `keepAll`) may be used at any rank you know; others are simply replaced by the better one.
+    const ranks = (e.eye || e.keepAll ? known : known.slice(-1)).map((x) => ({
       ...x, sv: e.sv && !e.noRoll ? base(e.sv) + plus + (x.sv || 0) : null, extra: x.dmg ? base(x.dmg) : 0,
       mp: knows(b, 'Evil Eye Free MP/**', e.eye) ? 0 : knows(b, 'Evil Eye Half MP/**', e.eye) && e.eye ? Math.ceil(x.mp / 2) : x.mp,
     }));

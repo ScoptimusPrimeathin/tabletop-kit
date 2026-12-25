@@ -42,7 +42,7 @@ export function formCard(c) {
     ${states.map((s) => `<label class="toggle"><input type="checkbox" data-act="swfState" data-id="${esc(s.id)}" ${s.on ? 'checked' : ''} ${s.why ? 'disabled' : ''}><span>${esc(s.name)} <span class="muted small">${esc([s.why || s.fx.map(fxText).join(', '), s.text].filter(Boolean).join('. '))}</span></span></label>`).join('')}
   </section>`;
 }
-const FX = { eva: 'Evasion', acc: 'Accuracy', def: 'Defense', dmg: 'Damage' };
+const FX = { fort: 'Fortitude', will: 'Willpower', eva: 'Evasion', acc: 'Accuracy', def: 'Defense', dmg: 'Damage' };
 const fxText = (e) => `${FX[e.stat] || e.stat} ${signed(e.n)}`;
 
 /** Numbers and attacks of every section besides the main one. */
@@ -72,10 +72,15 @@ const costText = (r) => (r.mp && !r.each ? ` (${r.mp} MP)` : '');
 const btn = (act, e, i, label, cls = '') => `<button class="chip ${cls}" data-act="${act}" data-id="${esc(e.id)}" data-i="${i}">${label}</button>`;
 
 // ---------- in the builder ----------
+/** What each kind of a race adds, such as a Weakling's parents. */
+export const kindText = (r, only = '') => Object.entries(r?.kinds || {}).filter(([n]) => !only || n === only).map(([name, k]) => `<h4>${esc(name)}</h4>
+  <p class="small">${esc([k.fx.filter((e) => e.stat.length === 3 && e.stat !== 'dmg').map((e) => `${B.ABILITIES.find(([a]) => a === e.stat)[1]} ${signed(e.n)}`).join(', '), `Weak Point: ${k.weak}`].join('. '))}</p>
+  ${k.abilities.map((a) => `<p class="small"><b>${esc(a.name)}</b><br>${para(a.text)}</p>`).join('')}
+  ${(k.enhanced || []).map((a) => `<p class="small muted"><b>From level ${a.level}: ${esc(a.name)}</b><br>${para(a.text)}</p>`).join('')}`).join('');
 /** A choice the race makes at creation, such as an Arbor's fire. */
 export const chooseField = (b) => {
   const r = B.raceById(b.race);
-  return r?.choose ? `<section class="card"><h3>${esc(r.choose.name)}</h3><label>Choose one, for good<select data-swb="choice">${option('', 'Choose…', !b.choice)}${r.choose.options.map((o) => option(o, o, b.choice === o)).join('')}</select></label></section>` : '';
+  return r?.choose ? `<section class="card"><h3>${esc(r.choose.name)}</h3><label>Choose one, for good<select data-swb="choice">${option('', 'Choose…', !b.choice)}${r.choose.options.map((o) => option(o, o, b.choice === o)).join('')}</select></label>${b.choice ? kindText(r, b.choice) : ''}</section>` : '';
 };
 
 export function swordCard(b) {

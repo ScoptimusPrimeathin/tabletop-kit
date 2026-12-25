@@ -206,7 +206,7 @@ export const actions = {
       const { added, kept } = importMonsters(Array.isArray(file.monsters) ? file.monsters : []);
       const built = SWB.importBuilder(file.builder);
       const entries = importLibrary(file.library);
-      const lives = ST.importStory(file.story);
+      const lives = ST.importStory(file.story, file.story2);
       const more = importExtras(file.extras);
       if (!rows && !added && !kept && !built && !entries && !lives && !more) throw new Error('Nothing to import in that file.');
       toast(`${rows} Power rows, ${added} monsters${kept ? ` (kept ${kept} you changed)` : ''}${built ? `, ${built.classes} classes, ${built.feats} feats, ${built.gear} items` : ''}${entries ? `, ${entries} spells and techniques` : ''}${lives ? ', life story tables' : ''}${more ? ', optional rules' : ''}`);
