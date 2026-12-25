@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.6 (general random tables)
+**Version:** 0.8.7 (Sword World level up and play)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -46,6 +46,9 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/views/apoplay.js` | Apothecaria Play and Setup screens (`data-change` fields → `onPlayChange`) |
 | `js/swordworld.js` | Sword World 2.5 rules: 2d checks, damage with critical chains, Power rows (user-supplied), characters |
 | `js/views/swordworld.js` | Sword World tab: attack, checks, 50 XP failures, Power rows and import |
+| `js/swplay.js` | Characters in play: HP/MP, rest, Death Checks, session rewards, rank, soulscars, selling |
+| `js/views/swplay.js` | HP/MP card, rest and end-of-session sheets, growth and rewards card |
+| `js/views/swrolls.js` | Roll helpers and result card shared by the Rolls screen and the character sheet |
 | `js/swmonsters.js` | Monster library: import, search, Monster Knowledge, typical numbers by level |
 | `js/views/swmonsters.js` | Monsters screen: list, monster page, knowledge roll, creator |
 | `js/swbuilder.js` | Character builder rules: choices → every number, feats, gear, filling the Rolls screen |
@@ -369,7 +372,19 @@ A third part of the Sword World tab (📜 Characters), under the existing Settin
 - **Obsidian:** one-way, app-owned note `Characters/<name> (app sheet)`; folder set per campaign (`vault.characterFolder`). Also in the zip export.
 - **Rules assumed:** with Fencer as the only fighting class, half Strength (rounded up) counts for Minimum Strength; with Fighter or Grappler levels too,
   full Strength counts for that class. Feats with a higher version upgrade themselves at the next learning slot. High-level money replaces the 1,200G.
-- **Next:** 0.8.7 level up and play (XP, growth, current HP/MP), 0.8.8 library, 0.8.9 planner, then one release per extra book.
+
+## v0.8.7 — Sword World level up and play
+Rules in `js/swplay.js`, screens in `js/views/swplay.js`, under the same Settings toggle.
+- **Data (per campaign):** new optional fields on `pc.build`. 0.8.6 characters have none of them and open at full HP and MP.
+  - `now`: HP and MP *missing* (so a higher maximum raises both), unconscious, dead, sleep and once-a-day recoveries used today.
+  - `ledger`: one line per session, reward or payment. XP, money, reputation, shards and growths are summed from it, so removing a line undoes it.
+  - `used`: cost of things used up or sold. `floor`: class levels at the last session, which can't be lowered (XP isn't refunded). `scars`: soulscars.
+- **Data (global):** the private file gained `ranks`, `soulscars` and race recovery keys (`rests`, `noSleep`, `convert`). Without them those parts stay hidden.
+- **Level up** reuses the builder's steps. The new-character level limit ends with the first XP earned.
+- **Rolling:** `js/views/swrolls.js` holds what the Rolls screen and the sheet share. Rolls from the sheet use no target number or bonus.
+- **Rules assumed:** items sell for half price, rounded down; money, shards and reputation can go below zero through "Gain or pay" (the app only warns).
+- **Not automatic:** the −1 for missed food or sleep, hourly Death Checks, and what 5 soulscars does beyond the warning.
+- **Next:** 0.8.8 library, 0.8.9 story creation, 0.8.10 planner, then one release per extra book.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

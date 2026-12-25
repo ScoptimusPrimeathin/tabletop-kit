@@ -90,6 +90,7 @@ export function newBuild() {
     attackWith: {},    // { uid: class } when you don't want the best one
     info: {},          // name-tag details: gender, age, looks, story…
     hidden: [],        // Rolls entries you deleted, so they stay gone
+    // now, ledger, used, floor, scars: added in play, see swplay.js
   };
 }
 
@@ -130,6 +131,13 @@ export function pickRace(b, id) {
   b.bg = null; b.sets = []; b.set = null; b.classes = {}; // they all depend on the race
 }
 
+// ---------- since creation (see swplay.js) ----------
+/** Total of one ledger column: 'xp', 'g', 'rep', 'shards' or 'growths'. */
+export const earned = (b, key) => (b.ledger || []).reduce((n, l) => n + (l[key] || 0), 0);
+export const growthsAllowed = (b) => (highRow(b)?.growths || 0) + earned(b, 'growths');
+/** The level 2 limit is only for characters who haven't played yet. */
+const hasPlayed = (b) => (b.ledger || []).some((l) => l.xp > 0);
+
 // ---------- experience ----------
 const track = (name) => book()?.xp[classByName(name)?.track] || [];
 /** XP to go from one class level to another. */
@@ -137,7 +145,7 @@ export const xpCost = (name, from, to) => track(name).slice(from, to).reduce((a,
 export const highRow = (b) => (b.high ? book()?.highLevel?.find((h) => h.level === b.high) || null : null);
 
 export function xp(b) {
-  const pool = (b.bg?.xp || 0) + (highRow(b)?.xp || 0) + (b.adj.xp || 0);
+  const pool = (b.bg?.xp || 0) + (highRow(b)?.xp || 0) + earned(b, 'xp') + (b.adj.xp || 0);
   let spent = 0;
   for (const [name, level] of Object.entries(b.classes)) spent += xpCost(name, b.bg?.classes.includes(name) ? 1 : 0, level);
   return { pool, spent, left: pool - spent };
@@ -149,13 +157,16 @@ export function classBlock(b, name) {
   if (level >= MAX_LEVEL) return `Level ${MAX_LEVEL} is the highest`;
   if (b.free) return '';
   if (raceById(b.race)?.restricted?.includes(name)) return `${raceById(b.race).name} can't learn this`;
-  if (!b.high && level >= NEW_LEVEL_CAP) return `New characters stop at level ${NEW_LEVEL_CAP}`;
+  if (!b.high && !hasPlayed(b) && level >= NEW_LEVEL_CAP) return `New characters stop at level ${NEW_LEVEL_CAP}`;
   if (xpCost(name, level, level + 1) > xp(b).left) return 'Not enough XP';
   return '';
 }
 
+/** Lowest level a class can go back to: spent XP isn't refunded once a session has passed. */
+export const classFloor = (b, name) => Math.max(b.bg?.classes.includes(name) ? 1 : 0, b.free ? 0 : b.floor?.[name] || 0);
+
 export function setClass(b, name, level) {
-  const min = b.bg?.classes.includes(name) ? 1 : 0;
+  const min = classFloor(b, name);
   const n = Math.min(MAX_LEVEL, Math.max(min, level));
   if (n) b.classes[name] = n; else delete b.classes[name];
 }
@@ -270,10 +281,10 @@ export function languages(b) {
 // ---------- gear ----------
 export const unitPrice = (g) => (g.paid ?? itemOf(g).price ?? 0) + (g.implement ? IMPLEMENT_COST : 0);
 export function money(b) {
-  const start = (highRow(b)?.money ?? book()?.startMoney ?? 0) + (b.adj.money || 0);
-  const spent = b.gear.reduce((n, g) => n + unitPrice(g) * (g.qty || 1), 0);
-  const rep = (highRow(b)?.reputation || 0) + (b.adj.reputation || 0);
-  const repSpent = b.gear.reduce((n, g) => n + (itemOf(g).rep || 0) * (g.qty || 1), 0);
+  const start = (highRow(b)?.money ?? book()?.startMoney ?? 0) + earned(b, 'g') + (b.adj.money || 0);
+  const spent = b.gear.reduce((n, g) => n + unitPrice(g) * (g.qty || 1), b.used?.g || 0);
+  const rep = (highRow(b)?.reputation || 0) + earned(b, 'rep') + (b.adj.reputation || 0);
+  const repSpent = b.gear.reduce((n, g) => n + (itemOf(g).rep || 0) * (g.qty || 1), b.used?.rep || 0);
   return { start, spent, left: start - spent, rep, repLeft: rep - repSpent, repSpent };
 }
 
@@ -572,6 +583,11 @@ function attacks(b, d) {
 }
 
 // ---------- the Rolls screen ----------
+/** An attack in the shape swordworld.js rolls with. */
+export const asWeapon = (a) => ({
+  id: `s-${a.key}`, name: a.name, power: a.power, crit: a.crit, extra: a.extra, acc: a.acc, fencer: a.critDown, magic: a.magic,
+});
+
 /**
  * Fill the Rolls screen from the sheet. Entries made here have
  * `from: 'sheet'`. Ones you typed yourself are never touched, ones
@@ -590,9 +606,7 @@ export function syncRolls(c, { reset = false } = {}) {
     });
     return [...fresh, ...kept];
   };
-  c.weapons = merge(c.weapons, d.attacks.filter((a) => !a.why || b.free).map((a) => ({
-    id: `s-${a.key}`, name: a.name, power: a.power, crit: a.crit, extra: a.extra, acc: a.acc, fencer: a.critDown, magic: a.magic,
-  })));
+  c.weapons = merge(c.weapons, d.attacks.filter((a) => !a.why || b.free).map(asWeapon));
   const checks = [
     { id: 's-eva', name: 'Evasion', sv: d.stats.eva.value, kind: 'check' },
     { id: 's-fort', name: 'Fortitude', sv: d.stats.fort.value, kind: 'check' },
@@ -615,9 +629,9 @@ export function problems(b, d = derive(b)) {
   if (!d.level) out.push(['classes', 'Learn at least one class']);
   if (xp(b).left < 0) out.push(['classes', `${-xp(b).left} XP too much spent`]);
   for (const c of d.cls) if (d.race?.restricted?.includes(c.name)) out.push(['classes', `${d.race.name} can't learn ${c.name}`]);
-  const row = highRow(b);
   const grown = b.growth.reduce((n, x) => n + x, 0);
-  if ((row?.growths || 0) !== grown) out.push(['scores', row ? `${grown} of ${row.growths} growths used` : 'Growths are only for higher-level characters']);
+  const allowed = growthsAllowed(b);
+  if (allowed !== grown) out.push(['scores', grown > allowed ? `${grown - allowed} more growth${grown - allowed > 1 ? 's' : ''} than earned` : `${allowed - grown} ability growth${allowed - grown > 1 ? 's' : ''} to roll`]);
   d.slots.forEach((s) => {
     if (!s.feat) out.push(['feats', `Choose a combat feat for level ${s.level}`]);
     else if (s.problems.length) out.push(['feats', `${featName(s.feat, s.choice.pick)} needs ${s.problems.join(', ')}`]);

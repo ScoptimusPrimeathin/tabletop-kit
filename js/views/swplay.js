@@ -1,0 +1,228 @@
+// =============================================================
+// views/swplay.js — a built character in play
+// -------------------------------------------------------------
+// The HP and MP card (on the sheet and the Rolls screen), rest,
+// Death Checks, the end of a session and the list of what was
+// earned. Rules live in ../swplay.js.
+// =============================================================
+
+import { ui, emit } from '../state.js';
+import { addLog } from '../log.js';
+import { esc, toast, sheet, closeSheet, askConfirm, askText } from '../ui.js';
+import * as SW from '../swordworld.js';
+import * as B from '../swbuilder.js';
+import * as P from '../swplay.js';
+import { showCheck } from './swrolls.js';
+
+const { signed, num } = SW;
+const G = (n) => `${Number(n).toLocaleString('en-US')}G`;
+const N = (n) => Number(n).toLocaleString('en-US');
+const done = (c) => { B.touch(c); emit(); };
+const bar = (n, max) => `<span class="swp-bar"><span style="width:${Math.max(0, Math.min(100, max ? 100 * n / max : 0))}%"></span></span>`;
+
+// ---------- HP and MP ----------
+export function vitals(c) {
+  const b = c.build;
+  const v = P.vitals(b);
+  const race = B.raceById(b.race);
+  const state = v.dead ? 'Dead' : v.out ? 'Unconscious' : '';
+  const btn = (act, label, cls = '') => `<button class="chip ${cls}" data-act="${act}">${label}</button>`;
+  return `<section class="card swp-vitals">
+    <div class="swp-line"><b>HP</b><span class="swp-num ${v.hp <= 0 ? 'warn' : ''}">${v.hp} / ${v.maxHp}</span>${bar(v.hp, v.maxHp)}</div>
+    ${v.mp == null ? '' : `<div class="swp-line"><b>MP</b><span class="swp-num">${v.mp} / ${v.maxMp}</span>${bar(v.mp, v.maxMp)}</div>`}
+    ${state ? `<p class="warn"><b>${state}</b></p>` : ''}
+    ${v.dead ? `<div class="chip-row">${btn('swpRevive', 'Bring back')}${btn('swpAlive', "They didn't die")}</div>` : `
+    ${v.out ? `<div class="chip-row">${v.hp <= 0 ? btn('swpDeath', '🎲 Death Check', 'primary') : ''}${btn('swpWake', 'Wake up')}</div>
+      <p class="muted small">${v.hp <= 0 ? 'Roll on falling to 0 or below, each time HP drops further, and every 10 minutes. After an hour you wake with 1 HP.' : 'Healing alone does not wake someone. Use a spell, a potion or First Aid, then tap Wake up.'}</p>` : ''}
+    <div class="row"><input type="number" inputmode="numeric" min="0" data-draft="swpAmt" value="${esc(ui.drafts.swpAmt ?? '')}" placeholder="Amount" aria-label="Amount"></div>
+    <div class="chip-row">${btn('swpHit', 'Physical hit')}${btn('swpHitM', 'Magic hit')}${btn('swpHeal', 'Heal')}
+      ${v.mp == null ? '' : btn('swpSpend', 'Spend MP') + btn('swpGain', 'Regain MP')}
+      ${race?.convert ? btn('swpConvert', `${esc(race.convert)}`) : ''}${btn('swpRest', '😴 Rest')}</div>
+    <p class="muted small">A physical hit subtracts Defense (${B.derive(b).stats.def.value}) for you.</p>`}
+  </section>`;
+}
+
+/** Read the amount box, or complain. */
+function amount() {
+  const n = num(ui.drafts.swpAmt, NaN);
+  if (!(n > 0)) { toast('Type an amount first'); return 0; }
+  ui.drafts.swpAmt = '';
+  return n;
+}
+
+function hit(physical) {
+  const n = amount();
+  if (!n) return;
+  const c = SW.pc();
+  const was = P.vitals(c.build);
+  const r = P.harm(c.build, n, { physical });
+  addLog('track', `${c.name}: ${r.dealt} damage, HP ${r.hp}/${r.maxHp}`, r.hp <= 0 && !was.out ? 'Falls unconscious' : '');
+  toast(r.hp <= 0 ? `${r.dealt} damage. Make a Death Check.` : `${r.dealt} damage`);
+  done(c);
+}
+
+function openRest() {
+  const c = SW.pc(); const b = c.build;
+  const v = P.vitals(b);
+  const gain = (hours) => { const r = P.restored(b, hours); return `+${r.hp} HP${v.mp == null ? '' : `, +${r.mp} MP`}`; };
+  const left = 6 - v.slept;
+  const el = sheet('Rest', `
+    ${P.canSleep(b) ? `<p class="muted small">You need food and a sheltered place with bedding. ${left > 0 ? `${left} hours of sleep can still restore something today.` : 'You have slept enough for today.'}</p>
+      ${[3, 6].map((h) => `<button class="wide" data-sleep="${h}" ${left >= h ? '' : 'disabled'}>Sleep ${h} hours <span class="muted small">${gain(h)}</span></button>`).join('')}`
+    : `<p class="muted small">${esc(B.raceById(b.race).name)} do not need sleep, and recover on their own instead.</p>`}
+    ${P.extraRests(b).map((r) => `<button class="wide" data-extra="${esc(r.name)}" ${v.extra.includes(r.name) ? 'disabled' : ''}>${esc(r.name)} <span class="muted small">${v.extra.includes(r.name) ? 'done today' : gain(r.hours)}</span></button>`).join('')}
+    <button class="wide" data-day>☀️ Start a new day <span class="muted small">(sleep and once-a-day recovery count again)</span></button>
+    <button class="wide" data-full>Set HP and MP to full</button>`);
+  el.addEventListener('click', (e) => {
+    const t = e.target.closest('button');
+    if (!t || t.disabled || t.hasAttribute('data-close')) return;
+    let got = null; let what = '';
+    if (t.dataset.sleep) { got = P.sleep(b, +t.dataset.sleep); what = `slept ${t.dataset.sleep} hours`; }
+    else if (t.dataset.extra) { got = P.extraRest(b, t.dataset.extra); what = t.dataset.extra; }
+    else if (t.hasAttribute('data-day')) { P.newDay(b); toast('A new day'); }
+    else if (t.hasAttribute('data-full')) { P.fullRecovery(b); what = 'back to full HP and MP'; }
+    if (what) { const x = P.vitals(b); addLog('track', `${c.name}: ${what}, HP ${x.hp}/${x.maxHp}${x.mp == null ? '' : `, MP ${x.mp}/${x.maxMp}`}`); }
+    if (got) toast(`Up to +${got.hp} HP${v.mp == null ? '' : `, +${got.mp} MP`}`);
+    closeSheet(); done(c);
+  });
+}
+
+// ---------- after a session ----------
+/** What the character can still do with what they earned. */
+export function progress(c) {
+  const b = c.build;
+  const m = B.money(b);
+  const x = B.xp(b);
+  const grow = B.growthsAllowed(b) - b.growth.reduce((n, y) => n + y, 0);
+  const shards = B.earned(b, 'shards');
+  const r = P.rank(b);
+  const scars = P.soulscars(b);
+  const row = (text, step, label) => `<div class="row spread"><span>${text}</span>${step ? `<button class="chip primary" data-act="swbEdit" data-id="${step}">${label}</button>` : ''}</div>`;
+  return `<section class="card"><h3>Growth and rewards</h3>
+    ${row(`XP to spend: <b>${N(x.left)}</b>`, 'classes', 'Level up')}
+    ${grow > 0 ? row(`Ability growth${grow > 1 ? 's' : ''} to roll: <b>${grow}</b>`, 'scores', '🎲 Grow') : ''}
+    ${B.derive(b).slots.some((s) => !s.feat) ? row('A combat feat to choose', 'feats', 'Choose') : ''}
+    ${row(`Money: <b>${G(m.left)}</b>`, 'gear', 'Shop')}
+    ${m.rep || shards || r.name !== 'None' ? `<p class="small">Reputation: <b>${m.repLeft}</b>${shards ? ` · Sword Shards: <b>${shards}</b>` : ''}${r.known ? ` · Rank: <b>${esc(r.name)}</b>` : ''}</p>` : ''}
+    ${r.next && m.repLeft >= r.next.cost ? `<button class="wide" data-act="swpRank">Rise to ${esc(r.next.name)} <span class="muted small">(${r.next.cost} reputation)</span></button>` : ''}
+    ${scars ? `<p class="small ${P.isLost(b) ? 'warn' : ''}">Soulscars: <b>${scars}</b>${b.scars?.length ? ` · ${esc(b.scars.map((s) => s.text).join(', '))}` : ''}${P.isLost(b) ? '. With 5 or more, the character becomes a Revenant and is lost.' : ''}</p>` : ''}
+    <div class="row"><button class="grow primary" data-act="swpSession">End of session</button><button class="grow" data-act="swpOther">＋ Gain or pay</button></div>
+    ${b.ledger?.length ? `<details class="help"><summary>History (${b.ledger.length})</summary>${[...b.ledger].reverse().map((l) => `<div class="row spread"><span class="small">${new Date(l.ts).toLocaleDateString()} <b>${esc(l.what)}</b><br><span class="muted">${esc(lineText(l))}</span></span><button class="icon-btn" data-act="swpUnpost" data-id="${l.id}" aria-label="Remove ${esc(l.what)}">✕</button></div>`).join('')}</details>` : ''}
+  </section>`;
+}
+const lineText = (l) => [l.xp && `${signed(l.xp)} XP`, l.g && `${l.g > 0 ? '+' : '−'}${G(Math.abs(l.g))}`, l.rep && `${signed(l.rep)} reputation`,
+  l.shards && `${signed(l.shards)} Sword Shards`, l.growths && `${l.growths} growth`].filter(Boolean).join(', ') || 'nothing';
+
+const field = (id, label, value = '', type = 'number') => `<label>${label}<input type="${type}" ${type === 'number' ? 'inputmode="numeric" placeholder="0"' : ''} id="swp-${id}" value="${esc(value)}"></label>`;
+
+function openSession() {
+  const c = SW.pc();
+  const kept = B.earned(c.build, 'shards');
+  const el = sheet('End of session', `
+    ${field('what', 'Name', `Session ${(c.build.ledger || []).filter((l) => l.session).length + 1}`, 'text')}
+    <label>Goal of the session<select id="swp-goal"><option value="met">Reached (1,000 XP)</option><option value="missed">Not reached (500 XP)</option><option value="none">No goal XP</option></select></label>
+    <div class="sw-fields">${field('levels', 'Defeated monsters: levels added up')}${field('xp', 'Other XP')}${field('g', 'Money earned (G)')}${field('rep', 'Other reputation')}</div>
+    <h4>Sword Shards</h4>
+    <div class="sw-fields">${field('shards', 'Found')}${field('sell', `Sell for ${P.SHARD_PRICE}G each`)}${field('donate', 'Donate for 1d reputation each')}</div>
+    <p class="muted small">${kept ? `You kept ${kept} from before. ` : ''}Shards you don't hand in are kept.</p>
+    <label class="toggle"><input type="checkbox" id="swp-growth" checked> One ability growth</label>
+    <p><b id="swp-sum"></b></p>
+    <button class="primary wide" data-ok>Add to ${esc(c.name)}</button>`);
+  const v = (id) => el.querySelector(`#swp-${id}`).value;
+  const read = () => ({ ...Object.fromEntries(['what', 'goal', 'levels', 'xp', 'g', 'rep', 'shards', 'sell', 'donate'].map((k) => [k, v(k)])), growth: el.querySelector('#swp-growth').checked });
+  const sum = () => {
+    const o = read();
+    const total = P.GOAL_XP[o.goal] + Math.max(0, num(o.levels)) * P.XP_PER_MONSTER_LEVEL + (c.fails || 0) * SW.XP_PER_FAIL + num(o.xp);
+    el.querySelector('#swp-sum').textContent = `Total: ${N(total)} XP${c.fails ? ` (with ${c.fails * SW.XP_PER_FAIL} from ${c.fails} automatic failure${c.fails > 1 ? 's' : ''})` : ''}`;
+  };
+  sum();
+  el.addEventListener('input', sum);
+  el.querySelector('[data-ok]').addEventListener('click', () => {
+    let r;
+    try { r = P.endSession(c, read()); } catch (e) { toast(e.message); return; }
+    addLog('track', `${c.name}: ${r.line.what} done, ${lineText(r.line)}`, r.dice.length ? `Sword Shards donated: ${r.dice.join(' + ')} reputation` : '');
+    closeSheet();
+    toast(r.dice.length ? `Shards: ${r.dice.join(' + ')} reputation` : `${N(r.line.xp || 0)} XP added`);
+    done(c);
+  });
+}
+
+function openOther() {
+  const c = SW.pc();
+  const el = sheet('Gain or pay', `<p class="muted small">For anything outside a session: a reward, an inn, a gift, reputation spent. Use a minus sign to pay.</p>
+    ${field('what', 'What for', '', 'text')}
+    <div class="sw-fields">${field('g', 'Money (G)')}${field('xp', 'XP')}${field('rep', 'Reputation')}${field('shards', 'Sword Shards')}${field('growths', 'Ability growths')}</div>
+    <button class="primary wide" data-ok>Save</button>`);
+  // Phone number pads often have no minus key, so these take text.
+  el.querySelectorAll('input[type=number]').forEach((x) => { x.type = 'text'; x.inputMode = 'text'; });
+  const v = (id) => el.querySelector(`#swp-${id}`).value;
+  el.querySelector('[data-ok]').addEventListener('click', () => {
+    const o = Object.fromEntries(['g', 'xp', 'rep', 'shards', 'growths'].map((k) => [k, num(v(k))]));
+    if (!Object.values(o).some(Boolean)) { toast('Type at least one number'); return; }
+    const line = P.post(c.build, { what: v('what').trim() || 'Other', ...o });
+    addLog('track', `${c.name}: ${line.what}, ${lineText(line)}`);
+    closeSheet(); done(c);
+  });
+}
+
+/** Remove an item: used up, sold or bought by mistake. */
+export function openPart(g) {
+  const c = SW.pc();
+  const item = B.itemOf(g);
+  const price = B.unitPrice(g);
+  const many = (g.qty || 1) > 1;
+  const el = sheet(item.name, `${many ? field('qty', `How many of ${g.qty}`, 1) : ''}
+    <button class="wide" data-how="used">Used up or lost <span class="muted small">(no money back)</span></button>
+    <button class="wide" data-how="sold">Sell for half <span class="muted small">(${G(Math.floor(price / 2))}${many ? ' each' : ''})</span></button>
+    <button class="wide" data-how="undo">Undo the purchase <span class="muted small">(${G(price)}${many ? ' each' : ''} back)</span></button>`);
+  el.addEventListener('click', (e) => {
+    const how = e.target.closest('[data-how]')?.dataset.how;
+    if (!how) return;
+    P.part(c.build, g, Math.max(1, num(el.querySelector('#swp-qty')?.value, 1)), how);
+    closeSheet(); done(c);
+  });
+}
+
+// ---------- taps ----------
+export const actions = {
+  swpHit: () => hit(true),
+  swpHitM: () => hit(false),
+  swpHeal: () => { const n = amount(); if (!n) return; const c = SW.pc(); const v = P.heal(c.build, n); addLog('track', `${c.name}: healed ${n}, HP ${v.hp}/${v.maxHp}`); done(c); },
+  swpSpend: () => {
+    const n = amount();
+    if (!n) return;
+    const c = SW.pc();
+    if (!P.spendMp(c.build, n)) toast('Not enough MP');
+    done(c);
+  },
+  swpGain: () => { const n = amount(); if (!n) return; const c = SW.pc(); P.gainMp(c.build, n); done(c); },
+  swpConvert: () => { const n = amount(); if (!n) return; const c = SW.pc(); const got = P.convert(c.build, n); toast(got ? `${got} HP became ${got} MP` : P.conversionsLeft(c.build) <= 0 ? 'Already used today. Rest has a new day button.' : 'That would not leave any HP, or MP is full'); done(c); },
+  swpRest: () => openRest(),
+  swpWake: () => { const c = SW.pc(); P.wake(c.build); done(c); },
+  swpDeath: () => {
+    const c = SW.pc();
+    const r = P.deathCheck(c);
+    showCheck(`${c.name}: Death Check`, r, { sv: r.sv, target: r.target, kind: 'check' });
+    done(c);
+  },
+  swpAlive: () => { const c = SW.pc(); c.build.now.dead = false; done(c); },
+  swpRevive: async () => {
+    const c = SW.pc();
+    const days = await askText('Days since death', '0');
+    if (days == null) return;
+    const s = P.revive(c.build, num(days));
+    addLog('track', `${c.name} is brought back`, s ? `Soulscar roll ${s.total}: +${s.add}, ${s.text}` : '');
+    if (await askConfirm(`${s ? `Soulscar roll ${s.total}: +${s.add}. ${s.text}. ` : ''}Pay ${G(P.REVIVE_COST)} for the ritual?`, 'Pay')) P.post(c.build, { what: 'Resurrection ritual', g: -P.REVIVE_COST });
+    done(c);
+  },
+  swpSession: () => openSession(),
+  swpOther: () => openOther(),
+  swpRank: () => { const c = SW.pc(); const l = P.buyRank(c.build); if (l) { addLog('track', `${c.name}: ${l.what}`); done(c); } },
+  swpUnpost: async (el) => {
+    const c = SW.pc();
+    const l = c.build.ledger.find((x) => x.id === el.dataset.id);
+    if (!(await askConfirm(`Remove "${l.what}" (${lineText(l)})? Its rewards go too.`, 'Remove'))) return;
+    P.unpost(c.build, l.id);
+    done(c);
+  },
+};

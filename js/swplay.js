@@ -1,0 +1,226 @@
+// =============================================================
+// swplay.js — Sword World characters in play (v0.8.7)
+// -------------------------------------------------------------
+// What happens to a built character after creation: losing and
+// regaining HP and MP, falling unconscious, sleeping, and what a
+// session earns. No screen code here.
+//
+//   Campaign : on each character's sheet (pc.build)
+//     now    = { hurt, spent, out, dead, slept, extra: [names] }
+//              hurt/spent are the HP/MP MISSING, so raising the
+//              maximum (level up, new gear) raises what you have.
+//     ledger = [{ id, ts, what, xp, g, rep, shards, growths, rank }]
+//              everything gained or paid since creation. Totals are
+//              added up each time, so deleting a line undoes it.
+//     used   = { g, rep }  what used-up or sold items had cost
+//     floor  = class levels already paid for (XP isn't refunded)
+//
+// Page numbers are Core Rulebook I.
+// =============================================================
+
+import { rollDie, uid } from './rng.js';
+import { num, rollCheck, XP_PER_FAIL } from './swordworld.js';
+import * as B from './swbuilder.js';
+
+export const GOAL_XP = { met: 1000, missed: 500, none: 0 }; // p. 188
+export const XP_PER_MONSTER_LEVEL = 10;                     // p. 384
+export const SHARD_PRICE = 200;                             // p. 361
+export const REVIVE_COST = 10000;                           // p. 185
+const SLEEP_LIMIT = 6;                                      // hours a day that restore anything, p. 184
+const LOST_AT = 5;                                          // soulscars that end a character, p. 186
+
+const now = (b) => (b.now ??= { hurt: 0, spent: 0, out: false, dead: false, slept: 0, extra: [] });
+
+/** Current and maximum HP and MP. MP is null for races without any. */
+export function vitals(b, d = B.derive(b)) {
+  const n = b.now || {};
+  const maxHp = d.stats.hp.value;
+  const maxMp = d.stats.mp.value;
+  return {
+    hp: maxHp - (n.hurt || 0), maxHp,
+    mp: maxMp == null ? null : Math.max(0, maxMp - (n.spent || 0)), maxMp,
+    out: !!n.out, dead: !!n.dead, slept: n.slept || 0, extra: n.extra || [],
+  };
+}
+
+/** Take damage. `defense` is subtracted first for physical hits. */
+export function harm(b, amount, { physical = false } = {}) {
+  const d = B.derive(b);
+  const dealt = Math.max(0, amount - (physical ? d.stats.def.value : 0));
+  const n = now(b);
+  n.hurt = (n.hurt || 0) + dealt;
+  const v = vitals(b, d);
+  if (v.hp <= 0) n.out = true; // p. 138 and 185
+  return { dealt, ...vitals(b, d) };
+}
+
+/** Regain HP, up to the maximum. This alone doesn't wake anyone (p. 185). */
+export function heal(b, amount) {
+  const n = now(b);
+  n.hurt = Math.max(0, (n.hurt || 0) - Math.max(0, amount));
+  return vitals(b);
+}
+
+/** Pay MP. Returns false, and pays nothing, when there isn't enough. */
+export function spendMp(b, amount) {
+  const v = vitals(b);
+  if (v.mp == null || amount > v.mp) return false;
+  now(b).spent = v.maxMp - v.mp + Math.max(0, amount);
+  return true;
+}
+export function gainMp(b, amount) {
+  const v = vitals(b);
+  if (v.mp != null) now(b).spent = Math.max(0, v.maxMp - v.mp - Math.max(0, amount));
+  return vitals(b);
+}
+
+/** Wake up: at 1 HP if still at 0 or below (p. 102, 110, 185). */
+export function wake(b) {
+  const n = now(b);
+  const v = vitals(b);
+  if (v.hp < 1) n.hurt = v.maxHp - 1;
+  n.out = false;
+}
+
+/**
+ * Death Check (p. 110): Adventurer level + Vitality modifier against
+ * how far below 0 HP you are. Double 6s wake you at 1 HP.
+ */
+export function deathCheck(c, bonus = 0) {
+  const b = c.build;
+  const d = B.derive(b);
+  const target = Math.max(0, -vitals(b, d).hp);
+  const r = rollCheck(c, { sv: d.level + d.mods.vit, mod: bonus, target });
+  if (r.auto === 'success') wake(b);
+  else if (!r.success) now(b).dead = true;
+  return { ...r, sv: d.level + d.mods.vit, target };
+}
+
+/** Sleep 3 or 6 hours: 10% of HP and half of MP per 3 hours, rounded up (p. 184). */
+export function restored(b, hours) {
+  const v = vitals(b);
+  return { hp: Math.ceil(v.maxHp * hours / 30), mp: v.maxMp == null ? 0 : Math.ceil(v.maxMp * hours / 6) };
+}
+export function sleep(b, hours) {
+  const n = now(b);
+  const h = Math.min(hours, SLEEP_LIMIT - (n.slept || 0));
+  if (h <= 0) return null;
+  const got = restored(b, h);
+  heal(b, got.hp); gainMp(b, got.mp);
+  n.slept = (n.slept || 0) + h;
+  return got;
+}
+export const canSleep = (b) => !B.raceById(b.race)?.noSleep;
+
+/** A race's own ways to recover, once a day each. */
+export const extraRests = (b) => (B.raceById(b.race)?.rests || []).filter((r) => !r.level || B.adventurerLevel(b) >= r.level);
+export function extraRest(b, name) {
+  const r = extraRests(b).find((x) => x.name === name);
+  const n = now(b);
+  n.extra ??= [];
+  if (!r || n.extra.includes(name)) return null;
+  n.extra.push(name);
+  const got = restored(b, r.hours);
+  heal(b, got.hp); gainMp(b, got.mp);
+  return got;
+}
+export function newDay(b) { const n = now(b); n.slept = 0; n.extra = []; n.converted = 0; }
+export function fullRecovery(b) { b.now = { hurt: 0, spent: 0, out: false, dead: false, slept: 0, extra: [] }; }
+
+/** Runefolk style: turn HP into the same amount of MP, once a day (twice from level 11). */
+export const conversionsLeft = (b) => (B.adventurerLevel(b) >= 11 ? 2 : 1) - (b.now?.converted || 0);
+export function convert(b, amount) {
+  const v = vitals(b);
+  const n = Math.min(amount, v.maxMp - v.mp);
+  if (n <= 0 || n >= v.hp || conversionsLeft(b) <= 0) return 0;
+  now(b).hurt = (b.now.hurt || 0) + n;
+  b.now.converted = (b.now.converted || 0) + 1;
+  gainMp(b, n);
+  return n;
+}
+
+// ---------- soulscars (p. 185–186) ----------
+export const soulscars = (b) => (B.raceById(b.race)?.soulscars || 0) + (b.scars || []).reduce((n, s) => n + s.add, 0);
+export const isLost = (b) => soulscars(b) >= LOST_AT;
+
+/** Come back from the dead after `days` days. */
+export function revive(b, days) {
+  let scar = null;
+  const table = B.book()?.soulscars;
+  if (table && !B.raceById(b.race)?.noSoulscars) {
+    const dice = [rollDie(6), rollDie(6)];
+    const total = dice[0] + dice[1] + Math.max(0, days - 3) + soulscars(b);
+    const row = table.find((r) => total <= r.to);
+    scar = { dice, total, add: row.add, text: row.text };
+    b.scars = [...(b.scars || []), { add: row.add, text: row.text }];
+  }
+  now(b).dead = false;
+  wake(b);
+  return scar;
+}
+
+// ---------- the ledger ----------
+export function post(b, entry) {
+  const line = { id: uid(), ts: Date.now(), ...entry };
+  for (const k of ['xp', 'g', 'rep', 'shards', 'growths']) if (!line[k]) delete line[k];
+  (b.ledger ??= []).push(line);
+  return line;
+}
+export const unpost = (b, id) => { b.ledger = (b.ledger || []).filter((l) => l.id !== id); };
+
+/**
+ * Close a session (p. 188–192, 361, 384).
+ *   goal     'met' | 'missed' | 'none'
+ *   levels   levels of all defeated monsters, added up
+ *   shards   found; `sell` and `donate` say how many go to the Guild
+ * Automatic failures are paid out and set back to 0. One ability
+ * growth comes with every session, whatever happened in it.
+ */
+export function endSession(c, o) {
+  const b = c.build;
+  const have = B.earned(b, 'shards') + num(o.shards);
+  const sell = Math.max(0, num(o.sell)); const donate = Math.max(0, num(o.donate));
+  if (sell + donate > have) throw new Error(`Only ${have} Sword Shard${have === 1 ? '' : 's'} to hand in`);
+  const dice = Array.from({ length: donate }, () => rollDie(6));
+  const parts = {
+    goal: GOAL_XP[o.goal] || 0, monsters: Math.max(0, num(o.levels)) * XP_PER_MONSTER_LEVEL,
+    fails: (c.fails || 0) * XP_PER_FAIL, bonus: num(o.xp),
+  };
+  const line = post(b, {
+    what: o.what?.trim() || 'Session', session: true,
+    xp: parts.goal + parts.monsters + parts.fails + parts.bonus,
+    g: num(o.g) + sell * SHARD_PRICE,
+    rep: num(o.rep) + dice.reduce((n, x) => n + x, 0),
+    shards: num(o.shards) - sell - donate,
+    growths: o.growth === false ? 0 : 1,
+  });
+  c.fails = 0;
+  b.floor = { ...b.classes };
+  return { line, parts, dice };
+}
+
+// ---------- Adventurer Rank (Core II p. 114) ----------
+/** The rank reached, and the next one to pay for (null at the top). */
+export function rank(b) {
+  const list = B.book()?.ranks || [];
+  const got = (b.ledger || []).filter((l) => l.rank).map((l) => list.findIndex((r) => r.name === l.rank));
+  const i = Math.max(-1, ...got);
+  return { name: list[i]?.name || 'None', next: list[i + 1] || null, known: list.length > 0 };
+}
+export function buyRank(b) {
+  const { next } = rank(b);
+  if (!next || B.money(b).repLeft < next.cost) return null;
+  return post(b, { what: `Adventurer Rank: ${next.name}`, rep: -next.cost, rank: next.name });
+}
+
+// ---------- using and selling things ----------
+/** Take away `qty` of an item. how: 'used' | 'sold' (half price) | 'undo' (money back). */
+export function part(b, g, qty, how) {
+  const n = Math.min(qty, g.qty || 1);
+  const each = B.unitPrice(g);
+  if (how !== 'undo') {
+    b.used = { g: (b.used?.g || 0) + each * n, rep: (b.used?.rep || 0) + (B.itemOf(g).rep || 0) * n };
+    if (how === 'sold') post(b, { what: `Sold ${B.itemOf(g).name}${n > 1 ? ` ×${n}` : ''}`, g: Math.floor(each / 2) * n });
+  }
+  if (n >= (g.qty || 1)) b.gear = b.gear.filter((x) => x !== g); else g.qty -= n;
+}
