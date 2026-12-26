@@ -484,3 +484,13 @@ ul.list li span { flex: 1; }
 /* Sword World: Arcane Magic */
 .arc-get { padding: 10px 0; border-top: 1px dashed var(--line); }
 .arc-get .chip-row { align-items: center; margin-top: 6px; }
+
+/* Sword World: plan ahead, compare classes */
+.plan-step { border-bottom: 1px solid var(--line); padding: 4px 0 10px; }
+.plan-step .counter { border-bottom: 0; }
+.plan-step p { margin: 0 0 6px; }
+.cmp-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 10px; }
+.cmp-grid > * { min-width: 0; overflow-wrap: anywhere; }
+.cmp-pick { display: flex; flex-direction: column; justify-content: space-between; }
+.cmp-pick select { width: 100%; }
+.cmp-label { margin: 12px 0 2px; border-top: 1px solid var(--line); padding-top: 8px; }

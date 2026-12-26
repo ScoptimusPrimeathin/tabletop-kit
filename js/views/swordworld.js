@@ -28,6 +28,7 @@ import { actions as fieldActions, fieldCards } from './swfield.js';
 import * as daemonView from './swdaemon.js';
 import * as abyssView from './swabyss.js';
 import { actions as trapActions } from './swtraps.js';
+import * as planView from './swplan.js';
 import { arcaneCard, actions as arcaneActions } from './swarcane.js';
 import * as questView from './swquest.js';
 
@@ -48,7 +49,7 @@ export function render() {
 }
 
 /** Fields that react as soon as they change (called by app.js). */
-export const onChange = (el) => { monView.onChange(el); buildView.onChange(el); storyView.onChange(el); extraView.onChange(el); questView.onChange(el); daemonView.onChange(el); };
+export const onChange = (el) => { monView.onChange(el); buildView.onChange(el); storyView.onChange(el); extraView.onChange(el); questView.onChange(el); daemonView.onChange(el); planView.onChange(el); };
 
 function renderRolls() {
   const p = SW.play();
@@ -153,6 +154,7 @@ export const actions = {
   ...abyssView.actions,
   ...trapActions,
   ...arcaneActions,
+  ...planView.actions,
   ...questView.actions,
   ...rollActions,
   swTab: (el) => { ui.swTab = el.dataset.id; ui.monId = ui.monFrom = null; ui.swbEdit = false; document.getElementById('main').scrollTop = 0; emit(); },

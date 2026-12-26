@@ -12,6 +12,7 @@ import { esc, toast, sheet, closeSheet, askConfirm, askText } from '../ui.js';
 import * as SW from '../swordworld.js';
 import * as B from '../swbuilder.js';
 import * as A from '../swabyss.js';
+import { planLine } from './swplan.js';
 import * as P from '../swplay.js';
 import { extras } from '../swextras.js';
 import * as F from '../swforms.js';
@@ -140,6 +141,7 @@ export function progress(c) {
     ${m.rep || shards || r.name !== 'None' ? `<p class="small">Reputation: <b>${m.repLeft}</b>${shards ? ` · Sword Shards: <b>${shards}</b>` : ''}${r.known ? ` · Rank: <b>${esc(r.name)}</b>` : ''}</p>` : ''}
     ${r.next && m.repLeft >= r.next.cost ? `<button class="wide" data-act="swpRank">Rise to ${esc(r.next.name)} <span class="muted small">(${r.next.cost} reputation)</span></button>` : ''}
     ${scars ? `<p class="small ${P.isLost(b) ? 'warn' : ''}">Soulscars: <b>${scars}</b>${b.scars?.length ? ` · ${esc(b.scars.map((s) => s.text).join(', '))}` : ''}${P.isLost(b) ? '. With 5 or more, the character becomes a Revenant and is lost.' : ''}</p>` : ''}
+    ${planLine(b)}
     <div class="row"><button class="grow primary" data-act="swpSession">End of session</button><button class="grow" data-act="swpOther">＋ Gain or pay</button></div>
     ${extras()?.days ? '<button class="wide" data-act="swxDay">🎲 Between adventures</button>' : ''}
     ${extras()?.work.income ? '<button class="wide" data-act="swxJob">💼 Work between sessions</button>' : ''}
