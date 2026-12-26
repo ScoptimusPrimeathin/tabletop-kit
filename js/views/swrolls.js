@@ -57,7 +57,7 @@ const XP_LINE = `Double 1s: +${SW.XP_PER_FAIL} XP`;
 
 export function showCheck(name, r, { sv, mod = 0, target, kind }, weaponId, grace = 0, death = false, more = '') {
   const what = kind === 'contest' ? 'Evasion' : 'target';
-  const answer = r.auto === 'failure' ? 'Automatic failure'
+  const answer = r.auto === 'fatal' ? 'Critical failure' : r.auto === 'failure' ? 'Automatic failure'
     : r.auto === 'success' ? 'Automatic success'
       : r.success == null ? '' : weaponId ? (r.success ? 'Hit' : 'Miss') : (r.success ? 'Success' : 'Failure');
   const lines = [`${dice(r)} ${SW.signed(sv)}${mod ? ` ${SW.signed(mod)}` : ''}${r.auto === 'success' ? ' +5 (double 6s)' : ''}${target == null ? '' : ` vs ${weaponId ? what : 'target'} ${target}`}`];
@@ -71,14 +71,21 @@ export function showCheck(name, r, { sv, mod = 0, target, kind }, weaponId, grac
   });
 }
 
-/** `hpCost`: the dice also say how much HP this costs, up to that many (Essence Weaving). */
-export function doCheck(name, sv, kind, { mod = 0, target = null, hpCost = 0 } = {}, weaponId = null) {
+/**
+ * `hpCost`: the dice also say how much HP this costs, up to that many (Essence Weaving).
+ * `fatal`: dice that show exactly this fail, without XP (an emergency casting of Arcane Magic).
+ */
+export function doCheck(name, sv, kind, { mod = 0, target = null, hpCost = 0, fatal = null } = {}, weaponId = null) {
   const c = SW.pc();
   const grace = takeGrace(c);
   const opts = { sv, kind, mod: mod + grace, target };
   const r = SW.rollCheck(c, opts);
-  endGrace(c, grace, r);
   let more = '';
+  if (fatal != null && !r.auto && r.dice[0] + r.dice[1] === fatal) {
+    Object.assign(r, { auto: 'fatal', success: false, value: 0 });
+    more = `The dice show the critical failure value (${fatal}). The MP are spent, and there is no XP.`;
+  }
+  endGrace(c, grace, r);
   if (hpCost && c.build) {
     more = `Costs ${payMajor(c.build, hpCost, r.dice, r.auto === 'failure')} HP`;
     B.touch(c);
@@ -132,7 +139,7 @@ export function rollGain(name, { power, label }) {
   emit();
 }
 
-export async function rollDmg(w, { bonus = 0, defense = 0, critMod = 0, lethal = false } = {}) {
+export async function rollDmg(w, { bonus = 0, defense = 0, critMod = 0, lethal = false, heal = false } = {}) {
   let { power } = w;
   if (power == null) { // a gun: the bullet spell sets the Power
     const typed = await askText('Power of the bullet', w.lastPower ?? '');
@@ -145,14 +152,14 @@ export async function rollDmg(w, { bonus = 0, defense = 0, critMod = 0, lethal =
   if (!SW.powerRow(power)) { toast(`No Power ${power} row saved`); return; }
   const r = SW.rollDamage(SW.pc(), w, { bonus, defense, critMod, lethal, power });
   const lines = r.rolls.map((x) => `${dice(x)} = ${x.sum}${lethal && x.sum !== x.dice[0] + x.dice[1] ? ' (Lethal Strike)' : ''} → ${x.value}${x.crit ? '  CRITICAL' : ''}`);
-  if (r.fumble) lines.push('No damage.', XP_LINE);
+  if (r.fumble) lines.push(heal ? 'No healing.' : 'No damage.', XP_LINE);
   else {
     lines.push(`${r.table} ${SW.signed(w.extra)} extra${bonus ? ` ${SW.signed(bonus)} bonus` : ''} = ${r.total}`);
     if (defense) lines.push(w.magic ? 'Magical damage ignores Defense' : `− ${defense} Defense = ${r.applied}`);
   }
   const crits = r.rolls.filter((x) => x.crit).length;
   show({
-    label: `${w.name}: damage`, big: r.applied, lines,
+    label: `${w.name}: ${heal ? 'healing' : 'damage'}`, big: r.applied, lines,
     answer: r.fumble ? 'Double 1s' : crits ? `Critical${crits > 1 ? ` ×${crits}` : ''}` : '', good: !r.fumble,
   });
   emit();

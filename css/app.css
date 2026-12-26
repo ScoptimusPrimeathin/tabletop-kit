@@ -480,3 +480,7 @@ ul.list li span { flex: 1; }
 .sh-roller { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px dashed var(--line); }
 .sh-roller > .grow { min-width: 0; }
 .sh-roller label { width: 72px; flex: none; margin: 0; }
+
+/* Sword World: Arcane Magic */
+.arc-get { padding: 10px 0; border-top: 1px dashed var(--line); }
+.arc-get .chip-row { align-items: center; margin-top: 6px; }

@@ -28,6 +28,7 @@ import { actions as fieldActions, fieldCards } from './swfield.js';
 import * as daemonView from './swdaemon.js';
 import * as abyssView from './swabyss.js';
 import { actions as trapActions } from './swtraps.js';
+import { arcaneCard, actions as arcaneActions } from './swarcane.js';
 import * as questView from './swquest.js';
 
 export const title = 'Sword World';
@@ -71,7 +72,7 @@ function renderRolls() {
   </section>
 
   ${resultCard(ui.results.swordworld)}
-  ${c.build?.done && SWB.book() ? playView.vitals(c) + fieldCards(c) + daemonView.daemonCard(c) + abyssView.abyssCards(c) : ''}
+  ${c.build?.done && SWB.book() ? playView.vitals(c) + fieldCards(c) + daemonView.daemonCard(c) + arcaneCard(c) + abyssView.abyssCards(c) : ''}
   ${storyView.graceCard(c)}
 
   <section class="card">
@@ -151,6 +152,7 @@ export const actions = {
   ...daemonView.actions,
   ...abyssView.actions,
   ...trapActions,
+  ...arcaneActions,
   ...questView.actions,
   ...rollActions,
   swTab: (el) => { ui.swTab = el.dataset.id; ui.monId = ui.monFrom = null; ui.swbEdit = false; document.getElementById('main').scrollTop = 0; emit(); },

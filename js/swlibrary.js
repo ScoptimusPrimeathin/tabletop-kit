@@ -12,6 +12,7 @@
 //               | infusion | unique (see swforms.js)
 //               | aspect | stratagem | maneuver (see swfield.js)
 //               | daemon (see swdaemon.js) | weaving (see swabyss.js)
+//               | arcane (typed in by the player, see swarcane.js)
 //               | mount (with table: one row per section at each level)
 //       group = the god or fairy element ('Basic' = every caster of
 //               the class), npc = only for Barbarous priests
@@ -28,16 +29,17 @@
 import { state, save } from './state.js';
 import * as B from './swbuilder.js';
 import * as S from './swschools.js';
+import * as AR from './swarcane.js';
 
 export const library = () => state.sw.library || null;
 
 /** The sections of the library, in menu order. */
 export const SECTIONS = [
-  ['classes', 'Classes'], ['races', 'Races'], ['spells', 'Spells'], ['techniques', 'Techniques'], ['songs', 'Songs'],
+  ['classes', 'Classes'], ['races', 'Races'], ['spells', 'Spells'], ['arcane', 'Arcane Magic'], ['techniques', 'Techniques'], ['songs', 'Songs'],
   ['evocations', 'Evocations'], ['stunts', 'Stunts'], ['infusions', 'Infusions'], ['aspects', 'Aspects'], ['tactics', 'Stratagems'], ['weavings', 'Essence Weaving'], ['daemons', 'Daemons'], ['uniques', 'Unique skills'], ['mounts', 'Mounts'], ['feats', 'Combat feats'], ['schools', 'Schools'], ['secrets', 'Secrets'], ['items', 'Items'], ['abyss', 'Abyss gear'], ['traps', 'Traps'], ['work', 'Work skills'], ['people', 'Townsfolk'],
 ];
-const KINDS = { spells: ['spell'], techniques: ['technique'], songs: ['spellsong', 'finale'], evocations: ['evocation'], stunts: ['stunt'], infusions: ['infusion'], aspects: ['aspect'], tactics: ['stratagem', 'maneuver'], weavings: ['weaving'], daemons: ['daemon'], uniques: ['unique'], mounts: ['mount'] };
-export const KIND_NAMES = { spell: 'Spell', technique: 'Technique', spellsong: 'Spellsong', finale: 'Finale', evocation: 'Evocation', stunt: 'Stunt', infusion: 'Infusion', aspect: 'Aspect', stratagem: 'Stratagem', maneuver: 'Maneuver', weaving: 'Essence Weaving', daemon: 'Daemon', unique: 'Unique skill', mount: 'Mount' };
+const KINDS = { spells: ['spell'], arcane: ['arcane'], techniques: ['technique'], songs: ['spellsong', 'finale'], evocations: ['evocation'], stunts: ['stunt'], infusions: ['infusion'], aspects: ['aspect'], tactics: ['stratagem', 'maneuver'], weavings: ['weaving'], daemons: ['daemon'], uniques: ['unique'], mounts: ['mount'] };
+export const KIND_NAMES = { spell: 'Spell', arcane: 'Arcane Magic', technique: 'Technique', spellsong: 'Spellsong', finale: 'Finale', evocation: 'Evocation', stunt: 'Stunt', infusion: 'Infusion', aspect: 'Aspect', stratagem: 'Stratagem', maneuver: 'Maneuver', weaving: 'Essence Weaving', daemon: 'Daemon', unique: 'Unique skill', mount: 'Mount' };
 
 /** Labels of an entry's fields, in the order they are shown. */
 export const FACTS = [
@@ -58,11 +60,11 @@ export function importLibrary(lib) {
 /** One searchable row per thing: { id, sec, name, cls, group, lvl, sum, src, of }. */
 let cache = null;
 export function rows() {
-  const lib = library(); const book = B.book(); const work = state.sw.extras?.work; const people = state.sw.extras?.people; const traps = state.sw.extras?.traps;
-  if (cache && cache.lib === lib && cache.book === book && cache.work === work && cache.people === people && cache.traps === traps) return cache.rows;
+  const lib = library(); const book = B.book(); const work = state.sw.extras?.work; const people = state.sw.extras?.people; const traps = state.sw.extras?.traps; const arcane = AR.spells();
+  if (cache && cache.lib === lib && cache.book === book && cache.work === work && cache.people === people && cache.traps === traps && cache.arcane === arcane) return cache.rows;
   const out = [];
   for (const [sec, kinds] of Object.entries(KINDS)) {
-    for (const e of lib?.entries || []) if (kinds.includes(e.kind)) out.push({ ...pick(e), id: e.id, sec, of: e });
+    for (const e of [...(lib?.entries || []), ...arcane]) if (kinds.includes(e.kind)) out.push({ ...pick(e), id: e.id, sec, of: e });
   }
   for (const f of book?.feats || []) {
     out.push({ id: `feat-${f.id}`, sec: 'feats', name: f.name, group: f.auto ? 'Learned automatically' : FEAT_KINDS[f.kind], sum: f.sum, src: f.src, text: f.text, of: f });
@@ -84,7 +86,7 @@ export function rows() {
   for (const p of people || []) out.push({ id: `person-${p.id}`, sec: 'people', name: p.name, group: p.race, sum: `${p.role}, "${p.nick}"`, src: p.src, text: [...p.look, ...p.work.map(([n]) => n), ...p.text].join('\n'), of: p });
   for (const t of traps?.list || []) out.push({ id: `trap-${t.id}`, sec: 'traps', name: t.name, group: t.place, sum: t.sum, src: t.src, text: [t.effect, t.deal].join('\n'), of: t });
   for (const r of out) r.find = fold([r.name, r.cls, r.group, r.sum, r.text, r.of.type].filter(Boolean).join(' '));
-  cache = { lib, book, work, people, traps, rows: out };
+  cache = { lib, book, work, people, traps, arcane, rows: out };
   return out;
 }
 const pick = ({ name, cls, group, lvl, sum, src, text }) => ({ name, cls, group, lvl, sum, src, text });
@@ -117,7 +119,7 @@ export function groups(sec, cls = '') {
 export const classesIn = (sec) => [...new Set(rows().filter((r) => r.sec === sec && r.cls).map((r) => r.cls))];
 
 /** The sections your data file has something for. */
-export const sections = () => SECTIONS.filter(([id]) => !['mounts', 'work', 'people', 'traps', 'infusions', 'aspects', 'tactics', 'weavings', 'daemons', 'uniques', 'schools', 'secrets', 'abyss'].includes(id) || rows().some((r) => r.sec === id));
+export const sections = () => SECTIONS.filter(([id]) => !['arcane', 'mounts', 'work', 'people', 'traps', 'infusions', 'aspects', 'tactics', 'weavings', 'daemons', 'uniques', 'schools', 'secrets', 'abyss'].includes(id) || rows().some((r) => r.sec === id));
 
 /** Everything for a class, by section: [[sec, rows], …]. */
 export const learnedBy = (cls) => Object.keys(KINDS).map((sec) => [sec, search({ sec, cls })]).filter(([, r]) => r.length);
