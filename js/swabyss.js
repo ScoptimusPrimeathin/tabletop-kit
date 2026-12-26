@@ -12,6 +12,7 @@
 //         id    the enhancement or Abyss Skill    pick  what it is for
 //         curse the two dice, such as '16'        table 1, or 2 = additional
 //         fee   what the work cost                lost  the curse is all that is left
+//     build.curse       { curse, table, cursePick? }  one a race is born with
 //     build.corrupt     [{ id, roll, by?, up?, down? }]  Abyss Corruption
 //         by = uid of the item that brought it
 //     build.now.weave   { weaving id: true }  Essence Weaving still going
@@ -89,7 +90,25 @@ export const feeFor = (g) => rules().prices[B.itemOf(g).rank] ?? null;
 /** One curse makes an item sell for half of what it otherwise would. */
 export const saleFactor = (g) => Math.min(1, ...(g.abyss || []).map((r) => (curseOf(r)?.sell ? curseOf(r).sell * 2 : 1)));
 
-/** Curses that count now: carried ones always, the others while the item is in use. */
+// ---------- a curse someone was born with (Arcane Relic p. 18) ----------
+/** Does this race come with an Abyss Curse of its own? */
+export const bornCursed = (b) => !!rules() && !!B.raceOf(b)?.curse;
+/** The curse that counts now, or null. It sleeps inside a Shallow Abyss, and with a closed eye. */
+export function ownCurse(b) {
+  if (!bornCursed(b) || !b.curse || b.now?.shallow) return null;
+  const s = B.raceOf(b).curseState;
+  return s && !b.now?.on?.[s] ? null : curseOf(b.curse);
+}
+/** A curse from the first table: rolled, or the one with these dice. */
+export function newCurse(b, curse = null) {
+  if (!curse) return rollCurse(b, false, false);
+  const r = { table: 1, curse };
+  return curseOf(r)?.ask ? { ...r, cursePick: rollClass() } : r;
+}
+/** Pay the shards for another roll. You may keep the old curse, but the shards are gone. */
+export const redoOwn = (b) => (take(b, rules().shard, B.raceOf(b).curse.redo) ? newCurse(b) : null);
+
+/** Curses of gear that count now: carried ones always, the others while the item is in use. */
 export const activeCurses = (b) => b.gear.flatMap((g) => (g.abyss || []).map((r, i) => ({ g, r, i, c: curseOf(r) })).filter(({ c }) => c && (c.on === 'carried' || g.eq)));
 
 /** What everything here adds to the character, as [label, fx, key]. */
@@ -106,6 +125,8 @@ export function extraFx(b) {
     }
   }
   for (const { g, i, c } of activeCurses(b)) if (c.fx) out.push([`Curse: ${c.name}`, c.fx, `curse-${g.uid}-${i}`]);
+  const mine = ownCurse(b);
+  if (mine?.fx) out.push([`Curse: ${mine.name}`, mine.fx, 'curse-own']);
   for (const x of b.corrupt || []) {
     const row = corruptionRow(x);
     if (row?.fx) out.push(['Abyss Corruption', row.fx, `corrupt-${x.id}`]);
@@ -119,7 +140,7 @@ export function extraFx(b) {
   }
   return out;
 }
-export const hasFx = (b, stat) => activeCurses(b).some(({ c }) => c.fx?.some((e) => e.stat === stat));
+export const hasFx = (b, stat) => [...activeCurses(b).map(({ c }) => c), ownCurse(b)].some((c) => c?.fx?.some((e) => e.stat === stat));
 
 // ---------- shards and other materials ----------
 const stacks = (b, id) => b.gear.filter((g) => g.id === id);
@@ -155,16 +176,15 @@ export function enhanceBlock(b, g, e, ready = false) {
 }
 /** Roll a curse this character doesn't have yet (p. 40). `both` = choose between the two tables. */
 function rollCurse(b, skill, both) {
-  const mine = new Set(b.gear.flatMap((g) => (g.abyss || []).map((r) => `${r.table}:${r.curse}`)));
+  const mine = new Set([...(b.curse ? [b.curse] : []), ...b.gear.flatMap((g) => g.abyss || [])].map((r) => `${r.table}:${r.curse}`));
   let r;
   do r = { table: skill || (both && die() > 3) ? 2 : 1, curse: two() }; while (mine.has(`${r.table}:${r.curse}`));
   const ask = curseOf(r)?.ask;
-  if (ask) {
-    const roll = `${rollDie(2)}${die()}`; // two halves of a d66 table
-    r.cursePick = rules().classes.find(([n]) => n === roll)[1];
-  }
+  if (ask) r.cursePick = rollClass();
   return r;
 }
+/** A random classification, from the two halves of a d66 table. */
+const rollClass = () => { const roll = `${rollDie(2)}${die()}`; return rules().classes.find(([n]) => n === roll)[1]; };
 /** Enhance one item. Returns its record, or null when it can't be done. */
 export function enhance(b, g, id, { pick = '', fee = 0, ready = false, both = false } = {}) {
   const e = rules().enh.find((x) => x.id === id);

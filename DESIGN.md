@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.18 (Sword World random Shallow Abyss, for playing without a GM)
+**Version:** 0.8.19 (Sword World Arcane Relic: new races, rare species, treasures, traps and bosses)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -59,6 +59,8 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/views/swquest.js` | Quests screen: choosing a request, playing it step by step |
 | `js/swshallow.js` | The random Shallow Abyss: map, events, battles, time and rewards |
 | `js/views/swshallow.js` | Its screens, inside the Quests tab |
+| `js/swtraps.js` | Dungeon traps: Target Numbers for a level, checks, damage, a random trap |
+| `js/views/swtraps.js` | The Traps part of the Library |
 | `js/swabyss.js` | Abyss Enhancement and its curses, Abyss Corruption, Essence Weaving, materials for Abyssal Magic |
 | `js/views/swabyss.js` | Essence Weaving and Abyss cards, the enhancement window, choices on a spell |
 | `js/swmonsters.js` | Monster library: import, search, Monster Knowledge, typical numbers by level |
@@ -526,7 +528,21 @@ Under the same Settings toggle, in the Quests tab. Rules in `js/swshallow.js`, s
 - **Checks** use the sheet: class levels, tools, metal armor, the place and effects that are still going. Damage, HP, MP and money go straight to the sheets.
 - **The haul** holds what the party found until someone gets it. A party of one gets it at once.
 - **Version number:** written only in `sw.js`. Settings reads it from the name of the installed cache, so the two can't differ.
-- **Next:** Arcane Relic, a Bibliomancer from the preview, then planner and compare.
+
+## v0.8.19 — Sword World Arcane Relic
+Under the same Settings toggle. Rules in `js/swbuilder.js`, `js/swforms.js`, `js/swabyss.js` and `js/swtraps.js`. All book data is in the private file.
+- **Data (global):** `race.species` (rare species), new races with `form.gear`, `form.daily` and `curse`, `mimic`, `lowCrit` and `special` on gear, `uses`, `fixed` and `until`
+  on unique skills, `about` on monsters, and `state.sw.extras.traps`. Without them nothing new shows, and older app versions accept the newer file.
+- **Data (per campaign):** `build.species`, `build.curse`, `gear[].giant`, `gear[].as`, and `build.now.swap` and `.uses`. Older characters need no change.
+- **A rare species** takes away what `drop` and `unset` name and adds its own. `B.raceOf(b)` does this, so always read the race with it.
+  Backgrounds of rare species come last in `race.backgrounds`, because a character stores the position of its background.
+- **Modifiers without scores:** the effects `strMod`, `agiMod` and so on raise the modifier only.
+- **Once-a-day things** count up in `now.uses` and start over with a new day.
+- **A form with `gear`** swaps armor and weapons for the ones marked as prepared, and puts the old ones back afterwards.
+- **A curse from birth** uses the curse table of `builder.abyss`. It sleeps in a Shallow Abyss, and while its `curseState` is off.
+- **Traps** save nothing. The random trap is the app's own help, not a rule from the book.
+- **Not included:** the chapter about the world, and the ready-made character sheets.
+- **Next:** a Bibliomancer from the preview, then planner and compare.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

@@ -15,6 +15,7 @@ import * as F from '../swforms.js';
 import * as P from '../swplay.js';
 import * as L from '../swlibrary.js';
 import { doCheck, rollHit, rollDmg, show } from './swrolls.js';
+import { bornCard } from './swabyss.js';
 
 const { signed, num } = SW;
 const para = (s) => esc(s).replace(/\n/g, '<br>');
@@ -31,19 +32,21 @@ export function formCard(c) {
   const now = F.inForm(b);
   const why = F.formBlock(b);
   const drop = F.fallen(b);
-  return `<section class="card"><h3>${f && !f.always ? `Form: ${now ? esc(f.name) : 'usual'}` : esc(B.raceById(b.race).name)}</h3>
+  const left = F.formsLeft(b);
+  const ready = f?.gear ? b.gear.filter((g) => g.giant) : [];
+  return `<section class="card"><h3>${f && !f.always ? `Form: ${now ? esc(f.name) : 'usual'}` : esc(B.raceOf(b).name)}${B.raceOf(b).kind ? ` (${esc(B.raceOf(b).kind)})` : ''}</h3>
     ${f && !f.always ? (now ? `<button class="wide" data-act="swfBack">↩ Back to the usual form${f.back ? ` <span class="muted small">(${esc(f.back)})</span>` : ''}</button>
         <p class="muted small">${esc([f.wait, f.note, f.main?.note].filter(Boolean).join(' '))}</p>`
       : `<button class="primary wide" data-act="swfForm" ${why ? 'disabled' : ''}>🔥 ${esc(f.ability)} <span class="small">(${esc(F.formAction(b))})</span></button>
-        ${why ? `<p class="warn small">${esc(why)}</p>` : `<p class="muted small">${f.full ? 'HP and MP become full. ' : ''}${f.strip ? 'Armor and most gear fall off; ear accessories stay. ' : ''}${esc(f.wait)}</p>`}`) : ''}
+        ${why ? `<p class="warn small">${esc(why)}</p>` : `<p class="muted small">${f.full ? 'HP and MP become full. ' : ''}${f.strip ? 'Armor and most gear fall off; ear accessories stay. ' : ''}${esc(f.wait)}${left == null ? '' : ` ${left} left today.`}</p>${f.gear ? `<p class="muted small">${ready.length ? `Changes into: ${esc(ready.map((g) => B.itemOf(g).name).join(', '))}.` : 'Nothing is prepared for this form, so armor comes off.'} Mark gear for it under Gear.</p>` : ''}`}`) : ''}
     ${drop.length ? `<p class="small"><b>On the ground:</b> ${esc(drop.map((x) => B.itemOf(x.g).name).join(', '))}</p>
       ${now ? '' : '<button class="wide" data-act="swfPick">Put it all back on</button>'}
       ${drop.filter((x) => x.torn).map((x) => `<div class="row spread"><span class="small">${esc(B.itemOf(x.g).name)} may have been torn apart. That is up to the GM.</span><button class="chip" data-act="swfLost" data-id="${esc(x.g.uid)}">It is lost</button></div>`).join('')}` : ''}
     ${states.map((s) => `<label class="toggle"><input type="checkbox" data-act="swfState" data-id="${esc(s.id)}" ${s.on ? 'checked' : ''} ${s.why ? 'disabled' : ''}><span>${esc(s.name)} <span class="muted small">${esc([s.why || s.fx.map(fxText).join(', '), s.text].filter(Boolean).join('. '))}</span></span></label>`).join('')}
   </section>`;
 }
-const FX = { fort: 'Fortitude', will: 'Willpower', eva: 'Evasion', acc: 'Accuracy', def: 'Defense', dmg: 'Damage' };
-const fxText = (e) => `${FX[e.stat] || e.stat} ${signed(e.n)}`;
+const FX = { fort: 'Fortitude', will: 'Willpower', eva: 'Evasion', acc: 'Accuracy', def: 'Defense', dmg: 'Damage', cast: 'Spellcasting', hp: 'Maximum HP', strMod: 'Strength modifier', agiMod: 'Agility modifier' };
+const fxText = (e) => (e.stat === 'armorFree' ? 'casts freely in armor' : `${e.stat === 'package' ? `${e.only || 'All'} checks` : FX[e.stat] || e.stat} ${signed(e.n)}`);
 
 /** Numbers and attacks of every section besides the main one. */
 export function sectionCards(c, d) {
@@ -64,23 +67,39 @@ export function skillCard(c, d) {
   return `<section class="card"><h3>Unique skills</h3>${list.map(({ e, ranks, payer, why }) => `<details class="ref"><summary><b>${esc(L.mark(e))}${esc(e.name)}</b>${e.eye ? ` <span class="muted small">rank ${esc(ranks.map((r) => r.rank).join(', '))}</span>` : ''} <span class="muted small">${esc(ranks[0].sum)}</span></summary>
     ${why ? `<p class="warn small">${esc(why)}</p>` : ''}
     ${ranks.map((r, i) => `<div class="swb-item">${r.rank ? `<b>Rank ${esc(r.rank)}:</b> ` : ''}${esc(r.sum)}<p class="small">${para(r.text)}</p>
-      <p class="muted small">${esc([r.sv == null ? '' : `Success Value ${signed(r.sv)}`, `Resistance: ${e.res}`, r.power ? `Power ${r.power}, Crit ${r.crit}, Extra ${signed(r.extra)}` : '', r.mpText || (r.mp ? `${r.mp} MP${r.each ? ' for each target' : ''}${r.hp ? ` and ${r.hp} HP each` : ''}` : 'No MP'), payer ? `used by the ${payer} section` : ''].filter(Boolean).join(' · '))}</p>
-      ${why ? '' : `<div class="chip-row">${r.sv == null ? (r.mp ? btn('swfUse', e, i, `Use${costText(r)}`) : '') : btn('swfUse', e, i, `🎲 Use${costText(r)}`, 'primary')}${r.power ? btn('swfSkillDmg', e, i, `💥 Power ${r.power}`) : ''}${r.dice ? btn('swfDice', e, i, `💥 ${r.dice}`) : ''}</div>`}</div>`).join('')}
+      <p class="muted small">${esc([r.sv == null ? '' : `Success Value ${signed(r.sv)}`, `Resistance: ${e.res}`, r.power ? `Power ${r.power}, Crit ${r.crit}, Extra ${signed(r.extra)}` : '', r.fixed ? `${r.fixed} fixed damage` : '', r.mpText || (r.mp ? `${r.mp} MP${r.each ? ' for each target' : ''}${r.hp ? ` and ${r.hp} HP each` : ''}` : r.hp ? `${r.hp} HP` : 'No MP'), r.left == null ? '' : `${r.left} of ${r.uses} left today`, payer ? `used by the ${payer} section` : ''].filter(Boolean).join(' · '))}</p>
+      ${why ? '' : `<div class="chip-row">${r.sv == null ? (r.mp || r.hp || r.uses ? btn('swfUse', e, i, `Use${costText(r)}`, '', r.left === 0) : '') : btn('swfUse', e, i, `🎲 Use${costText(r)}`, 'primary', r.left === 0)}${r.power ? btn('swfSkillDmg', e, i, `💥 Power ${r.power}`) : ''}${r.dice ? btn('swfDice', e, i, `💥 ${r.dice}`) : ''}</div>`}</div>`).join('')}
     <p class="muted small">${esc(e.src)}</p></details>`).join('')}</section>`;
 }
-const costText = (r) => (r.mp && !r.each ? ` (${r.mp} MP)` : '');
-const btn = (act, e, i, label, cls = '') => `<button class="chip ${cls}" data-act="${act}" data-id="${esc(e.id)}" data-i="${i}">${label}</button>`;
+const costText = (r) => (r.each ? '' : r.mp ? ` (${r.mp} MP)` : r.hp ? ` (${r.hp} HP)` : '');
+const btn = (act, e, i, label, cls = '', off = false) => `<button class="chip ${cls}" data-act="${act}" data-id="${esc(e.id)}" data-i="${i}" ${off ? 'disabled' : ''}>${label}</button>`;
 
 // ---------- in the builder ----------
 /** What each kind of a race adds, such as a Weakling's parents. */
 export const kindText = (r, only = '') => Object.entries(r?.kinds || {}).filter(([n]) => !only || n === only).map(([name, k]) => `<h4>${esc(name)}</h4>
-  <p class="small">${esc([k.fx.filter((e) => e.stat.length === 3 && e.stat !== 'dmg').map((e) => `${B.ABILITIES.find(([a]) => a === e.stat)[1]} ${signed(e.n)}`).join(', '), `Weak Point: ${k.weak}`].join('. '))}</p>
+  <p class="small">${esc([(k.fx || []).filter((e) => B.ABILITIES.some(([k]) => k === e.stat)).map((e) => `${B.ABILITIES.find(([a]) => a === e.stat)[1]} ${signed(e.n)}`).join(', '), k.weak && `Weak Point: ${k.weak}`].filter(Boolean).join('. '))}</p>
   ${k.abilities.map((a) => `<p class="small"><b>${esc(a.name)}</b><br>${para(a.text)}</p>`).join('')}
   ${(k.enhanced || []).map((a) => `<p class="small muted"><b>From level ${a.level}: ${esc(a.name)}</b><br>${para(a.text)}</p>`).join('')}`).join('');
 /** A choice the race makes at creation, such as an Arbor's fire. */
 export const chooseField = (b) => {
   const r = B.raceById(b.race);
-  return r?.choose ? `<section class="card"><h3>${esc(r.choose.name)}</h3><label>Choose one, for good<select data-swb="choice">${option('', 'Choose…', !b.choice)}${r.choose.options.map((o) => option(o, o, b.choice === o)).join('')}</select></label>${b.choice ? kindText(r, b.choice) : ''}</section>` : '';
+  return speciesField(b, r) + (r?.choose ? `<section class="card"><h3>${esc(r.choose.name)}</h3><label>Choose one, for good<select data-swb="choice">${option('', 'Choose…', !b.choice)}${r.choose.options.map((o) => option(o, o, b.choice === o)).join('')}</select></label>${b.choice ? kindText(r, b.choice) : ''}</section>` : '') + bornCard(b, true);
+};
+/** The rare species of a race (Arcane Relic p. 34). */
+const speciesField = (b, r) => (r?.species ? `<section class="card"><h3>Species</h3>
+  <label>Most ${esc(r.name)} characters are of the common one<select data-swb="species">${option('', `Common ${r.name}`, !b.species)}${Object.keys(r.species).map((n) => option(n, n, b.species === n)).join('')}</select></label>
+  ${b.species ? speciesText(r, b.species) : ''}</section>` : '');
+/** Everything a rare species changes. */
+export const speciesText = (r, name) => {
+  const s = r.species[name];
+  const lost = [...new Set((s.drop || []).filter((n) => r.abilities.some((a) => a.name === n)))];
+  const adds = (s.addLanguages || []).map((l) => l.name);
+  return `<p class="small">${para(s.text)}</p>
+    ${lost.length ? `<p class="small">Doesn't have: ${esc(lost.join(', '))}</p>` : ''}${adds.length ? `<p class="small">Also speaks: ${esc(adds.join(', '))}</p>` : ''}
+    ${s.homes ? `<p class="small">Racial language of the parents: ${esc(s.homes.join(' or '))}</p>` : ''}
+    ${s.abilities.map((a) => `<p class="small"><b>${esc(a.name)}</b><br>${para(a.text)}</p>`).join('')}
+    ${(s.enhanced || []).map((a) => `<p class="small muted"><b>From level ${a.level}: ${esc(a.name)}</b><br>${para(a.text)}</p>`).join('')}
+    ${s.note ? `<p class="muted small">${esc(s.note)}</p>` : ''}<p class="muted small">${esc(s.src)}</p>`;
 };
 
 export function swordCard(b) {
@@ -147,7 +166,8 @@ export const actions = {
     const ok = !mp || (payer ? F.spendPart(b, B.derive(b), payer, mp) : P.spendMp(b, mp));
     if (!ok) { toast('Not enough MP'); return; }
     if (r.hp) P.harm(b, r.hp * n);
-    if (e.on) F.setState(b, e.on, true);
+    F.countUse(b, e, r);
+    if (r.on || e.on) F.setState(b, r.on || e.on, true);
     B.touch(c);
     const cost = [mp && `${mp} MP`, r.hp && `${r.hp * n} HP`].filter(Boolean).join(', ');
     if (r.sv == null) { addLog('track', `${c.name}: ${e.name}`, cost); toast(`${e.name}${cost ? `: ${cost}` : ''}`); } else doCheck(`${e.name}${cost ? ` (${cost})` : ''}`, r.sv, 'contest');

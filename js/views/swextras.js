@@ -224,7 +224,7 @@ export function mountCard(c) {
       ${rows.map((r, i) => `<div class="swx-part"><p class="small"><b>${esc(r.style === 'None' ? 'No attack' : r.style)}</b>${m.main && r.style.includes(`(${m.main})`) ? ' <span class="muted">main section</span>' : ''}<br>
         HP <b class="${r.now <= 0 ? 'warn' : ''}">${r.now}</b>/${r.hp} · MP ${r.mp ?? '—'} · Evasion ${r.eva ?? '—'} · Defense ${r.def ?? '—'}</p>
         <div class="chip-row">${r.acc == null ? '' : `<button class="chip" data-act="swxAcc" ${id} data-i="${i}">🎯 Accuracy ${r.acc}</button><button class="chip" data-act="swxDmg" ${id} data-i="${i}">💥 ${esc(r.dmg)}</button>`}
-          <button class="chip" data-act="swxEva" ${id} data-i="${i}">Evasion ${r.eva}</button>
+          ${r.eva == null ? '' : `<button class="chip" data-act="swxEva" ${id} data-i="${i}">Evasion ${r.eva}</button>`}
           ${r.fort == null ? '' : `<button class="chip" data-act="swxFort" ${id} data-i="${i}">Fortitude ${r.fort}</button><button class="chip" data-act="swxWill" ${id} data-i="${i}">Willpower ${r.will}</button>`}</div>
         <div class="sw-fields"><label>HP lost<input type="number" inputmode="numeric" min="0" data-swx="hurt" ${id} data-i="${i}" value="${g.parts?.[i]?.hurt || ''}" placeholder="0"></label>
           ${['weapon', 'armor'].map((s) => { const own = X.mountGear(b, m, s); return own.length ? `<label>Mount ${s}<select data-swx="${s}" ${id} data-i="${i}">${option('', 'None', !g.parts?.[i]?.[s])}${own.map((x) => option(x.id, x.name, g.parts?.[i]?.[s] === x.id)).join('')}</select></label>` : ''; }).join('')}</div>

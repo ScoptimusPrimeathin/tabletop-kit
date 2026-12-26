@@ -110,6 +110,9 @@ const SKILLS = {
   'Danger Sense': { pack: 'Observation', cls: ['Scout', 'Ranger'] },
   Search: { pack: 'Observation', cls: ['Scout', 'Ranger'], nature: true },
   Notice: { pack: 'Observation', cls: ['Scout', 'Ranger'], nature: true },
+  'Spot Trap': { pack: 'Observation', cls: ['Scout', 'Ranger'], nature: true },
+  Insight: { pack: 'Knowledge', cls: ['Sage'] },
+  Herbology: { pack: 'Knowledge', cls: ['Sage'], also: ['Ranger', 'Observation'] },
   Cartography: { pack: 'Observation', cls: ['Scout', 'Ranger'], nature: true, also: ['Sage', 'Knowledge'] },
   Literature: { pack: 'Knowledge', cls: ['Sage'] },
 };
@@ -120,6 +123,19 @@ const inUse = (b, test) => b.gear.some((g) => g.eq && test(B.itemOf(g)));
 export function skill(z, c, check) {
   const names = [check.name, check.or].filter(Boolean);
   return names.map((n) => skillOne(z, c, n, check)).sort((a, b) => b.sv - a.sv)[0];
+}
+/**
+ * The best class for a skill check: { sv, from }. `nature` = in natural
+ * surroundings, `only` = one class that may try it.
+ */
+export function bestWay(b, d, name, nature = false, only = '') {
+  const s = SKILLS[name];
+  const cls = only ? [only] : s.cls;
+  const ways = d.checks.filter((k) => (cls.includes(k.cls) && k.key.endsWith(`:${s.pack}`) && !(s.nature && k.cls === 'Ranger' && !nature)) || (s.also && k.cls === s.also[0] && k.key.endsWith(`:${s.also[1]}`)))
+    .map((k) => ({ sv: k.sv, from: k.name.includes('(') ? k.name : `${k.name} (${k.cls})`, cls: k.cls }))
+    .map((k) => (s.tools && k.cls === 'Scout' && !b.gear.some((g) => /^Scout's Tools/.test(B.itemOf(g).name)) ? { ...k, sv: k.sv - 4, from: `${k.from}, no Scout's Tools −4` } : k));
+  if (s.anyone) ways.push({ sv: d.level + d.mods[s.anyone], from: 'Adventurer level + Strength' });
+  return ways.sort((x, y) => y.sv - x.sv)[0] || { sv: 0, from: `straight roll, no ${[...cls, ...(s.also && !only ? [s.also[0]] : [])].join(' or ')}${s.nature && !nature && !only && b.classes.Ranger ? ' (Rangers need natural surroundings)' : ''}` };
 }
 function skillOne(z, c, name, check) {
   const b = c.build;
@@ -132,14 +148,10 @@ function skillOne(z, c, name, check) {
     if (place.bonus[RESIST[name]]) parts.push([place.name, place.bonus[RESIST[name]]]);
   } else {
     const s = SKILLS[name];
-    const ways = d.checks.filter((k) => (s.cls.includes(k.cls) && k.key.endsWith(`:${s.pack}`) && !(s.nature && k.cls === 'Ranger' && !place.nature)) || (s.also && k.cls === s.also[0] && k.key.endsWith(`:${s.also[1]}`)))
-      .map((k) => ({ sv: k.sv, from: k.name.includes('(') ? k.name : `${k.name} (${k.cls})`, cls: k.cls }))
-      .map((k) => (s.tools && k.cls === 'Scout' && !b.gear.some((g) => /^Scout's Tools/.test(B.itemOf(g).name)) ? { ...k, sv: k.sv - 4, from: `${k.from}, no Scout's Tools −4` } : k));
-    if (s.anyone) ways.push({ sv: d.level + d.mods[s.anyone], from: 'Adventurer level + Strength' });
-    const best = ways.sort((x, y) => y.sv - x.sv)[0] || { sv: 0, from: `straight roll, no ${s.cls.join(' or ')}${s.nature && !place.nature && b.classes.Ranger ? ' (Rangers need natural surroundings)' : ''}` };
+    const best = bestWay(b, d, name, place.nature);
     base = best.sv; from = check.or ? `${name}: ${best.from}` : best.from;
     if (s.metal && inUse(b, (i) => i.cat === 'Metal Armor')) parts.push(['metal armor', -4]);
-    if (check.swim && (b.race === 'elf' || /Underwater Aptitude/i.test(JSON.stringify(B.raceOf(b))))) parts.push(['at home in water', check.swim]);
+    if (check.swim && /Underwater Aptitude|Gentle Water/i.test(JSON.stringify(B.raceOf(b)))) parts.push(['at home in water', check.swim]);
   }
   for (const e of effects(z, c.id)) {
     // "Action checks" leave out Fortitude and Willpower (Core Rulebook I, p. 114).

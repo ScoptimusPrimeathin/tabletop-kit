@@ -27,7 +27,23 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 export function abyssCards(c) {
   const b = c.build;
-  return A.rules() ? hunter(b) + abyss(b) : '';
+  return A.rules() ? hunter(b) + bornCard(b) + abyss(b) : '';
+}
+
+// ---------- a curse from birth ----------
+/** The curse of a race that has one, on the sheet and in the builder. */
+export function bornCard(b, building = false) {
+  if (!A.bornCursed(b)) return '';
+  const c = b.curse && A.curseOf(b.curse);
+  const { redo } = B.raceOf(b).curse;
+  const live = A.ownCurse(b);
+  return `<section class="card"><h3>Abyss Curse</h3>
+    ${c ? `<p class="small"><b>${esc(c.name)}</b>${b.curse.cursePick ? ` (${esc(b.curse.cursePick)})` : ''}${live ? '' : ' <span class="muted">not in effect now</span>'}<br>${esc(c.text)}</p>
+      ${c.mod ? '<p class="muted small">This curse is written for a weapon or armor, so the sheet doesn\'t change any number for it.</p>' : ''}` : '<p class="small">Roll it, or choose the one your own dice gave.</p>'}
+    ${building ? `<div class="row"><button class="grow ${c ? '' : 'primary'}" data-act="swaBornRoll">🎲 Roll ${c ? 'again' : 'the curse'}</button></div>
+      <label>Curse<select data-swb="curse"><option value="">Choose…</option>${A.rules().curses.map((x) => `<option value="${x.roll}" ${b.curse?.curse === x.roll ? 'selected' : ''}>${x.roll[0]}-${x.roll[1]} ${esc(x.name)}</option>`).join('')}</select></label>`
+    : c ? `<label class="toggle"><input type="checkbox" data-act="swaShallow" ${b.now?.shallow ? 'checked' : ''}><span>Inside a Shallow Abyss <span class="muted small">(the curse sleeps there)</span></span></label>
+      <button class="chip" data-act="swaBornRedo" ${A.shards(b) < redo ? 'disabled' : ''}>🎲 Roll another (${redo} Abyss Shards, you have ${A.shards(b)})</button>` : `<button class="wide" data-act="swbEdit" data-id="race">Set the curse</button>`}</section>`;
 }
 
 // ---------- Dark Hunter ----------
@@ -166,6 +182,24 @@ export function spellBox(b, e) {
 
 // ---------- taps ----------
 export const actions = {
+  swaBornRoll: () => {
+    const c = me(); const b = c.build;
+    b.curse = A.newCurse(b);
+    toast(`Curse: ${A.curseOf(b.curse).name}`);
+    done(c);
+  },
+  swaBornRedo: async () => {
+    const c = me(); const b = c.build;
+    const old = A.curseOf(b.curse);
+    const cost = B.raceOf(b).curse.redo;
+    if (!(await askConfirm(`Use ${cost} Abyss Shards to roll another curse? The shards are gone even if you then keep "${old.name}".`, 'Roll'))) return;
+    const r = A.redoOwn(b);
+    if (!r) return;
+    const got = A.curseOf(r);
+    addLog('dice', `${c.name}: new Abyss Curse, ${got.name}`, got.text);
+    done(c); // the shards are spent, whatever comes next
+    if (await askConfirm(`Rolled "${got.name}": ${got.text} Take it instead of "${old.name}"?`, 'Take it')) { b.curse = r; done(c); }
+  },
   swaShallow: (el) => { const c = me(); P.now(c.build).shallow = el.checked; done(c); },
   swaWeave: (el) => {
     const c = me(); const e = entry(el.dataset.id);

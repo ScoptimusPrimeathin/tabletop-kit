@@ -12,11 +12,17 @@
 //              A race can have:
 //                form   = { name, ability, actions, strip, full, always,
 //                           main, parts: [section], fx }
-//                states = things you switch on, such as flying
+//                         gear = armor and weapons change with the body,
+//                         daily = [[level, times a day]]
+//                states = things you switch on, such as flying. `from` is
+//                         the level it starts at; an effect with `keep`
+//                         raises the highest HP without healing
 //                kinds  = what each option of `choose` adds to the race
 //                choose, sword, skills, innate, places, cap, dodge
 //              Library entries of kind 'infusion' (numbers in `fx`)
-//              and 'unique' (one entry per skill, with `ranks`).
+//              and 'unique' (one entry per skill, with `ranks`: mp, hp,
+//              uses = times a day, fixed = damage, on = state it starts,
+//              adv and until = first and last level it applies).
 //   Campaign : on the character's sheet (pc.build)
 //     choice   = what a race's `choose` was set to
 //     now.form = transformed at the moment
@@ -24,6 +30,8 @@
 //     now.parts = { section: { hurt, spent, out, off } }  (not the Main
 //                Section, which uses the character's own HP and MP)
 //     now.fell = [{ uid, eq, torn, kept }]  gear that dropped off
+//     now.swap = [{ uid, eq }]  what was in use before a form with `gear`
+//     now.uses = { skill id or 'form': times used today }
 //     gear: `sword` marks the magic sword (with up, plus), `denuded`
 //           armor that survives a transformation
 //
@@ -121,6 +129,7 @@ export function formBlock(b) {
   if (!f || f.always || b.now?.form) return 'Not possible';
   if (b.now?.dead || b.now?.out) return 'Not while unconscious';
   if (b.free) return '';
+  if (formsLeft(b) === 0) return 'Used up for today. A new day starts under Rest.';
   if (f.sword && !b.gear.some((g) => g.sword)) return 'Needs the magic sword. Choose it under Gear.';
   if (f.uses && !b.gear.some((g) => g.id === f.uses)) return `Needs a ${B.itemOf({ id: f.uses }).name}. Add it to your gear first.`;
   const a = armorOn(b);
@@ -128,9 +137,43 @@ export function formBlock(b) {
   return '';
 }
 
+// ---------- limits for each day ----------
+export const usedToday = (b, id) => b.now?.uses?.[id] || 0;
+const useUp = (b, id) => { const n = now(b); n.uses = { ...n.uses, [id]: usedToday(b, id) + 1 }; };
+/** Transformations left today, or null when there is no limit. */
+export function formsLeft(b) {
+  const most = byLevel(formOf(b)?.daily, B.adventurerLevel(b))?.[1];
+  return most ? Math.max(0, most - usedToday(b, 'form')) : null;
+}
+/** Uses of a unique skill left today, or null when there is no limit. */
+export const usesLeft = (b, e, r) => (r.uses ? Math.max(0, r.uses - usedToday(b, e.id)) : null);
+export function countUse(b, e, r) { if (r.uses) useUp(b, e.id); }
+
+// ---------- changing the body ----------
+const BATTLE = ['weapon', 'armor', 'shield'];
+export const swapsGear = (b) => !!formOf(b)?.gear;
+/** Change into the gear prepared for the form (g.giant). Without any, hands keep what they hold. */
+function swapGear(b) {
+  const n = now(b);
+  const mine = b.gear.filter((g) => g.eq && BATTLE.includes(B.itemOf(g).kind));
+  n.swap = mine.map((g) => ({ uid: g.uid, eq: g.eq }));
+  const ready = b.gear.filter((g) => g.giant && BATTLE.includes(B.itemOf(g).kind));
+  const hands = ready.some((g) => B.itemOf(g).kind !== 'armor');
+  for (const g of mine) if (B.itemOf(g).kind === 'armor' || hands) g.eq = null;
+  for (const g of ready) if (B.canHold(b, g)) g.eq = true;
+}
+/** Back into what was in use before. */
+function swapBack(b) {
+  const list = b.now.swap;
+  if (!list) return;
+  for (const g of b.gear) if (g.eq && BATTLE.includes(B.itemOf(g).kind)) g.eq = null;
+  for (const x of list) { const g = b.gear.find((y) => y.uid === x.uid); if (g) g.eq = x.eq; }
+  delete b.now.swap;
+}
+
 /** Weapons and shields the changed body can still hold. */
 const heldGear = (b) => (formOf(b)?.parts?.some((p) => p.holds)
-  ? b.gear.filter((g) => g.eq && ((B.itemOf(g).kind === 'weapon' && /^[12]H(?![#W])/.test(B.itemOf(g).modes[0].stance)) || B.itemOf(g).kind === 'shield')) : []);
+  ? b.gear.filter((g) => g.eq && ((B.itemOf(g).kind === 'weapon' && /^[12]H(?![#W])/.test(B.itemOf(g).modes[0]?.stance)) || B.itemOf(g).kind === 'shield')) : []);
 
 export function transform(b) {
   if (formBlock(b)) return false;
@@ -145,6 +188,8 @@ export function transform(b) {
     });
     for (const x of n.fell) b.gear.find((g) => g.uid === x.uid).eq = null;
   }
+  if (f.gear) swapGear(b);
+  if (f.daily) useUp(b, 'form');
   if (f.full) { n.hurt = 0; n.spent = 0; }
   // Other sections start fresh, except those that were already out (p. 55).
   if (f.parts) n.parts = Object.fromEntries(Object.entries(n.parts || {}).filter(([, p]) => p.out || p.off));
@@ -155,6 +200,7 @@ export function transform(b) {
 export function revert(b) {
   const n = now(b);
   n.form = false;
+  swapBack(b);
   const kept = (n.fell || []).filter((x) => x.kept);
   putOn(b, kept);
   n.fell = (n.fell || []).filter((x) => !x.kept);
@@ -176,7 +222,7 @@ export const worn = (b, used) => (stripped(b) ? used.filter((g) => g.eq === 'Ear
 // ---------- things you switch on ----------
 /** Flying, sunlight, an active Fire Shield: [{ …state, on, why }]. */
 export function states(b) {
-  return (race(b)?.states || []).filter((s) => !s.choice || s.choice === b.choice).map((s) => {
+  return (race(b)?.states || []).filter((s) => (!s.choice || s.choice === b.choice) && (!s.from || s.from <= B.adventurerLevel(b))).map((s) => {
     const why = s.formOnly && !inForm(b) ? `only in ${formOf(b).name}` : manyParts(b) && s.lost?.some((p) => down(b, p)) ? `lost with the ${s.lost[0].replace(/ \d$/, '')}` : '';
     return { ...s, why, on: !!b.now?.on?.[s.id] && !why, fx: byLevel(s.at, B.adventurerLevel(b)).fx };
   });
@@ -185,9 +231,13 @@ export function states(b) {
 export function setState(b, id, on) {
   const n = now(b);
   const all = race(b)?.states || [];
+  // An effect with `keep` raises the highest HP, but not what you have now.
+  const more = () => states(b).filter((s) => s.on).flatMap((s) => s.fx).filter((e) => e.keep && e.stat === 'hp').reduce((x, e) => x + e.n, 0);
+  const was = more();
   const only = all.find((s) => s.id === id)?.only;
   const off = on && only ? Object.fromEntries(all.filter((s) => s.only === only).map((s) => [s.id, false])) : {};
   n.on = { ...n.on, ...off, [id]: on };
+  n.hurt = Math.max(0, (n.hurt || 0) + more() - was);
 }
 
 /** Effects on the character's own numbers (the Main Section): [[label, fx]]. */
@@ -338,16 +388,18 @@ export function uniques(b, d = B.derive(b)) {
     const payer = !form ? '' : e.eye ? (eye2 && e.eye !== 'Petrification' ? 'Evil Eye 2' : 'Evil Eye') : parts(b).some((p) => p.name === e.part) ? e.part : '';
     const plus = e.eye ? (form ? add(fxOf(b, 'eyeSv').map((n) => ({ n })), 'n') : 0) : e.part === 'Scorpion' ? add(fxOf(b, 'tailSv').map((n) => ({ n })), 'n') : add(fxOf(b, 'sv').map((n) => ({ n })), 'n');
     const base = (x) => (x.cls ? b.classes[x.cls] || 0 : d.level) + d.mods[x.stat];
-    const known = e.ranks.filter((x) => (x.inf ? knows(b, x.inf) : x.adv ? d.level >= x.adv
+    const known = e.ranks.filter((x) => (x.inf ? knows(b, x.inf) : x.adv ? d.level >= x.adv && !(d.level > x.until)
       : e.eye && x.rank !== 'B' ? knows(b, `Enhanced Evil Eye ${x.rank}/**`, e.eye) : true));
     // An Evil Eye (and a skill marked `keepAll`) may be used at any rank you know; others are simply replaced by the better one.
     const ranks = (e.eye || e.keepAll ? known : known.slice(-1)).map((x) => ({
       ...x, sv: e.sv && !e.noRoll ? base(e.sv) + plus + (x.sv || 0) : null, extra: x.dmg ? base(x.dmg) : 0,
+      ...(x.fixed ? { fixed: x.fixed === 'level' ? d.level : x.fixed } : {}), left: usesLeft(b, e, x),
       mp: knows(b, 'Evil Eye Free MP/**', e.eye) ? 0 : knows(b, 'Evil Eye Half MP/**', e.eye) && e.eye ? Math.ceil(x.mp / 2) : x.mp,
     }));
-    const why = e.needsForm && !form ? `Only in ${formOf(b).name}` : payer && down(b, payer) ? `The ${payer} section is down` : '';
+    const need = e.needsState && states(b).find((s) => s.id === e.needsState);
+    const why = need && !need.on ? `Only in ${need.name}` : e.needsForm && !form ? `Only in ${formOf(b).name}` : payer && down(b, payer) ? `The ${payer} section is down` : '';
     return { e, ranks, payer, why };
-  });
+  }).filter((x) => x.ranks.length);
 }
 
 // ---------- a Drake's magic sword (p. 16, 59, 69) ----------
@@ -356,7 +408,7 @@ const swordRank = (b) => Math.max(0, ...fxOf(b, 'sword').map((r) => RANKS.indexO
 export function swordChoices(b) {
   const melee = new Set(B.book().weaponCats.filter((c) => c.use === 'melee').map((c) => c.name));
   const best = b.free ? 3 : swordRank(b);
-  return B.book().gear.filter((g) => g.kind === 'weapon' && !g.natural && !g.rep && !g.school && melee.has(g.modes?.[0]?.cat) && RANKS.indexOf(g.rank) <= best)
+  return B.book().gear.filter((g) => g.kind === 'weapon' && !g.natural && !g.rep && !g.school && !g.special && melee.has(g.modes?.[0]?.cat) && RANKS.indexOf(g.rank) <= best)
     .sort((x, y) => RANKS.indexOf(y.rank) - RANKS.indexOf(x.rank));
 }
 export const swordOf = (b) => b.gear.find((g) => g.sword) || null;

@@ -8,7 +8,7 @@
 //                intellect, perception, disposition, soulscars, language,
 //                habitat, rep, weak, weakPoint, init, move, fort, will,
 //                main, parts: [{ name, attack, qty, acc, dmg, eva, def, hp, mp }],
-//                skills, loot: [[range, item]], note, custom, edited }]
+//                skills, loot: [[range, item]], note, about, custom, edited }]
 //              null = not given (blank for you to fill in).
 //              acc/eva/fort/will are Standard Values; +7 = Fixed Value.
 //   Campaign : state.swPlay.known = { monsterId: { stats, weak, tried } }
@@ -47,6 +47,9 @@ export function clean(m) {
     ...Object.fromEntries(PART_NUMBERS.map((k) => [k, int(p[k])])),
   }));
   out.loot = (Array.isArray(m.loot) ? m.loot : []).filter((l) => Array.isArray(l) && l.length === 2).map((l) => l.map(String));
+  // What a book tells about a boss: [[title, text]].
+  const about = (Array.isArray(m.about) ? m.about : []).filter((x) => Array.isArray(x) && x.length === 2).map((x) => x.map(String));
+  if (about.length) out.about = about;
   if (m.custom) out.custom = true;
   if (m.edited) out.edited = true;
   return out;
@@ -79,7 +82,7 @@ export function importMonsters(list) {
 /** Save a monster from the editor (new ones get an id and count as yours). */
 export function putMonster(m) {
   const old = m.id && byId(m.id);
-  const c = clean({ ...m, custom: old ? old.custom : true, edited: !!old });
+  const c = clean({ about: old?.about, ...m, custom: old ? old.custom : true, edited: !!old });
   state.sw.monsters = old ? monsters().map((x) => (x.id === c.id ? c : x)) : [...monsters(), c];
   save('sw');
   return c;
