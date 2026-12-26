@@ -400,6 +400,12 @@ ul.list li span { flex: 1; }
 .symbols + p, .symbols ~ .send-preview { max-height: none; }
 /* Phone: the note box stays in reach however long the log gets. */
 @media (max-width: 899px) { #main .note-row { position: sticky; bottom: 0; background: var(--bg); padding: 8px 0; z-index: 1; } }
+/* On a screen that is tall enough, only the entries scroll (v0.8.22) */
+@media (max-width: 899px) and (min-height: 600px) {
+  #main.log-main { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 8px; }
+  #main.log-main .log-entries { flex: 1; min-height: 0; overflow-y: auto; }
+  #main.log-main .note-row { margin-top: 0; }
+}
 
 /* ---------- Sword World character builder (v0.8.6) ---------- */
 .swb-head h3 { margin: 0; }
@@ -494,3 +500,4 @@ ul.list li span { flex: 1; }
 .cmp-pick { display: flex; flex-direction: column; justify-content: space-between; }
 .cmp-pick select { width: 100%; }
 .cmp-label { margin: 12px 0 2px; border-top: 1px solid var(--line); padding-top: 8px; }
+.give-row { justify-content: center; margin-top: 8px; }

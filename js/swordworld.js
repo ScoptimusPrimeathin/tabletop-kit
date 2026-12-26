@@ -40,13 +40,15 @@ export function num(v, fallback = 0) {
 export const signed = (n) => (n < 0 ? `−${-n}` : `+${n}`);
 
 // ---------- characters ----------
+/** The character a campaign starts with, until it gets a name. */
+export const FIRST_NAME = 'My character';
 const newPc = (name) => ({ id: uid(), name, fails: 0, weapons: [], checks: [] });
 
 /** This campaign's Sword World data, created on first use. */
 export function play() {
   if (!state.swPlay) state.swPlay = {};
   const p = state.swPlay;
-  if (!p.pcs?.length) p.pcs = [newPc('My character')];
+  if (!p.pcs?.length) p.pcs = [newPc(FIRST_NAME)];
   if (!p.pcs.some((c) => c.id === p.active)) p.active = p.pcs[0].id;
   return p;
 }
