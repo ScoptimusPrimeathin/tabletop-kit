@@ -15,7 +15,7 @@ import { resultCard, doCheck, rollDmg, rollTable, rollGain } from './swrolls.js'
 import { itemBody, priceOf, itemLine } from './swbuilder.js';
 import { personBody, bookText } from './swextras.js';
 import { extras } from '../swextras.js';
-import { kindText } from './swforms.js';
+import { kindText, speciesText } from './swforms.js';
 import { data as barbarous } from '../swforms.js';
 import * as S from '../swschools.js';
 import { schoolBody, secretBody } from './swschools.js';
@@ -23,6 +23,7 @@ import * as D from '../swdaemon.js';
 import { chartTable } from './swdaemon.js';
 import * as A from '../swabyss.js';
 import { spellBox, chosen } from './swabyss.js';
+import { trapBar, trapBody } from './swtraps.js';
 
 const PAGE = 50; // rows shown before "Show more"
 const para = (s) => esc(s).replace(/\n/g, '<br>');
@@ -118,8 +119,9 @@ function racePage(id) {
     <p class="muted small">${esc(r.src)}</p></section>
   <section class="card"><h3>Abilities</h3>${r.abilities.map((a) => `<p class="small"><b>${esc(a.name)}</b><br>${para(a.text)}</p>`).join('')}
     ${(r.enhanced || []).map((a) => `<p class="small"><b>From level ${a.level}: ${esc(a.name)}</b><br>${para(a.text)}</p>`).join('')}${kindText(r)}</section>
+  ${Object.keys(r.species || {}).length ? `<section class="card"><h3>Rare species</h3>${Object.keys(r.species).map((n) => `<details class="ref"><summary><b>${esc(n)}</b></summary>${speciesText(r, n)}</details>`).join('')}</section>` : ''}
   <section class="card"><h3>Backgrounds</h3><table class="swl-table"><tr><th>Name</th><th>Classes</th><th>Base</th><th>XP</th></tr>
-    ${r.backgrounds.map((b) => `<tr><td>${esc(b.name)}</td><td>${esc(b.missing ? `${b.missing} (book not added)` : b.classes.map((x) => x.join(' + ') || 'none').join(' or '))}</td><td>${esc(b.base.join(' / '))}</td><td>${N(b.xp)}</td></tr>`).join('')}</table>
+    ${r.backgrounds.map((b) => `<tr><td>${esc(b.name)}${b.species ? ' <span class="muted small">rare species</span>' : ''}</td><td>${esc(b.missing ? `${b.missing} (book not added)` : b.classes.map((x) => x.join(' + ') || 'none').join(' or '))}</td><td>${esc(b.base.join(' / '))}</td><td>${N(b.xp)}</td></tr>`).join('')}</table>
     <p class="muted small">Base is Skill, Body and Mind.</p></section>`;
 }
 const factList = (facts) => `<dl class="swl-facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
@@ -142,9 +144,10 @@ function list(s, q) {
     ...B.book().races.filter((r) => L.fold(r.name).includes(words)).map((r) => card('race', r.id, r.name, 'Race'))];
   const select = (key, label, options, all) => `<label>${label}<select data-draft="${key}" data-rerender><option value="">${all}</option>${options.map((o) => `<option ${ui.drafts[key] === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
   const level = (key, label) => `<label>${label}<input type="number" inputmode="numeric" min="1" max="15" data-draft="${key}" data-rerender value="${esc(ui.drafts[key] || '')}"></label>`;
-  const filters = [cls.length > 1 && select('libCls', sec === 'uniques' ? 'Race' : 'Class', cls, 'All'), groups.length > 1 && select('libGroup', { spells: 'God or element', items: 'Category', mounts: 'Type', people: 'Race', work: 'Where', infusions: 'Who can learn it', tactics: 'Type', schools: 'Where', abyss: 'Type', secrets: 'School' }[sec] || 'Kind', groups, 'All'),
+  const filters = [cls.length > 1 && select('libCls', sec === 'uniques' ? 'Race' : 'Class', cls, 'All'), groups.length > 1 && select('libGroup', { spells: 'God or element', items: 'Category', mounts: 'Type', people: 'Race', work: 'Where', traps: 'Where', infusions: 'Who can learn it', tactics: 'Type', schools: 'Where', abyss: 'Type', secrets: 'School' }[sec] || 'Kind', groups, 'All'),
     leveled && level('libMin', 'Level from'), leveled && level('libMax', 'Level to')].filter(Boolean);
   return `${filters.length ? `<section class="card"><div class="sw-fields">${filters.join('')}</div>${DRAFTS.some((k) => ui.drafts[k]) ? '<button class="chip" data-act="libClear">Clear</button>' : ''}</section>` : ''}
+  ${sec === 'traps' ? trapBar() : ''}
   <section class="card"><h3>${N(found.length + pages.length)} ${sec ? `in ${secName(sec)}` : 'found'}</h3>
     ${pages.join('')}${found.slice(0, s.shown).map((r) => row(r)).join('')}
     ${found.length > s.shown ? `<button class="wide" data-act="libMore">Show more (${N(found.length - s.shown)})</button>` : ''}
@@ -172,6 +175,7 @@ function body(r) {
   if (r.sec === 'abyss') return `<p class="small">${para(r.of.text)}</p><p class="muted small">${esc(r.of.src)}</p>`;
   if (r.sec === 'work') return workBody(r.of);
   if (r.sec === 'people') return personBody(r.of);
+  if (r.sec === 'traps') return trapBody(r.of);
   return entryBody(r.of);
 }
 
@@ -222,7 +226,7 @@ export function entryBody(e) {
   const rolls = (e.rolls || []).map((x) => (plan?.power == null ? x : { ...x, power: plan.power }));
   return `${factList(L.FACTS.filter(([k]) => e[k]).map(([k, label]) => [label, e[k]]))}
     ${e.text ? `<p class="small">${para(e.text)}</p>` : ''}
-    ${(e.ranks || []).map((x) => `<p class="small">${x.rank ? `<b>${/^(B|A|S|SS)$/.test(x.rank) ? 'Rank ' : ''}${esc(x.rank)}:</b> ` : ''}${esc(x.sum)}${x.mp ? ` <span class="muted">(${x.mp} MP${x.each ? ' for each target' : ''})</span>` : ''}<br>${para(x.text)}</p>`).join('')}
+    ${(e.ranks || []).map((x) => `<p class="small">${x.rank ? `<b>${/^(B|A|S|SS)$/.test(x.rank) ? 'Rank ' : ''}${esc(x.rank)}:</b> ` : ''}${esc(x.sum)}${x.mp ? ` <span class="muted">(${x.mp} MP${x.each ? ' for each target' : ''})</span>` : x.hp ? ` <span class="muted">(${x.hp} HP)</span>` : ''}<br>${para(x.text)}</p>`).join('')}
     ${rolls.length ? `<p class="small">${rolls.map((x) => `${x.label ? `<b>${esc(x.label)}:</b> ` : ''}Power ${x.power}, Crit Value ${esc(x.crit)}${x.mp ? `, MP ${x.mp}` : ''}`).join('<br>')}</p>` : ''}
     ${e.npc ? '<p class="warn small">For Barbarous priests. Player characters cannot choose this.</p>' : ''}
     ${spellBox(can && c.build, e)}${plan?.missing ? `<p class="warn small">You have no ${esc(plan.missing)} for this.</p>` : ''}

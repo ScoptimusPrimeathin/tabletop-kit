@@ -48,7 +48,7 @@ export const workInfo = (name) => extras()?.work.skills.find((s) => s.name === n
 export const workXp = (b) => B.earned(b, 'workXp');
 
 /** Levels a character gets for free: more for a race with a gift for it. */
-export const freeWork = (b) => B.raceById(b.race)?.workTotal || extras()?.work.total;
+export const freeWork = (b) => B.raceOf(b)?.workTotal || extras()?.work.total;
 
 /**
  * What the next level costs in Work XP: 0 while the free levels last,

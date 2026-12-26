@@ -154,14 +154,14 @@ export function rollCheck(c, opts) {
 
 // ---------- damage (p. 133–138) ----------
 /** Final Critical Value after modifiers, or null when it can't crit. */
-export function finalCrit(crit, mod = 0) {
+export function finalCrit(crit, mod = 0, lowest = MIN_CRIT) {
   if (crit == null || crit === '') return null;
-  const c = Math.max(MIN_CRIT, crit + mod);
+  const c = Math.max(lowest, crit + mod);
   return c >= NO_CRIT ? null : c;
 }
 
-/** The weapon's Critical Value; attacking with Fencer levels lowers it by 1. */
-export const weaponCrit = (w, mod = 0) => finalCrit(w.crit, (w.fencer ? -1 : 0) + mod);
+/** The weapon's Critical Value; attacking with Fencer levels lowers it by 1. A `lowCrit` weapon may start below the usual limit. */
+export const weaponCrit = (w, mod = 0) => finalCrit(w.crit, (w.fencer ? -1 : 0) + mod, w.lowCrit ? Math.min(MIN_CRIT, w.crit) : MIN_CRIT);
 
 /**
  * Work out damage.

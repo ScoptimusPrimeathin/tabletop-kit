@@ -27,6 +27,7 @@ import { actions as formActions } from './swforms.js';
 import { actions as fieldActions, fieldCards } from './swfield.js';
 import * as daemonView from './swdaemon.js';
 import * as abyssView from './swabyss.js';
+import { actions as trapActions } from './swtraps.js';
 import * as questView from './swquest.js';
 
 export const title = 'Sword World';
@@ -149,6 +150,7 @@ export const actions = {
   ...fieldActions,
   ...daemonView.actions,
   ...abyssView.actions,
+  ...trapActions,
   ...questView.actions,
   ...rollActions,
   swTab: (el) => { ui.swTab = el.dataset.id; ui.monId = ui.monFrom = null; ui.swbEdit = false; document.getElementById('main').scrollTop = 0; emit(); },

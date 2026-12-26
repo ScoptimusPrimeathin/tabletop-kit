@@ -117,6 +117,7 @@ function raceStep(c, b) {
       ${r.abilities.map((a) => `<p class="small"><b>${esc(a.name)}</b><br>${para(a.text)}</p>`).join('')}
       ${(r.enhanced || []).map((a) => `<p class="small muted"><b>From level ${a.level}: ${esc(a.name)}</b><br>${para(a.text)}</p>`).join('')}
       ${kindText(r)}
+      ${Object.keys(r.species || {}).length ? `<p class="small">Rare species: ${esc(Object.keys(r.species).join(', '))}. Choose one after choosing the race.</p>` : ''}
       <p class="small">Languages: ${esc(r.languages.map((l) => `${l.name}${l.speak && l.write ? '' : l.speak ? ' (spoken)' : ' (written)'}`).join(', '))}
         ${r.restricted?.length ? `<br>Can't learn: ${esc(r.restricted.join(', '))}` : ''}
         ${r.soulscars ? `<br>Soulscars: ${r.soulscars}` : ''}${r.cap ? `<br>Classes stop at level ${r.cap}` : ''}
@@ -130,10 +131,10 @@ const highText = (h) => `${h.growths} growths, ${h.xp.toLocaleString('en-US')} e
 // ---------- 2. background ----------
 const optName = (list) => (list.length ? list.join(' + ') : 'No starting class');
 function bgStep(c, b) {
-  const r = B.raceById(b.race);
+  const r = B.raceOf(b);
   if (!r) return needFirst('race', 'Choose a race first.');
-  // Each book has its own table of rolls, so group them by page.
-  const groups = [...new Set(r.backgrounds.map((x) => x.src))];
+  // Each book has its own table of rolls, so group them by page. A rare species has one more.
+  const groups = [...new Set(r.backgrounds.filter((x) => !x.species || b.species || b.free).map((x) => x.src))];
   const cur = b.bg && r.backgrounds[b.bg.i];
   return `${cur ? `<section class="card"><h3>${esc(b.bg.name)}</h3>
       ${cur.classes.length > 1 ? `<label>Starting class<select data-swb="opt">${cur.classes.map((o, i) => option(i, optName(o), i === b.bg.opt)).join('')}</select></label>` : `<p>Starts with: <b>${esc(optName(b.bg.classes))}</b></p>`}
@@ -238,7 +239,7 @@ function featStep(c, b, d) {
   ${schoolCard(c)}
   <section class="card"><h3>Languages</h3>
     <p>${lang.list.map((l) => `${esc(l.name)} <span class="muted small">${l.speak && l.write ? 'speak, write' : l.speak ? 'speak' : 'write'}</span>`).join('<br>')}</p>
-    ${d.race?.askLanguage ? `<label>Parents' language<select data-swb="home">${option('', 'Choose…', !b.home)}${[...new Set([...d.race.askLanguage, b.home])].filter(Boolean).map((n) => option(n, n, b.home === n)).join('')}</select></label>` : ''}
+    ${d.race?.askLanguage ? `<label>${esc(d.race.askLabel || "Parents' language")}<select data-swb="home">${option('', 'Choose…', !b.home)}${[...new Set([...d.race.askLanguage, b.home])].filter(Boolean).map((n) => option(n, n, b.home === n)).join('')}</select></label>` : ''}
     ${lang.open.map((o) => `<h4>${esc(o.cls)}: ${o.count} ${o.either ? 'to speak or write' : 'to speak'}</h4>${Array.from({ length: o.count }, (_, i) => {
     const p = o.picks[i] || {};
     return `<div class="row"><select class="grow" aria-label="${esc(o.cls)} language ${i + 1}" data-swb="lang" data-cls="${esc(o.cls)}" data-i="${i}">${option('', 'Choose…', !p.name)}${all.filter((l) => o.either || l.speak).map((l) => option(l.name, l.name, p.name === l.name)).join('')}</select>
@@ -320,6 +321,7 @@ function gearRow(b, d, g) {
   const slots = B.slotsFor(b, item, g);
   const battle = ['weapon', 'armor', 'shield'].includes(item.kind);
   const picks = (item.fx || []).find((e) => Array.isArray(e.pick))?.pick;
+  const shapes = B.gearById(g.id)?.mimic?.ids.map(B.gearById).filter(Boolean);
   const implement = item.kind === 'weapon' && !g.sword && d.cls.some((k) => k.needs === 'Magical Implement');
   const blade = item.kind === 'weapon' && !g.sword && !item.natural && item.modes.some((m) => BLADED.includes(m.cat)) && d.cls.some((k) => k.needs === B.KNIFE);
   return `<div class="swb-item"><details class="swb-more"><summary><b>${esc(item.name)}</b>${g.qty > 1 ? ` ×${g.qty}` : ''} <span class="muted small">${g.found ? 'treasure' : g.sword ? 'your own' : G(B.unitPrice(g) * (g.qty || 1))}</span></summary>${itemBody(item)}
@@ -329,11 +331,13 @@ function gearRow(b, d, g) {
       ${implement ? `<label class="toggle"><input type="checkbox" data-act="swbImplement" data-id="${g.uid}" ${g.implement ? 'checked' : ''}> Also a magical implement (+100G)</label>` : ''}
       ${blade ? `<label class="toggle"><input type="checkbox" data-act="swbKnife" data-id="${g.uid}" ${g.knife ? 'checked' : ''}> Processed into an ${B.KNIFE} (+100G) <span class="muted small">needs a blade and a handle</span></label>` : ''}
       ${enhanceChip(g)}
-      ${item.kind === 'armor' && B.raceById(b.race)?.form?.strip ? `<label class="toggle"><input type="checkbox" data-act="swbDenude" data-id="${g.uid}" ${g.denuded ? 'checked' : ''}> Denudation (+${G(F.denudePrice(item))}): comes off safely when you transform</label>` : ''}
+      ${item.kind === 'armor' && F.formOf(b)?.strip ? `<label class="toggle"><input type="checkbox" data-act="swbDenude" data-id="${g.uid}" ${g.denuded ? 'checked' : ''}> Denudation (+${G(F.denudePrice(item))}): comes off safely when you transform</label>` : ''}
+      ${F.swapsGear(b) && battle ? `<label class="toggle"><input type="checkbox" data-act="swbGiant" data-id="${g.uid}" ${g.giant ? 'checked' : ''}> Prepared for ${esc(F.formOf(b).name)}</label>` : ''}
       ${flexToggle(b, g)}
       ${g.sword ? '' : `<button class="chip danger" data-act="swbSell" data-id="${g.uid}">Remove${b.done ? ' or sell' : ''}</button>`}</details>
     ${battle ? `<div class="muted small">${esc(itemLine(item))}</div><label class="toggle"><input type="checkbox" data-act="swbEquip" data-id="${g.uid}" ${g.eq ? 'checked' : ''}> In use</label>` : ''}
     ${!battle && slots.length ? `<label>Worn<select data-swb="slot" data-uid="${g.uid}">${option('', 'Not worn', !g.eq)}${slots.map((s) => option(s, s, g.eq === s)).join('')}</select></label>` : ''}
+    ${shapes ? `<label>Form<select data-swb="as" data-uid="${g.uid}">${option('', 'Choose…', !g.as)}${shapes.map((x) => option(x.id, `${x.name} (${x.modes[0].cat}, rank ${x.rank}, Min. Str ${x.modes[0].min ?? 0})`, g.as === x.id)).join('')}</select></label>` : ''}
     ${picks ? `<label>Which ability<select data-swb="pick" data-uid="${g.uid}">${option('', 'Choose…', !g.pick)}${picks.map((k) => option(k, B.ABILITIES.find(([x]) => x === k)[1], g.pick === k)).join('')}</select></label>` : ''}
     ${why.length ? `<p class="${g.eq ? 'warn' : 'muted'} small">${esc(why.join('; '))}</p>` : ''}</div>`;
 }
@@ -724,6 +728,7 @@ export const actions = {
     if (el.checked) g.paid = B.itemOf(g).rent; else delete g.paid;
   }),
   swbDenude: edit((b, el) => { own(el).denuded = el.checked; }),
+  swbGiant: edit((b, el) => { own(el).giant = el.checked; }),
   swbImplement: edit((b, el) => { own(el).implement = el.checked; }),
   swbKnife: edit((b, el) => { own(el).knife = el.checked; }),
 
@@ -768,6 +773,9 @@ const FIELDS = {
   point: (b, el) => { b.sets[b.set][+el.dataset.i] = num(el.value); },
   home: (b, el) => { b.home = el.value; },
   choice: (b, el) => { b.choice = el.value; },
+  species: (b, el) => B.pickSpecies(b, el.value),
+  curse: (b, el) => { if (el.value) b.curse = A.newCurse(b, el.value); else delete b.curse; },
+  as: (b, el) => { own(el).as = el.value; },
   instead: (b, el) => { b.instead = { ...b.instead, [el.dataset.id]: el.value }; if (!el.value) delete b.instead[el.dataset.id]; },
   sword: (b, el) => F.setSword(b, el.value),
   swordUp: (b, el) => { F.swordOf(b).up = num(el.value); },

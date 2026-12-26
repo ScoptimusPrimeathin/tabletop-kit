@@ -9,7 +9,7 @@
 //     now    = { hurt, spent, out, dead, slept, extra: [names] }
 //              hurt/spent are the HP/MP MISSING, so raising the
 //              maximum (level up, new gear) raises what you have.
-//              form, on, parts, fell: see swforms.js; weave,
+//              form, on, parts, fell, swap, uses: see swforms.js; weave,
 //              shallow, enh: see swabyss.js
 //     ledger = [{ id, ts, what, xp, g, rep, shards, growths, rank,
 //                workXp, workUp, to, job, tie, stage (see swextras.js) }]
@@ -114,10 +114,10 @@ export function sleep(b, hours) {
   n.slept = (n.slept || 0) + h;
   return got;
 }
-export const canSleep = (b) => !B.raceById(b.race)?.noSleep;
+export const canSleep = (b) => !B.raceOf(b)?.noSleep;
 
 /** A race's own ways to recover, once a day each. */
-export const extraRests = (b) => (B.raceById(b.race)?.rests || []).filter((r) => !r.level || B.adventurerLevel(b) >= r.level);
+export const extraRests = (b) => (B.raceOf(b)?.rests || []).filter((r) => !r.level || B.adventurerLevel(b) >= r.level);
 export function extraRest(b, name) {
   const r = extraRests(b).find((x) => x.name === name);
   const n = now(b);
@@ -128,11 +128,11 @@ export function extraRest(b, name) {
   heal(b, got.hp); gainMp(b, got.mp);
   return got;
 }
-export function newDay(b) { const n = now(b); n.slept = 0; n.extra = []; n.converted = 0; }
+export function newDay(b) { const n = now(b); n.slept = 0; n.extra = []; n.converted = 0; delete n.uses; }
 /** Everything back to full. A transformed character stays transformed, and a Daemon stays summoned. */
 export function fullRecovery(b) {
-  const { form, on, fell, daemon, shallow } = b.now || {};
-  b.now = { hurt: 0, spent: 0, out: false, dead: false, slept: 0, extra: [], ...(form ? { form } : {}), ...(on ? { on } : {}), ...(fell?.length ? { fell } : {}), ...(daemon ? { daemon } : {}), ...(shallow ? { shallow } : {}) };
+  const { form, on, fell, swap, daemon, shallow } = b.now || {};
+  b.now = { hurt: 0, spent: 0, out: false, dead: false, slept: 0, extra: [], ...(form ? { form } : {}), ...(on ? { on } : {}), ...(fell?.length ? { fell } : {}), ...(swap ? { swap } : {}), ...(daemon ? { daemon } : {}), ...(shallow ? { shallow } : {}) };
 }
 
 /** Runefolk style: turn HP into the same amount of MP, once a day (twice from level 11). */
@@ -148,14 +148,14 @@ export function convert(b, amount) {
 }
 
 // ---------- soulscars (p. 185–186) ----------
-export const soulscars = (b) => (B.raceById(b.race)?.soulscars || 0) + (b.scars || []).reduce((n, s) => n + s.add, 0);
+export const soulscars = (b) => (B.raceOf(b)?.soulscars || 0) + (b.scars || []).reduce((n, s) => n + s.add, 0);
 export const isLost = (b) => soulscars(b) >= LOST_AT;
 
 /** Come back from the dead after `days` days. */
 export function revive(b, days) {
   let scar = null;
   const table = B.book()?.soulscars;
-  if (table && !B.raceById(b.race)?.noSoulscars) {
+  if (table && !B.raceOf(b)?.noSoulscars) {
     const dice = [rollDie(6), rollDie(6)];
     const total = dice[0] + dice[1] + Math.max(0, days - 3) + soulscars(b);
     const row = table.find((r) => total <= r.to);

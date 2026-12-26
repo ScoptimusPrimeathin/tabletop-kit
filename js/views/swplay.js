@@ -28,7 +28,7 @@ export function vitals(c) {
   const b = c.build;
   const d = B.derive(b);
   const v = P.vitals(b, d);
-  const race = B.raceById(b.race);
+  const race = B.raceOf(b);
   const at = partOf(d);
   const tabs = d.sections.length ? `<div class="chip-row">${[{ name: '', hp: v.hp, maxHp: v.maxHp }, ...d.sections].map((s) => `<button class="chip ${s.name === (at?.name || '') ? 'primary' : ''}" data-act="swpPart" data-id="${esc(s.name)}">${esc(s.name || F.formOf(b).main.name)} ${s.hp}/${s.maxHp}</button>`).join('')}</div>` : '';
   if (at) return partVitals(at, tabs);

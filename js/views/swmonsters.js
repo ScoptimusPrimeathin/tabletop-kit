@@ -120,6 +120,7 @@ function details(m) {
   </section>
   ${m.skills ? `<section class="card"><h3>Unique Skills</h3>${skills(m.skills)}</section>` : ''}
   ${m.loot.length ? `<section class="card mon-lines"><h3>Loot</h3>${m.loot.map(([r, item]) => `<div><span class="muted">${esc(r)}</span> ${esc(item)}</div>`).join('')}</section>` : ''}
+  ${m.about?.length ? `<section class="card"><h3>About it</h3>${m.about.map(([t, text]) => `<details class="ref"><summary><b>${esc(t)}</b></summary><p class="small">${esc(text).replace(/\n/g, '<br>')}</p></details>`).join('')}</section>` : ''}
   <button class="danger wide" data-act="rmMonster" data-id="${esc(m.id)}">Delete from library</button>`;
 }
 

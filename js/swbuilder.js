@@ -88,13 +88,42 @@ function lookup() {
   return index;
 }
 export const raceById = (id) => lookup().race.get(id) || null;
-/** The character's race. Some come in kinds (`kinds`, chosen with `choice`) that add to it. */
+/**
+ * The character's race. Two things can change it: a rare species
+ * (`species`, chosen with b.species) takes some abilities away and adds
+ * its own, and a kind (`kinds`, chosen with b.choice) only adds.
+ */
 export function raceOf(b) {
   const r = raceById(b.race);
+  const s = r?.species?.[b.species];
   const k = r?.kinds?.[b.choice];
-  if (!k) return r;
-  const both = Object.fromEntries(['skills', 'abilities', 'enhanced', 'fx', 'fxAt'].map((x) => [x, [...(r[x] || []), ...(k[x] || [])]]));
-  return { ...r, ...k, ...both, name: r.name, kind: b.choice };
+  if (!s && !k) return r;
+  const out = s ? { ...rare(r, s), kind: b.species } : r;
+  return k ? { ...out, ...k, ...joined(out, k), name: r.name, kind: b.choice } : out;
+}
+const joined = (a, b) => Object.fromEntries(['skills', 'abilities', 'enhanced', 'fx', 'fxAt', 'states'].map((x) => [x, [...(a[x] || []), ...(b[x] || [])]]));
+/** A race as one of its rare species (Arcane Relic p. 34). */
+function rare(r, s) {
+  const gone = (list) => (a) => !list?.includes(a.name);
+  const base = { ...r, abilities: r.abilities.filter(gone(s.drop)), enhanced: (r.enhanced || []).filter(gone(s.drop)).filter(gone(s.dropEnhanced)) };
+  for (const key of s.unset || []) delete base[key];
+  return { ...base, ...joined(base, s), languages: [...r.languages, ...(s.addLanguages || [])], species: null, askLanguage: s.homes || r.askLanguage, lowest: 1 };
+}
+/** Belong to a rare species, or to the common one (''). */
+export function pickSpecies(b, name) {
+  const r = raceById(b.race);
+  if (name && !r?.species?.[name]) return;
+  if (r?.species?.[b.species]?.homes?.includes(b.home)) b.home = '';
+  if (name) b.species = name; else delete b.species;
+  const homes = r.species[name]?.homes;
+  if (homes?.length === 1) [b.home] = homes;
+  if (b.now) { delete b.now.on; delete b.now.uses; }
+  if (!name && !b.free && b.bg && r.backgrounds[b.bg.i]?.species) dropBackground(b);
+}
+/** Take the background away, with the class levels it gave. */
+function dropBackground(b) {
+  for (const c of b.bg.classes) { b.classes[c] = (b.classes[c] || 1) - 1; if (!b.classes[c]) delete b.classes[c]; }
+  b.bg = null;
 }
 export const classByName = (name) => lookup().cls.get(name) || null;
 export const featById = (id) => lookup().feat.get(id) || null;
@@ -104,8 +133,14 @@ export const itemOf = (g) => A.enhanced(plainItem(g), g);
 const plainItem = (g) => {
   const item = g.custom || gearById(g.id) || { id: g.id, name: g.id, kind: 'item', missing: true };
   if (g.flex && flexRule()) return { ...item, name: `${item.name} with Flex Grip`, min: (item.min || 0) + flexRule().min };
+  if (item.mimic && g.as) return shaped(item, gearById(g.as));
   return g.sword && !item.missing ? F.swordItem(item, g) : item;
 };
+/** A weapon that takes the form of another one (`mimic` = { ids, acc, extra }). */
+const shaped = (item, form) => (form ? {
+  ...item, name: `${item.name} (${form.name})`, rank: form.rank,
+  modes: form.modes.map((m) => ({ ...m, acc: (m.acc || 0) + item.mimic.acc, extra: (m.extra || 0) + item.mimic.extra })),
+} : item);
 /** A second grip one school can fit to shields (Battle Mastery p. 89). */
 const flexRule = () => book()?.schools?.find((s) => s.flex)?.flex || null;
 export const flexPrice = (g) => flexRule()?.prices[(g.custom || gearById(g.id))?.rank] || 0;
@@ -138,6 +173,7 @@ export function newBuild() {
     hidden: [],        // Rolls entries you deleted, so they stay gone
     // story: the life story it was made from, see swstory.js
     // choice, now.form and more: Barbarous characters, see swforms.js
+    // species: a rare species of the race; curse: see swabyss.js
     // now, ledger, used, floor, scars: added in play, see swplay.js
   };
 }
@@ -215,9 +251,9 @@ export function pickBackground(b, i, opt = 0) {
 export function pickRace(b, id) {
   if (b.race === id) return;
   b.race = id;
-  b.home = ''; delete b.choice;
+  b.home = ''; delete b.choice; delete b.species; delete b.curse;
   b.gear = b.gear.filter((g) => !g.sword);
-  if (b.now) for (const k of ['form', 'on', 'parts', 'fell']) delete b.now[k];
+  if (b.now) for (const k of ['form', 'on', 'parts', 'fell', 'swap', 'uses']) delete b.now[k];
   b.bg = null; b.sets = []; b.set = null; delete b.buy; delete b.kept; b.classes = {}; // they all depend on the race
 }
 
@@ -379,7 +415,7 @@ export function learnCount(name, d) {
 // ---------- languages ----------
 /** Every language: [{ name, speak, write, from }], plus open picks per class. */
 export function languages(b) {
-  const race = raceById(b.race);
+  const race = raceOf(b);
   const out = new Map();
   const add = (name, speak, write, from) => {
     if (!name) return;
@@ -457,8 +493,9 @@ export const handsUsed = (b) => { const held = inUse(b); return held.reduce((n, 
 /** Accessory places this character has. An item can't make room for itself, so `but` is left out. */
 export function accessorySlots(b, but = null) {
   const more = new Set(inUse(b).filter((g) => g !== but && itemOf(g).otherSlot).map((g) => g.id)).size;
-  const places = raceById(b.race)?.places || {}; // a body with other places than usual
-  const extra = A.hasFx(b, 'noOther') ? 0 : more + ((raceById(b.race)?.slots || []).filter((s) => s.level <= Math.max(1, adventurerLevel(b))).pop()?.other || 1);
+  const race = raceOf(b);
+  const places = race?.places || {}; // a body with other places than usual
+  const extra = A.hasFx(b, 'noOther') ? 0 : more + ((race?.slots || []).filter((s) => s.level <= Math.max(1, adventurerLevel(b))).pop()?.other || 1);
   return [...SLOTS.filter((s) => !places.drop?.includes(s)), ...(places.add || []).filter((s) => s.level <= Math.max(1, adventurerLevel(b))).map((s) => s.name), ...Array.from({ length: extra }, (_, i) => (i ? `Other ${i + 1}` : 'Other'))];
 }
 /** Take off what no longer has a place, such as after removing an item that gave one. */
@@ -621,13 +658,14 @@ export function derive(b) {
       ...total(fx, key, (e) => !(levelRing && e.group === 'enhance'))];
     if (b.adj[key]) parts.push(['Your change', b.adj[key]]);
     scoreParts[key] = parts;
-    scores[key] = Math.max(F.inForm(b) ? 1 : 0, sum(parts));
+    scores[key] = Math.max(F.inForm(b) || race?.lowest ? 1 : 0, sum(parts));
   });
   if (levelRing) {
     const order = ABILITIES.map(([k]) => k).sort((x, y) => scores[y] - scores[x]);
     for (const [k, n] of [[order[0], -1], [order[5], 2]]) { scores[k] += n; scoreParts[k].push(['Level Ring', n]); }
   }
-  for (const [key] of ABILITIES) mods[key] = Math.floor(scores[key] / 6);
+  // Some effects raise only the modifier (`strMod`), not the score behind it.
+  for (const [key] of ABILITIES) mods[key] = Math.floor(scores[key] / 6) + sum(total(fx, `${key}Mod`));
 
   const d = { race, level, cls, scores, mods, scoreParts, known, slots, bonus, fx, stats: {} };
   const ready = !!(b.bg && dice);
@@ -792,7 +830,8 @@ function attacks(b, d) {
       if (b.adj.dmg) dmg.push(['Your change', b.adj.dmg]);
       const grip = m.stance?.includes('ᵴ') ? 'slash' : m.stance?.includes('ᵱ') ? 'pierce' : /R$/.test(m.stance) ? 'riding' : /^2H/.test(m.stance) ? '2H' : '1H';
       const tags = [];
-      if (item.modes.filter((x) => x.cat === m.cat).length > 1) tags.push(grip === '2H' && item.modes.filter((x) => x.cat === m.cat && x.stance === m.stance).length > 1 ? `Power ${m.power}` : grip);
+      const sameGrip = item.modes.filter((x) => x.cat === m.cat && x.stance === m.stance).length > 1;
+      if (item.modes.filter((x) => x.cat === m.cat).length > 1) tags.push(sameGrip ? `${grip === '1H' ? '1H, ' : ''}Power ${m.power}` : grip);
       if (cat.use === 'throw' && item.modes.some((x) => x.cat !== m.cat)) tags.push('thrown');
       out.push({
         key: `${g.uid}:${i}`, uid: g.uid, item, mode: m, cls: c?.name || '', options: options.map((x) => x.name),
@@ -818,7 +857,7 @@ function attacks(b, d) {
 // ---------- the Rolls screen ----------
 /** An attack in the shape swordworld.js rolls with. */
 export const asWeapon = (a) => ({
-  id: `s-${a.key}`, name: a.name, power: a.power, crit: a.crit, extra: a.extra, acc: a.acc, fencer: a.critDown, magic: a.magic, ...(a.hpCost ? { hpCost: a.hpCost } : {}),
+  id: `s-${a.key}`, name: a.name, power: a.power, crit: a.crit, extra: a.extra, acc: a.acc, fencer: a.critDown, magic: a.magic, ...(a.item?.lowCrit ? { lowCrit: true } : {}), ...(a.hpCost ? { hpCost: a.hpCost } : {}),
 });
 
 /**
@@ -879,7 +918,9 @@ export function problems(b, d = derive(b)) {
   if (d.race?.choose && !b.choice) out.push(['race', `${d.race.choose.name}: choose ${d.race.choose.options.join(' or ')}`]);
   if (d.race?.sword && !F.swordOf(b)) out.push(['gear', 'Choose the magic sword']);
   const lang = languages(b);
-  if (d.race?.askLanguage && !b.home) out.push(['feats', "Choose your parents' language"]);
+  if (d.race?.curse && A.rules() && !b.curse) out.push(['race', 'Roll or choose the Abyss Curse']);
+  if (d.race?.askLanguage && !b.home) out.push(['feats', d.race.askLabel ? `Choose: ${d.race.askLabel.toLowerCase()}` : "Choose your parents' language"]);
+  for (const g of b.gear) if (itemOf(g).mimic && !g.as) out.push(['gear', `${itemOf(g).name}: choose its form`]);
   for (const o of lang.open) { const n = o.count - o.picks.filter((p) => p?.name).length; if (n > 0) out.push(['feats', `${o.cls}: ${n} language${n > 1 ? 's' : ''} left to choose`]); }
   const m = money(b);
   if (m.left < 0) out.push(['gear', `${-m.left}G too much spent`]);
