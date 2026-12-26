@@ -10,9 +10,19 @@ import { GAMES } from '../games.js';
 import { installGeneralTables } from '../general.js';
 
 export const title = 'Settings';
-export const VERSION = '0.8.5';
+
+// The version is written in one place only: VERSION in sw.js. The
+// installed copy of the app is stored under that name, so ask for it.
+let version = '';
+async function readVersion() {
+  const names = globalThis.caches ? await caches.keys().catch(() => []) : [];
+  const newest = names.filter((n) => n.startsWith('tk-v')).map((n) => n.slice(4))
+    .sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).at(-1) || '';
+  if (newest !== version) { version = newest; emit(); }
+}
 
 export function render() {
+  readVersion();
   const s = state.settings;
   return `
   <section class="card">
@@ -62,7 +72,7 @@ export function render() {
   </section>
 
   <section class="card">
-    <p class="muted small center">Tabletop Kit v${VERSION} · works offline · ${state.campaigns.list.length} campaigns · ${state.tables.length} tables</p>
+    <p class="muted small center">Tabletop Kit${version ? ` v${version}` : ''} · works offline · ${state.campaigns.list.length} campaigns · ${state.tables.length} tables</p>
   </section>`;
 }
 

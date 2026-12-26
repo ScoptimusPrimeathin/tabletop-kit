@@ -15,17 +15,19 @@ import * as B from '../swbuilder.js';
 import * as M from '../swmonsters.js';
 import * as X from '../swextras.js';
 import * as Q from '../swquest.js';
+import * as shallow from './swshallow.js';
 import { doCheck, resultCard } from './swrolls.js';
 import { openSession } from './swplay.js';
 import { bookText, peekPerson } from './swextras.js';
 
 const { num } = SW;
 const G = (n) => `${Number(n).toLocaleString('en-US')}G`;
-export const available = () => !!(Q.data() || Q.quest());
+export const available = () => !!(Q.data() || Q.quest() || shallow.available());
 const levels = (r) => (r.al[1] > 20 ? `${r.al[0]} and up` : r.al.join(' or '));
 const btn = (act, label, data = '', cls = '') => `<button class="chip ${cls}" data-act="${act}" ${data}>${label}</button>`;
 
 export function render() {
+  if (shallow.running()) return shallow.render();
   if (!Q.data()) return '<section class="card"><p class="muted">Import your private Sword World file again to continue this scenario.</p><button class="wide" data-act="importData">Import file</button></section>';
   const q = Q.quest();
   return q ? running(q) : board();
@@ -45,6 +47,7 @@ function board() {
   <section class="card"><h3>Requests</h3>
     ${list.map((r) => `<details class="ref"><summary><b>${esc(r.title)}</b> <span class="${Q.fits(r, al) ? '' : 'muted'} small">AL ${levels(r)}${Q.fits(r, al) ? ', fits your party' : ''}</span><br><span class="small">${esc(r.details)}</span></summary>
       ${requestText(r)}<button class="wide ${Q.fits(r, al) ? 'primary' : ''}" data-act="questStart" data-id="${r.id}">Take this request</button></details>`).join('')}</section>
+  ${shallow.startCard()}
   <section class="card"><details class="ref" ${ui.questOwn ? 'open' : ''}><summary data-act="questOwnOpen"><b>Make your own scenario</b></summary>
     <label>Name<input type="text" data-draft="questTitle" value="${esc(ui.drafts.questTitle || '')}"></label>
     <div class="sw-fields"><label>Reward for each character (G)<input type="number" inputmode="numeric" min="0" data-draft="questReward" value="${esc(ui.drafts.questReward || '')}"></label>
@@ -185,6 +188,7 @@ function begin(q) {
 }
 
 export const actions = {
+  ...shallow.actions,
   questStart: (el) => begin(Q.start(Q.data().requests.find((r) => r.id === el.dataset.id), party())),
   questOwnOpen: () => { ui.questOwn = !ui.questOwn; }, // the browser opens/closes it; we just remember
   questOwnStart: () => {
@@ -260,6 +264,7 @@ export const actions = {
 
 /** The reward, money, XP and notes boxes. */
 export function onChange(el) {
+  shallow.onChange(el);
   const key = el.dataset.quest;
   const q = key && Q.quest();
   if (!q) return;
