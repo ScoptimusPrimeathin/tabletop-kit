@@ -47,6 +47,7 @@ import { play } from './swordworld.js';
 import * as F from './swforms.js';
 import * as S from './swschools.js';
 import * as A from './swabyss.js';
+import * as AR from './swarcane.js';
 
 /** Ability scores: key, name, which base score they start from. */
 export const ABILITIES = [
@@ -449,7 +450,7 @@ export function saleValue(g) {
 }
 export function money(b) {
   const start = (highRow(b)?.money ?? book()?.startMoney ?? 0) + earned(b, 'g') + (b.adj.money || 0);
-  const spent = b.gear.reduce((n, g) => n + unitPrice(g) * (g.qty || 1), b.used?.g || 0);
+  const spent = b.gear.reduce((n, g) => n + unitPrice(g) * (g.qty || 1), b.used?.g || 0) + (b.arcane?.known || []).reduce((n, k) => n + (k.paid || 0), 0);
   const rep = (highRow(b)?.reputation || 0) + earned(b, 'rep') + (b.adj.reputation || 0);
   const repSpent = b.gear.reduce((n, g) => n + (itemOf(g).rep || 0) * (g.qty || 1), b.used?.rep || 0)
     + [...(b.schools || []), ...(b.secrets || [])].reduce((n, x) => n + (x.paid || 0), 0);
@@ -914,6 +915,7 @@ export function problems(b, d = derive(b)) {
   if (d.bonus && !d.bonus.feat) out.push(['feats', `Choose the extra feat from ${d.bonus.cls}`]);
   else if (d.bonus?.problems.length) out.push(['feats', `${d.bonus.feat.name} needs ${d.bonus.problems.join(', ')}`]);
   for (const { s, needs } of S.learned(b, d.known)) if (needs.length) out.push(['feats', `${s.name} needs ${needs.join(', ')}`]);
+  out.push(...AR.problems(b));
   for (const [e, why] of A.weaveProblems(b)) out.push(['feats', `${e.name} needs ${why}`]);
   if (d.race?.choose && !b.choice) out.push(['race', `${d.race.choose.name}: choose ${d.race.choose.options.join(' or ')}`]);
   if (d.race?.sword && !F.swordOf(b)) out.push(['gear', 'Choose the magic sword']);

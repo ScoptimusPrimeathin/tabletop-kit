@@ -24,6 +24,8 @@ import { chartTable } from './swdaemon.js';
 import * as A from '../swabyss.js';
 import { spellBox, chosen } from './swabyss.js';
 import { trapBar, trapBody } from './swtraps.js';
+import { arcaneBar, arcaneBody, arcaneTables } from './swarcane.js';
+import { CLS as ARCANIST } from '../swarcane.js';
 
 const PAGE = 50; // rows shown before "Show more"
 const para = (s) => esc(s).replace(/\n/g, '<br>');
@@ -85,7 +87,7 @@ function classPage(name) {
   return `${ui.results.swordworld ? resultCard(ui.results.swordworld) : ''}<section class="card">${backBar(name)}
     <p>${para(c.text)}</p>${factList(facts)}<p class="muted small">${esc(c.src)}</p></section>
   ${L.learnedBy(name).map(([sec, rows]) => `<section class="card"><h3>${secName(sec)} (${rows.length})</h3>${byLevel(rows)}</section>`).join('')}
-  ${name === 'Heritor' ? sectionTable() : ''}
+  ${name === 'Heritor' ? sectionTable() : name === ARCANIST ? arcaneTables() : ''}
   ${L.notesFor(name).map((n) => `<section class="card"><details class="ref"><summary><b>${esc(n.title)}</b></summary><p class="small">${para(n.text)}</p><p class="muted small">${esc(n.src)}</p></details></section>`).join('')}
   ${feats.auto.length ? `<section class="card"><h3>Feats learned automatically</h3>${feats.auto.map((f) => featRow(f, `Level ${f.auto.level}`)).join('')}</section>` : ''}
   ${feats.only.length ? `<section class="card"><h3>Combat feats for this class</h3>${feats.only.map((f) => featRow(f)).join('')}</section>` : ''}
@@ -144,10 +146,10 @@ function list(s, q) {
     ...B.book().races.filter((r) => L.fold(r.name).includes(words)).map((r) => card('race', r.id, r.name, 'Race'))];
   const select = (key, label, options, all) => `<label>${label}<select data-draft="${key}" data-rerender><option value="">${all}</option>${options.map((o) => `<option ${ui.drafts[key] === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
   const level = (key, label) => `<label>${label}<input type="number" inputmode="numeric" min="1" max="15" data-draft="${key}" data-rerender value="${esc(ui.drafts[key] || '')}"></label>`;
-  const filters = [cls.length > 1 && select('libCls', sec === 'uniques' ? 'Race' : 'Class', cls, 'All'), groups.length > 1 && select('libGroup', { spells: 'God or element', items: 'Category', mounts: 'Type', people: 'Race', work: 'Where', traps: 'Where', infusions: 'Who can learn it', tactics: 'Type', schools: 'Where', abyss: 'Type', secrets: 'School' }[sec] || 'Kind', groups, 'All'),
+  const filters = [cls.length > 1 && select('libCls', sec === 'uniques' ? 'Race' : 'Class', cls, 'All'), groups.length > 1 && select('libGroup', { spells: 'God or element', arcane: 'Rank', items: 'Category', mounts: 'Type', people: 'Race', work: 'Where', traps: 'Where', infusions: 'Who can learn it', tactics: 'Type', schools: 'Where', abyss: 'Type', secrets: 'School' }[sec] || 'Kind', groups, 'All'),
     leveled && level('libMin', 'Level from'), leveled && level('libMax', 'Level to')].filter(Boolean);
   return `${filters.length ? `<section class="card"><div class="sw-fields">${filters.join('')}</div>${DRAFTS.some((k) => ui.drafts[k]) ? '<button class="chip" data-act="libClear">Clear</button>' : ''}</section>` : ''}
-  ${sec === 'traps' ? trapBar() : ''}
+  ${sec === 'traps' ? trapBar() : sec === 'arcane' ? arcaneBar() : ''}
   <section class="card"><h3>${N(found.length + pages.length)} ${sec ? `in ${secName(sec)}` : 'found'}</h3>
     ${pages.join('')}${found.slice(0, s.shown).map((r) => row(r)).join('')}
     ${found.length > s.shown ? `<button class="wide" data-act="libMore">Show more (${N(found.length - s.shown)})</button>` : ''}
@@ -217,6 +219,7 @@ function daemonBody(e) {
 export function entryBody(e) {
   if (e.kind === 'mount') return mountBody(e);
   if (e.kind === 'daemon') return daemonBody(e);
+  if (e.kind === 'arcane') return arcaneBody(e);
   const c = SW.pc();
   const can = L.caster(c.build, e);
   const base = L.mpCost(e);

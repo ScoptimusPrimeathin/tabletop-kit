@@ -29,6 +29,8 @@ import { fieldCards } from './swfield.js';
 import { daemonCard } from './swdaemon.js';
 import { abyssCards, enhanceChip } from './swabyss.js';
 import * as A from '../swabyss.js';
+import { arcaneCard } from './swarcane.js';
+import { CLS as ARCANIST } from '../swarcane.js';
 import * as S from '../swschools.js';
 import { schoolCard, bonusRow, vagrantBox, flexToggle, schoolActions } from './swschools.js';
 
@@ -247,6 +249,7 @@ function featStep(c, b, d) {
   }).join('')}`).join('')}
     <details class="help"><summary>About the languages</summary>${all.map((l) => `<p class="small"><b>${esc(l.name)}</b> <span class="muted">${l.speak && l.write ? 'spoken and written' : l.speak ? 'spoken only' : 'written only'}${l.by ? ` · ${esc(l.by)}` : ''}</span><br>${para(l.text)}</p>`).join('')}</details>
   </section>
+  ${arcaneCard(c, true)}
   ${d.cls.filter((k) => k.learn).map((k) => {
     return `<section class="card"><h3>${esc(k.learn.what)}: ${B.learnCount(k.name, d)} to learn</h3>
       ${L.library() ? `<button class="wide" data-act="swbLearn" data-cls="${esc(k.name)}">Choose from the library</button>` : ''}
@@ -460,6 +463,7 @@ function sheetPage(c) {
   const st = d.stats;
   const bad = B.problems(b, d).filter(([, , soft]) => !soft);
   const feats = d.known.map((k) => ({ k, f: B.featById(k.id) }));
+  const listed = d.magic.filter((m) => m.cls !== ARCANIST); // Arcane Magic has its own card
   return `
   ${ui.results.swordworld ? resultCard(ui.results.swordworld) : ''}
   ${vitals(c)}
@@ -467,6 +471,7 @@ function sheetPage(c) {
   ${formCard(c)}
   ${fieldCards(c)}
   ${daemonCard(c)}
+  ${arcaneCard(c)}
   ${abyssCards(c)}
   <section class="card"><div class="row spread"><h3>${esc(c.name)}</h3><button class="chip" data-act="renamePc">Rename</button></div>
     ${d.sections.length ? `<p class="small">These are the numbers of the <b>${esc(F.formOf(b).main.name)}</b>, the Main Section.</p>` : ''}
@@ -493,7 +498,7 @@ function sheetPage(c) {
     ${feats.map(({ k, f }) => `<details class="ref"><summary><b>${esc(B.featName(f, k.pick))}</b> <span class="muted small">${esc(f.sum || '')}${k.auto || k.bonus ? ` · from ${esc(k.auto || k.bonus)}` : ''}</span></summary>${featBody(f)}</details>`).join('')}
     ${Object.entries(b.learned || {}).filter(([n, t]) => t && b.classes[n]).map(([n, t]) => `<h4>${esc(B.classByName(n).learn.what)}</h4>${lines(t).map((name) => learnedRow(n, name)).join('')}`).join('')}</section>
   ${schoolCard(c)}
-  ${L.library() && d.magic.length ? `<section class="card"><h3>Spells</h3><p class="muted small">Every spell of the class up to your level. Open one to cast it.</p>${d.magic.map((m) => `<button class="wide" data-act="libList" data-sec="spells" data-cls="${esc(m.cls)}" data-max="${m.level}">📚 ${esc(m.magic)} to level ${m.level}</button>`).join('')}</section>` : ''}
+  ${L.library() && listed.length ? `<section class="card"><h3>Spells</h3><p class="muted small">Every spell of the class up to your level. Open one to cast it.</p>${listed.map((m) => `<button class="wide" data-act="libList" data-sec="spells" data-cls="${esc(m.cls)}" data-max="${m.level}">📚 ${esc(m.magic)} to level ${m.level}</button>`).join('')}</section>` : ''}
   <section class="card"><div class="row spread"><h3>${esc(d.race?.name || 'Race')} and languages</h3>${editChip('race')}</div>
     ${(d.race?.abilities || []).concat((d.race?.enhanced || []).filter((a) => a.level <= d.level)).map((a) => `<details class="ref"><summary><b>${esc(a.name)}</b></summary><p class="small">${para(a.text)}</p></details>`).join('')}
     <p class="small">${B.languages(b).list.map((l) => `${esc(l.name)}${l.speak && l.write ? '' : l.speak ? ' (speak)' : ' (write)'}`).join(', ')}</p></section>

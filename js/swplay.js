@@ -24,6 +24,7 @@
 import { rollDie, uid } from './rng.js';
 import { num, rollCheck, XP_PER_FAIL } from './swordworld.js';
 import * as B from './swbuilder.js';
+import { forgetCrit } from './swarcane.js';
 
 export const GOAL_XP = { met: 1000, missed: 500, none: 0 }; // p. 188
 export const XP_PER_MONSTER_LEVEL = 10;                     // p. 384
@@ -206,6 +207,7 @@ export function endSession(c, o) {
   });
   c.fails = 0;
   if (c.grace) c.grace = {}; // Sword's Grace comes back, but never adds up
+  forgetCrit(b);
   b.floor = { ...b.classes };
   return { line, parts, dice };
 }

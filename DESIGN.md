@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.19 (Sword World Arcane Relic: new races, rare species, treasures, traps and bosses)
+**Version:** 0.8.20 (Sword World Bibliomancer, with spells you type in yourself)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -61,6 +61,8 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/views/swshallow.js` | Its screens, inside the Quests tab |
 | `js/swtraps.js` | Dungeon traps: Target Numbers for a level, checks, damage, a random trap |
 | `js/views/swtraps.js` | The Traps part of the Library |
+| `js/swarcane.js` | Bibliomancer: typed-in Arcane Magic, buying, finding and selling spells, slots, critical failure |
+| `js/views/swarcane.js` | Arcane Magic card, the window to get a spell, the form to type one in |
 | `js/swabyss.js` | Abyss Enhancement and its curses, Abyss Corruption, Essence Weaving, materials for Abyssal Magic |
 | `js/views/swabyss.js` | Essence Weaving and Abyss cards, the enhancement window, choices on a spell |
 | `js/swmonsters.js` | Monster library: import, search, Monster Knowledge, typical numbers by level |
@@ -542,7 +544,17 @@ Under the same Settings toggle. Rules in `js/swbuilder.js`, `js/swforms.js`, `js
 - **A curse from birth** uses the curse table of `builder.abyss`. It sleeps in a Shallow Abyss, and while its `curseState` is off.
 - **Traps** save nothing. The random trap is the app's own help, not a rule from the book.
 - **Not included:** the chapter about the world, and the ready-made character sheets.
-- **Next:** a Bibliomancer from the preview, then planner and compare.
+
+## v0.8.20 — Sword World Bibliomancer
+Under the same Settings toggle. Rules in `js/swarcane.js`, screens in `js/views/swarcane.js`. The book's numbers are in the private file.
+- **Made from a preview.** It has the class rules but no spell list. The player types spells in, and any field but name and rank may stay blank.
+- **Data (global):** `arcane` on the class in `state.sw.builder` (slots, prices, times, a few names), and `state.sw.arcane`, the typed-in spells by id.
+  The second one is the player's. Importing the private file never changes it, and backups include it. Without the first one nothing new shows.
+- **Data (per campaign):** `build.arcane` = known spells, prepared ones and this session's critical failure value. Older characters need no change.
+- **Money:** a bought spell counts as spent, like gear. A sale is an entry in the ledger.
+- **Casting** goes through `doCheck` with `fatal`: dice that show exactly that number fail, without XP.
+- **Not in the preview:** the spells, the Grimoire's price and special Grimoires, and what the three Grimoire feats do.
+- **Next:** planner and compare.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.
