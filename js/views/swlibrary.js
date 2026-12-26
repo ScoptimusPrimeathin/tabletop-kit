@@ -137,7 +137,10 @@ function list(s, q) {
   const cls = sec ? L.classesIn(sec) : [];
   const groups = sec ? L.groups(sec, f.cls) : [];
   if (!cls.includes(f.cls)) f.cls = '';
-  if (!groups.includes(f.group)) f.group = '';
+  // A Priest can hide what other gods grant.
+  const god = sec === 'spells' && f.cls === 'Priest' ? L.godOf(SW.pc().build) : '';
+  if (f.group === L.MINE && god) f.god = god;
+  else if (!groups.includes(f.group)) f.group = '';
   const leveled = cls.length > 0 && sec !== 'uniques';
   if (!leveled) f.min = f.max = null;
   const found = L.search(f);
@@ -145,9 +148,9 @@ function list(s, q) {
   const pages = sec || !words ? [] : [
     ...B.book().classes.filter((c) => L.fold(c.name).includes(words)).map((c) => card('class', c.name, c.name, 'Class')),
     ...B.book().races.filter((r) => L.fold(r.name).includes(words)).map((r) => card('race', r.id, r.name, 'Race'))];
-  const select = (key, label, options, all) => `<label>${label}<select data-draft="${key}" data-rerender><option value="">${all}</option>${options.map((o) => `<option ${ui.drafts[key] === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
+  const select = (key, label, options, all, first = '') => `<label>${label}<select data-draft="${key}" data-rerender><option value="">${all}</option>${first}${options.map((o) => `<option ${ui.drafts[key] === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
   const level = (key, label) => `<label>${label}<input type="number" inputmode="numeric" min="1" max="15" data-draft="${key}" data-rerender value="${esc(ui.drafts[key] || '')}"></label>`;
-  const filters = [cls.length > 1 && select('libCls', sec === 'uniques' ? 'Race' : 'Class', cls, 'All'), groups.length > 1 && select('libGroup', { spells: 'God or element', arcane: 'Rank', items: 'Category', mounts: 'Type', people: 'Race', work: 'Where', traps: 'Where', infusions: 'Who can learn it', tactics: 'Type', schools: 'Where', abyss: 'Type', secrets: 'School' }[sec] || 'Kind', groups, 'All'),
+  const filters = [cls.length > 1 && select('libCls', sec === 'uniques' ? 'Race' : 'Class', cls, 'All'), groups.length > 1 && select('libGroup', { spells: 'God or element', arcane: 'Rank', items: 'Category', mounts: 'Type', people: 'Race', work: 'Where', traps: 'Where', infusions: 'Who can learn it', tactics: 'Type', schools: 'Where', abyss: 'Type', secrets: 'School' }[sec] || 'Kind', groups, 'All', god && `<option value="${L.MINE}" ${f.group === L.MINE ? 'selected' : ''}>What ${esc(SW.pc().name)} can use</option>`),
     leveled && level('libMin', 'Level from'), leveled && level('libMax', 'Level to')].filter(Boolean);
   return `${filters.length ? `<section class="card"><div class="sw-fields">${filters.join('')}</div>${DRAFTS.some((k) => ui.drafts[k]) ? '<button class="chip" data-act="libClear">Clear</button>' : ''}</section>` : ''}
   ${sec === 'traps' ? trapBar() : sec === 'arcane' ? arcaneBar() : ''}
@@ -228,18 +231,23 @@ export function entryBody(e) {
   const cost = plan ? plan.mp : base;
   // An enhancement can raise the Power of the spell.
   const rolls = (e.rolls || []).map((x) => (plan?.power == null ? x : { ...x, power: plan.power }));
+  const powerChips = rolls.map((x, i) => (critOf(x) == null ? '' : `<button class="chip" data-act="libPower" data-id="${esc(e.id)}" data-i="${i}">${healOf(e, x) ? `💚 Restore ${healOf(e, x)}, Power` : '💥 Power'} ${x.power}</button>`)).join('');
+  const sing = L.bardic(c.build, e);
   return `${factList(L.FACTS.filter(([k]) => e[k]).map(([k, label]) => [label, e[k]]))}
     ${e.text ? `<p class="small">${para(e.text)}</p>` : ''}
     ${(e.ranks || []).map((x) => `<p class="small">${x.rank ? `<b>${/^(B|A|S|SS)$/.test(x.rank) ? 'Rank ' : ''}${esc(x.rank)}:</b> ` : ''}${esc(x.sum)}${x.mp ? ` <span class="muted">(${x.mp} MP${x.each ? ' for each target' : ''})</span>` : x.hp ? ` <span class="muted">(${x.hp} HP)</span>` : ''}<br>${para(x.text)}</p>`).join('')}
-    ${rolls.length ? `<p class="small">${rolls.map((x) => `${x.label ? `<b>${esc(x.label)}:</b> ` : ''}Power ${x.power}, Crit Value ${esc(x.crit)}${x.mp ? `, MP ${x.mp}` : ''}`).join('<br>')}</p>` : ''}
+    ${rolls.length ? `<p class="small">${rolls.map((x) => `${x.label ? `<b>${esc(x.label)}:</b> ` : ''}Power ${x.power}, ${/^\d/.test(x.crit) || critOf(x) == null ? `Crit Value ${esc(x.crit)}` : 'never crits'}${x.mp ? `, MP ${x.mp}` : ''}`).join('<br>')}</p>` : ''}
     ${e.npc ? '<p class="warn small">For Barbarous priests. Player characters cannot choose this.</p>' : ''}
     ${spellBox(can && c.build, e)}${plan?.missing ? `<p class="warn small">You have no ${esc(plan.missing)} for this.</p>` : ''}
-    ${can ? `<div class="chip-row"><button class="chip primary" data-act="libCast" data-id="${esc(e.id)}">🎲 Cast${cost ? ` (${cost} MP)` : ''}</button>${rolls.map((x, i) => (critOf(x) == null ? '' : `<button class="chip" data-act="libPower" data-id="${esc(e.id)}" data-i="${i}">💥 Power ${x.power}</button>`)).join('')}${e.table ? `<button class="chip" data-act="libTable" data-id="${esc(e.id)}">💥 2d damage</button>` : ''}${(e.gain || []).map((x, i) => `<button class="chip" data-act="libGain" data-id="${esc(e.id)}" data-i="${i}">🎲 ${esc(x.label)} (Power ${x.power})</button>`).join('')}</div>
+    ${can ? `<div class="chip-row"><button class="chip primary" data-act="libCast" data-id="${esc(e.id)}">🎲 Cast${cost ? ` (${cost} MP)` : ''}</button>${powerChips}${e.table ? `<button class="chip" data-act="libTable" data-id="${esc(e.id)}">💥 2d damage</button>` : ''}${(e.gain || []).map((x, i) => `<button class="chip" data-act="libGain" data-id="${esc(e.id)}" data-i="${i}">🎲 ${esc(x.label)} (Power ${x.power})</button>`).join('')}</div>
       <p class="muted small">Rolls for ${esc(c.name)}: casting ${SW.signed(can.cast)}, Magic Power ${can.power}.${can.castParts.length ? ` ${esc(can.castParts.map(([label, n]) => `${label} ${SW.signed(n)}`).join(', '))}.` : ''}</p>` : ''}
+    ${sing && powerChips ? `<div class="chip-row">${powerChips}</div><p class="muted small">Rolls for ${esc(c.name)}: Bardic Power ${sing.power}. Play the Performance check from the sheet.</p>` : ''}
     <p class="muted small">${esc(`${L.KIND_NAMES[e.kind]}${e.lvl ? `, level ${e.lvl}` : ` · ${e.cls}`} · ${e.src}`)}</p>`;
 }
-/** Crit Value as a number; 'None' never crits; '±0' depends on a gun. */
-const critOf = (x) => (/^\d+$/.test(x.crit) ? +x.crit : /^(none|-)$/i.test(x.crit) ? 13 : null);
+/** Crit Value as a number; 'None', 'N/A' or nothing never crits; '±0' depends on a gun. */
+const critOf = (x) => (/^\d+$/.test(x.crit) ? +x.crit : /^(none|n\/a|-|)$/i.test(x.crit) ? 13 : null);
+/** What a Power roll of this entry restores: 'HP', 'MP' or '' for damage. Healing never crits. */
+const healOf = (e, x) => (critOf(x) !== 13 || !/\b(heal|recover|restore)(s|ed|ing)?\b/i.test(`${e.sum} ${e.text}`) ? '' : /\bMP\b/.test(e.sum) ? 'MP' : 'HP');
 const entry = (el) => L.library()?.entries.find((e) => e.id === el.dataset.id) || S.asSpell(S.secretById(el.dataset.id));
 
 /** Open the library on a filtered list (used by the character sheet). */
@@ -248,6 +256,7 @@ export function openList(sec, { cls = '', max = '' } = {}) {
   ui.swTab = 'library';
   Object.assign(lib(), { sec, page: null, back: [], shown: PAGE, open: new Set() });
   ui.drafts.libCls = cls; ui.drafts.libMax = String(max);
+  if (cls === 'Priest' && L.godOf(SW.pc().build)) ui.drafts.libGroup = L.MINE;
   goTop(); emit();
 }
 /** Open the library at one row (used by the character sheet and quests). */
@@ -320,8 +329,10 @@ export const actions = {
   libGain: (el) => { const e = entry(el); rollGain(e.name, e.gain[+el.dataset.i]); },
   libPower: (el) => {
     const e = entry(el); const x = e.rolls[+el.dataset.i];
-    const can = L.caster(SW.pc().build, e);
+    const can = L.caster(SW.pc().build, e) || L.bardic(SW.pc().build, e);
     const power = (e.enh && A.castWith(SW.pc().build, e, chosen(e), 0).power) ?? x.power;
-    rollDmg({ name: e.name, power, crit: critOf(x), extra: can.power, magic: true });
+    // A healing bullet also gets the Extra Damage of the gun (Core Rulebook I p. 179).
+    const gun = /bullet/i.test(e.name) && SW.pc().weapons.find((w) => w.power == null);
+    rollDmg({ name: e.name, power, crit: critOf(x), extra: gun ? gun.extra : can.power, magic: true }, { heal: healOf(e, x) });
   },
 };

@@ -100,16 +100,32 @@ export const fold = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g
  * Find rows. Every word must appear somewhere; name matches come first.
  *   sec   section id, or '' for all
  *   max   highest level (rows without a level always pass)
+ *   group a group name, or MINE with `god` for what a Priest of that god can use
  */
-export function search({ q = '', sec = '', cls = '', group = '', min = null, max = null } = {}) {
+export function search({ q = '', sec = '', cls = '', group = '', god = '', min = null, max = null } = {}) {
+  const other = group === MINE ? otherGod(god) : null;
   const words = fold(q).split(/\s+/).filter(Boolean);
   const inName = (r) => { const n = fold(r.name); return words.every((w) => n.includes(w)); };
-  const found = rows().filter((r) => (!sec || r.sec === sec) && (!cls || r.cls === cls) && (!group || r.group === group)
+  const found = rows().filter((r) => (!sec || r.sec === sec) && (!cls || r.cls === cls) && (!group || (other ? !other(r) : r.group === group))
     && (r.lvl == null || ((min == null || r.lvl >= min) && (max == null || r.lvl <= max)))
     && words.every((w) => r.find.includes(w)));
   const by = (r) => (words.length && !inName(r) ? 1 : 0);
   return found.sort((a, b) => by(a) - by(b) || (a.lvl ?? 99) - (b.lvl ?? 99));
 }
+
+/**
+ * The god a character serves, as a group name, or ''. Faith is typed by
+ * hand, so one matching name is enough: "Lyphos" finds "Divine Ancestor Lyphos".
+ */
+export function godOf(b) {
+  const said = new Set(fold(b?.info?.god || '').split(/[^a-z]+/));
+  const names = (g) => fold(g.replace(/^Barbarous: /, '').split(',')[0]).split(/[^a-z]+/).filter((w) => w && !['divine', 'ancestor', 'basic', 'cantrips'].includes(w));
+  return groups('spells', 'Priest').find((g) => names(g).some((w) => said.has(w))) || '';
+}
+/** Spells of other gods, which this Priest can't use. */
+const otherGod = (god) => (r) => r.cls === 'Priest' && r.group !== god && !['Basic', 'Cantrips'].includes(r.group)
+  && !(r.group === 'Barbarous: basic' && god.startsWith('Barbarous'));
+export const MINE = 'mine';
 
 /** The groups to filter a section by (gods, elements, item categories). */
 export function groups(sec, cls = '') {
@@ -160,4 +176,10 @@ export function caster(b, e) {
   if (e.school && !S.knows(b || {}, e.id)) return null; // a school's own spell has to be learned
   if (e.kind !== 'spell' || !b?.done) return null;
   return B.derive(b).magic.find((m) => m.cls === e.cls && m.level >= e.lvl) || null;
+}
+/** Bardic Power for a Finale: the same number as the Performance check (Core Rulebook II p. 100). */
+export function bardic(b, e) {
+  if (e.kind !== 'finale' || !b?.done || !(b.classes[e.cls] >= e.lvl)) return null;
+  const sings = B.derive(b).checks.find((k) => k.name === 'Performance');
+  return sings ? { power: sings.sv } : null;
 }

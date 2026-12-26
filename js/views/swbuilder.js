@@ -438,6 +438,7 @@ function finishStep(c, b, d) {
   const bad = B.problems(b, d);
   return `<section class="card"><h3>${bad.length ? 'Left to do' : 'Everything is filled in'}</h3>
     ${bad.map(([step, text, soft]) => `<div class="row spread"><span class="${soft ? 'muted' : 'warn'} small">${esc(text)}</span><button class="chip" data-act="swbStep" data-id="${step}">Go</button></div>`).join('')}
+    ${c.name === SW.FIRST_NAME ? `<div class="row spread"><span class="muted small">Still called ${SW.FIRST_NAME}</span><button class="chip" data-act="renamePc">Rename</button></div>` : ''}
     ${bad.length ? '<p class="muted small">You can finish anyway and come back later.</p>' : ''}
     <label class="toggle"><input type="checkbox" data-act="swbFree" ${b.free ? 'checked' : ''}> Let me break the rules <span class="muted small">(blocked choices become warnings)</span></label></section>
   ${b.done ? '' : storyEntry(b)}
@@ -505,7 +506,7 @@ function sheetPage(c) {
     ${feats.map(({ k, f }) => `<details class="ref"><summary><b>${esc(B.featName(f, k.pick))}</b> <span class="muted small">${esc(f.sum || '')}${k.auto || k.bonus ? ` · from ${esc(k.auto || k.bonus)}` : ''}</span></summary>${featBody(f)}</details>`).join('')}
     ${Object.entries(b.learned || {}).filter(([n, t]) => t && b.classes[n]).map(([n, t]) => `<h4>${esc(B.classByName(n).learn.what)}</h4>${lines(t).map((name) => learnedRow(n, name)).join('')}`).join('')}</section>
   ${schoolCard(c)}
-  ${L.library() && listed.length ? `<section class="card"><h3>Spells</h3><p class="muted small">Every spell of the class up to your level. Open one to cast it.</p>${listed.map((m) => `<button class="wide" data-act="libList" data-sec="spells" data-cls="${esc(m.cls)}" data-max="${m.level}">📚 ${esc(m.magic)} to level ${m.level}</button>`).join('')}</section>` : ''}
+  ${L.library() && listed.length ? `<section class="card"><h3>Spells</h3><p class="muted small">Every spell of the class up to your level. Open one to cast it.${b.classes.Priest && !L.godOf(b) ? ' To leave out what other gods grant, fill in a Faith under About.' : ''}</p>${listed.map((m) => `<button class="wide" data-act="libList" data-sec="spells" data-cls="${esc(m.cls)}" data-max="${m.level}">📚 ${esc(m.magic)} to level ${m.level}</button>`).join('')}</section>` : ''}
   <section class="card"><div class="row spread"><h3>${esc(d.race?.name || 'Race')} and languages</h3>${editChip('race')}</div>
     ${(d.race?.abilities || []).concat((d.race?.enhanced || []).filter((a) => a.level <= d.level)).map((a) => `<details class="ref"><summary><b>${esc(a.name)}</b></summary><p class="small">${para(a.text)}</p></details>`).join('')}
     <p class="small">${B.languages(b).list.map((l) => `${esc(l.name)}${l.speak && l.write ? '' : l.speak ? ' (speak)' : ' (write)'}`).join(', ')}</p></section>

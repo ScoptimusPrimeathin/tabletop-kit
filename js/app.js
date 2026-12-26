@@ -70,15 +70,18 @@ function render() {
   const scroll = main.scrollTop;
   const focused = document.activeElement?.dataset?.draft;
 
+  const side = document.getElementById('side-log');
+  const logBefore = logPlace(wide.matches ? side : main);
   main.innerHTML = tab.view.render();
   main.scrollTop = scroll;
+  main.classList.toggle('log-main', ui.tab === 'log');
 
-  const side = document.getElementById('side-log');
   if (wide.matches) {
     side.innerHTML = logView.render();
-    scrollLogToEnd(side);
-  } else if (ui.tab === 'log') {
-    scrollLogToEnd(main);
+    placeLog(side, logBefore);
+  } else {
+    side.innerHTML = '';
+    placeLog(main, logBefore);
   }
 
   document.getElementById('nav').innerHTML = shownTabs()
@@ -92,9 +95,17 @@ function render() {
   }
 }
 
-function scrollLogToEnd(container) {
+/** Where the log on screen is scrolled to, and how many entries it shows. */
+function logPlace(container) {
   const list = container.querySelector('.log-entries');
-  if (list) list.scrollTop = list.scrollHeight;
+  return list && { top: list.scrollTop, count: list.querySelectorAll('.log-entry').length };
+}
+/** Show the newest entry, or stay in the same place when nothing was added. */
+function placeLog(container, before) {
+  const list = container.querySelector('.log-entries');
+  if (!list) return;
+  const added = !before || list.querySelectorAll('.log-entry').length > before.count;
+  list.scrollTop = added ? list.scrollHeight : before.top;
 }
 
 function applyTheme() {

@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.21 (Sword World planner and class comparison)
+**Version:** 0.8.22 (check-up of the whole app)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -564,7 +564,17 @@ Under the same Settings toggle. Rules in `js/swplan.js`, screens in `js/views/sw
 - **Reached steps drop out** by themselves, also when the level was bought in the builder.
 - **Taking a step** uses `B.classBlock()`, so it follows the same limits as the builder. A planned feat comes along when its conditions are met.
 - **Not counted:** ability growth, new gear, forms and passing effects.
-- **All planned Sword World releases are built.** Offered next, not confirmed: a check-up of the app with a first-session guide, then a battle tracker, Fellows and session wrap-up.
+- **All planned Sword World releases are built.** Offered next, not confirmed: a battle tracker, Fellows and session wrap-up.
+
+## v0.8.22 — Check-up of the whole app
+A first session played through from an empty app, then random taps on every screen. No new book data, and no change to saved data.
+- **Healing rolls.** Entries whose Crit Value is "N/A" or empty had no Power button, which left out the basic healing spells. They now roll and never crit. A healing bullet uses the gun's Extra Damage.
+- **Giving it to someone:** a healing result has a button for each character (`result.give` in `swrolls.js`), once each.
+- **Bard Finales** roll with Bardic Power (`L.bardic()`), the same number as the Performance check.
+- **Priests** see basic spells and those of their own god. `L.godOf()` matches the typed Faith by name. "All" still shows everything.
+- **The log says who rolled** when there is more than one character.
+- **Log screen:** on screens at least 600 px tall only the entries scroll, so the buttons stay in view. It opens at the newest entry, and a redraw keeps your place.
+- **Small:** the last step of the builder points out a character without a name; table results wrap on small phones.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

@@ -212,6 +212,6 @@ export const actions = {
   arcPower: (el) => {
     const { s } = pick(el);
     const { power } = B.derive(me().build).magic.find((m) => m.cls === A.CLS);
-    rollDmg({ name: s.name, power: s.power, crit: s.crit ?? NO_CRIT, extra: power, magic: true }, { heal: s.use === 'heal' });
+    rollDmg({ name: s.name, power: s.power, crit: s.crit ?? NO_CRIT, extra: power, magic: true }, { heal: s.use === 'heal' ? 'HP' : '' });
   },
 };

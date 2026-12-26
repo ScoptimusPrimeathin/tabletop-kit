@@ -30,7 +30,7 @@ export function render() {
       <div class="muted">${esc(res.folder)} › ${esc(res.name)} · ${res.card !== undefined ? 'card' : `d${res.size}`} → <b>${esc(String(res.shown ?? res.roll))}</b></div>
       <div class="result-text">${esc(res.text)}</div>
       ${res.steps.length ? `<div class="muted small">${res.steps.map(esc).join(' · ')}</div>` : ''}
-      <div class="row"><button data-act="${res.col ? 'rollCol' : 'roll'}" data-id="${res.id}" ${res.col ? `data-col="${esc(res.col)}"` : ''}>↻ Reroll</button>
+      <div class="chip-row"><button class="chip" data-act="${res.col ? 'rollCol' : 'roll'}" data-id="${res.id}" ${res.col ? `data-col="${esc(res.col)}"` : ''}>↻ Reroll</button>
         ${res.columns ? res.columns.filter((c) => c !== res.col).map((c) => `<button class="chip" data-act="rollCol" data-id="${res.id}" data-col="${esc(c)}">${esc(c)}</button>`).join('') : ''}</div>
     </section>` : ''}
   <section class="card">

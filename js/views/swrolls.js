@@ -13,6 +13,7 @@ import { esc, toast, askText } from '../ui.js';
 import * as SW from '../swordworld.js';
 import * as ST from '../swstory.js';
 import * as B from '../swbuilder.js';
+import * as P from '../swplay.js';
 import { payMajor } from '../swabyss.js';
 
 const dice = (r) => `[${r.dice[0]}, ${r.dice[1]}]`;
@@ -25,7 +26,7 @@ export function resultCard(r, empty = 'Tap a weapon or check to roll.') {
     <div class="big-number">${r.big}</div>
     ${r.answer ? `<div class="answer ${r.good ? 'yes' : 'no'}">${esc(r.answer)}</div>` : ''}
     <div class="breakdown">${r.lines.map(esc).join('<br>')}</div>
-    ${graceButtons(r)}
+    ${graceButtons(r)}${giveButtons(r)}
     ${w && (w.power == null || SW.powerRow(w.power)) ? `<button class="primary wide" data-act="dmg" data-id="${w.id}">💥 Roll damage</button>` : ''}
   </section>`;
 }
@@ -39,6 +40,16 @@ function graceButtons(r) {
   return SW.play().pcs.filter((x) => x.id !== r.check.pc && ST.graceReady(x)).map((x) => `<button class="chip" data-act="graceHelp" data-id="${esc(x.id)}">+${ST.GRACE_OTHER} from ${esc(x.name)}</button>`).join('');
 }
 
+/** Healing goes to a character with one tap, once each. */
+function giveButtons(r) {
+  if (!r.give) return '';
+  const { n, what, done } = r.give;
+  const to = SW.play().pcs.filter((c) => c.build?.done && (what === 'HP' || P.vitals(c.build).mp != null)).map((c) => (done.includes(c.id)
+    ? `<button class="chip" disabled>✓ ${esc(c.name)}</button>`
+    : `<button class="chip" data-act="giveHeal" data-id="${esc(c.id)}">${esc(c.name)} +${n} ${what}</button>`)).join('');
+  return `<div class="chip-row give-row">${to}</div>`;
+}
+
 /** Use an armed Sword's Grace: returns the bonus for this check. */
 export const takeGrace = (c) => (ST.graceReady(c) && c.grace?.armed ? ST.GRACE_OWN : 0);
 /** After the check: a failure doesn't use it up. */
@@ -46,10 +57,13 @@ export function endGrace(c, bonus, r) {
   if (bonus) ST.setGrace(c, { armed: false, spent: r.success !== false });
 }
 
-/** Put a result on screen and in the log. */
+/** Put a result on screen and in the log. With a party, the log says who rolled. */
 export function show(result) {
   ui.results.swordworld = result;
-  addLog('dice', `${result.label} → ${result.big}${result.answer ? ` (${result.answer})` : ''}`, result.lines.join('\n'));
+  const { pcs } = SW.play();
+  const c = pcs.find((x) => x.id === result.check?.pc) || SW.pc();
+  const who = pcs.length > 1 && !result.label.startsWith(c.name) ? `${c.name}, ` : '';
+  addLog('dice', `${who}${result.label} → ${result.big}${result.answer ? ` (${result.answer})` : ''}`, result.lines.join('\n'));
   document.getElementById('main').scrollTop = 0; // the result is near the top
 }
 
@@ -99,6 +113,14 @@ export function rollHit(w, { mod = 0, target = null } = {}) {
 }
 
 export const actions = {
+  giveHeal: (el) => {
+    const c = SW.play().pcs.find((x) => x.id === el.dataset.id);
+    const { n, what, done } = ui.results.swordworld.give;
+    if (what === 'HP') { const v = P.heal(c.build, n); addLog('track', `${c.name}: healed ${n}, HP ${v.hp}/${v.maxHp}`); }
+    else { const v = P.gainMp(c.build, n); addLog('track', `${c.name}: +${n} MP, MP ${v.mp}/${v.maxMp}`); }
+    done.push(c.id);
+    B.touch(c); save('swPlay'); emit();
+  },
   /** Another character helps after seeing the result: +2, no second roll. */
   graceHelp: (el) => {
     const k = ui.results.swordworld.check;
@@ -139,7 +161,8 @@ export function rollGain(name, { power, label }) {
   emit();
 }
 
-export async function rollDmg(w, { bonus = 0, defense = 0, critMod = 0, lethal = false, heal = false } = {}) {
+/** `heal`: 'HP' or 'MP' when the roll restores that instead of doing damage. */
+export async function rollDmg(w, { bonus = 0, defense = 0, critMod = 0, lethal = false, heal = '' } = {}) {
   let { power } = w;
   if (power == null) { // a gun: the bullet spell sets the Power
     const typed = await askText('Power of the bullet', w.lastPower ?? '');
@@ -160,6 +183,7 @@ export async function rollDmg(w, { bonus = 0, defense = 0, critMod = 0, lethal =
   const crits = r.rolls.filter((x) => x.crit).length;
   show({
     label: `${w.name}: ${heal ? 'healing' : 'damage'}`, big: r.applied, lines,
+    give: heal && !r.fumble ? { n: r.applied, what: heal, done: [] } : null,
     answer: r.fumble ? 'Double 1s' : crits ? `Critical${crits > 1 ? ` ×${crits}` : ''}` : '', good: !r.fumble,
   });
   emit();
