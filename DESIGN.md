@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.20 (Sword World Bibliomancer, with spells you type in yourself)
+**Version:** 0.8.21 (Sword World planner and class comparison)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -63,6 +63,8 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/views/swtraps.js` | The Traps part of the Library |
 | `js/swarcane.js` | Bibliomancer: typed-in Arcane Magic, buying, finding and selling spells, slots, critical failure |
 | `js/views/swarcane.js` | Arcane Magic card, the window to get a spell, the form to type one in |
+| `js/swplan.js` | Planning a character ahead: class levels in order, their XP, feats on the way |
+| `js/views/swplan.js` | The plan page, and up to three classes side by side |
 | `js/swabyss.js` | Abyss Enhancement and its curses, Abyss Corruption, Essence Weaving, materials for Abyssal Magic |
 | `js/views/swabyss.js` | Essence Weaving and Abyss cards, the enhancement window, choices on a spell |
 | `js/swmonsters.js` | Monster library: import, search, Monster Knowledge, typical numbers by level |
@@ -554,7 +556,15 @@ Under the same Settings toggle. Rules in `js/swarcane.js`, screens in `js/views/
 - **Money:** a bought spell counts as spent, like gear. A sale is an entry in the ledger.
 - **Casting** goes through `doCheck` with `fatal`: dice that show exactly that number fail, without XP.
 - **Not in the preview:** the spells, the Grimoire's price and special Grimoires, and what the three Grimoire feats do.
-- **Next:** planner and compare.
+
+## v0.8.21 — Sword World planner and comparison
+Under the same Settings toggle. Rules in `js/swplan.js`, screens in `js/views/swplan.js`. It needs no new book data.
+- **Data (per campaign):** `build.plan` = the steps ahead and the feats planned for learning slots. Older characters need no change. The comparison saves nothing.
+- **No second set of rules.** `walk()` raises one class at a time on a copy of the character and asks `B.derive()` for the numbers.
+- **Reached steps drop out** by themselves, also when the level was bought in the builder.
+- **Taking a step** uses `B.classBlock()`, so it follows the same limits as the builder. A planned feat comes along when its conditions are met.
+- **Not counted:** ability growth, new gear, forms and passing effects.
+- **All planned Sword World releases are built.** Offered next, not confirmed: a check-up of the app with a first-session guide, then a battle tracker, Fellows and session wrap-up.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

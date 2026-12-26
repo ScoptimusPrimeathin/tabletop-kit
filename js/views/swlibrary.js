@@ -24,6 +24,7 @@ import { chartTable } from './swdaemon.js';
 import * as A from '../swabyss.js';
 import { spellBox, chosen } from './swabyss.js';
 import { trapBar, trapBody } from './swtraps.js';
+import { comparePage } from './swplan.js';
 import { arcaneBar, arcaneBody, arcaneTables } from './swarcane.js';
 import { CLS as ARCANIST } from '../swarcane.js';
 
@@ -42,7 +43,7 @@ export function render() {
   }
   const s = lib();
   if (s.q !== (ui.drafts.libQ || '')) { s.q = ui.drafts.libQ || ''; s.shown = PAGE; }
-  if (s.page) return (s.page.type === 'class' ? classPage : racePage)(s.page.id);
+  if (s.page) return s.page.type === 'compare' ? comparePage(backBar('Compare classes')) : (s.page.type === 'class' ? classPage : racePage)(s.page.id);
   const q = ui.drafts.libQ || '';
   const isList = q || !['classes', 'races'].includes(s.sec);
   return `${ui.results.swordworld && isList ? resultCard(ui.results.swordworld) : ''}
@@ -60,7 +61,7 @@ const card = (type, id, name, sub) => `<button class="mon-row" data-act="libPage
 const typeOf = (c) => TYPES.find(([k]) => k === c.kind) || TYPES[2];
 
 function classes() {
-  return TYPES.map((t) => {
+  return `<button class="wide" data-act="libPage" data-type="compare" data-id="">⚖️ Compare up to three classes</button>` + TYPES.map((t) => {
     const of = B.book().classes.filter((c) => typeOf(c) === t);
     return of.length ? `<section class="card"><h3>${t[1]} classes</h3>${of.map((c) => card('class', c.name, c.name, firstLine(c.text))).join('')}</section>` : '';
   }).join('');

@@ -28,6 +28,7 @@ import { formCard, sectionCards, skillCard, chooseField, swordCard, infusionPick
 import { fieldCards } from './swfield.js';
 import { daemonCard } from './swdaemon.js';
 import { abyssCards, enhanceChip } from './swabyss.js';
+import { planPage } from './swplan.js';
 import * as A from '../swabyss.js';
 import { arcaneCard } from './swarcane.js';
 import { CLS as ARCANIST } from '../swarcane.js';
@@ -61,7 +62,7 @@ export function render() {
       ${p.pcs.map((x) => `<button class="chip ${x.id === c.id ? 'primary' : ''}" data-act="pickPc" data-id="${x.id}">${esc(x.name)}</button>`).join('')}
       ${B.book() ? '<button class="chip ghost" data-act="swbNew">＋ New character</button>' : ''}
     </div></section>
-  ${!B.book() ? noBook() : !c.build ? noSheet(c) : c.build.done && !ui.swbEdit ? sheetPage(c) : builder(c)}`;
+  ${!B.book() ? noBook() : !c.build ? noSheet(c) : c.build.done && !ui.swbEdit ? sheetPage(c) : c.build.done && ui.swbEdit === 'plan' ? planPage(c) : builder(c)}`;
 }
 
 const noBook = () => `<section class="card"><h3>Character builder</h3>
@@ -260,7 +261,15 @@ function featStep(c, b, d) {
 /** Feat list for one learning slot. */
 function openFeats(i) {
   const c = SW.pc(); const b = c.build;
-  const slot = B.derive(b).slots[i];
+  pickFeat(b, B.derive(b).slots[i], (choice) => {
+    if (choice && choice.id === b.feats[i]?.id && b.feats[i].vagrant) return; // already learned, back when they could
+    b.feats[i] = choice;
+    for (let k = 0; k < i; k++) b.feats[k] ??= null; // no holes in saved lists
+    changed(c);
+  });
+}
+/** Choose a feat for a learning slot of `b`; `take` gets { id, pick }, or null to empty it. */
+export function pickFeat(b, slot, take) {
   const el = sheet(`Combat feat, level ${slot.level}`, `
     <input type="search" id="swb-q" placeholder="Search feats" aria-label="Search feats">
     <label class="toggle"><input type="checkbox" id="swb-all" ${b.free ? 'checked' : ''}> Also show feats I can't take yet</label>
@@ -285,10 +294,8 @@ function openFeats(i) {
   el.addEventListener('click', (e) => {
     const t = e.target.closest('[data-take], [data-clear]');
     if (!t) return;
-    if (t.dataset.take === b.feats[i]?.id && b.feats[i].vagrant) { closeSheet(); return; } // already learned, back when they could
-    b.feats[i] = t.dataset.take ? B.chosen(b, t.dataset.take, t.dataset.pick || '') : null;
-    for (let k = 0; k < i; k++) b.feats[k] ??= null; // no holes in saved lists
-    closeSheet(); changed(c);
+    closeSheet();
+    take(t.dataset.take ? B.chosen(b, t.dataset.take, t.dataset.pick || '') : null);
   });
 }
 const featBody = (f) => `<p class="small">${para(f.text)}</p><p class="muted small">${[FEAT_KINDS[f.kind], f.prer && f.prer !== '-' ? `Prerequisite: ${f.prer}` : '', f.use ? `Use: ${f.use}` : '', f.appl ? `Applies: ${f.appl}` : '', f.risk ? `Risk: ${f.risk}` : '', f.src].filter(Boolean).map(esc).join(' · ')}</p>`;
@@ -615,9 +622,10 @@ function openSet() {
 }
 
 /** What a level brought, in a few words. */
-function gains(was, now) {
+/** What a level brings, in words. `skip` 'feat' leaves out the new learning slot. */
+export function gains(was, now, skip = '') {
   const out = ['hp', 'mp', 'fort', 'will', 'eva'].filter((k) => now.stats[k].value !== was.stats[k].value).map((k) => `${now.stats[k].name} ${was.stats[k].value} → ${now.stats[k].value}`);
-  if (now.slots.length > was.slots.length) out.push('new combat feat');
+  if (skip !== 'feat' && now.slots.length > was.slots.length) out.push('new combat feat');
   const had = new Set(was.known.map((k) => k.id));
   out.push(...now.known.filter((k) => k.auto && !had.has(k.id)).map((k) => B.featById(k.id).name));
   return out.join(', ') || 'Level up';
