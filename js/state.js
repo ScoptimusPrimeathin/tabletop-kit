@@ -44,6 +44,7 @@ const DEFAULT_SETTINGS = {
   backupLater: 0,           // when "Later" was tapped on the backup reminder
   peopleTables: false,      // the same for the lists of the character generator
   peopleMoreTables: false,  // and for the longer version's lists
+  peopleLifeTables: false,  // and for the lists that came in v0.8.27
   makerShort: false,        // the generator shows only the most important lines
   peopleSwTables: false,    // and for its Sword World list, added when that game is switched on
   generalTables: false,     // the app's own tables were copied into Tables → General (see general.js)

@@ -10,11 +10,11 @@
 import { state, save, emit } from './state.js';
 import { rollTable, columnTable, visibleTables } from './tables.js';
 import { GENERAL_TABLES } from './data/general.js';
-import { PEOPLE_TABLES, MORE_TABLES, SW_TABLES } from './data/people.js';
+import { PEOPLE_TABLES, MORE_TABLES, LIFE_TABLES, SW_TABLES } from './data/people.js';
 import { gameOn } from './games.js';
 
 // Each set is added once: [the setting that remembers it, its tables]
-const SETS = [['generalTables', () => GENERAL_TABLES], ['peopleTables', () => PEOPLE_TABLES], ['peopleMoreTables', () => MORE_TABLES], ['peopleSwTables', () => (gameOn('swordworld') ? SW_TABLES : [])]];
+const SETS = [['generalTables', () => GENERAL_TABLES], ['peopleTables', () => PEOPLE_TABLES], ['peopleMoreTables', () => MORE_TABLES], ['peopleLifeTables', () => LIFE_TABLES], ['peopleSwTables', () => (gameOn('swordworld') ? SW_TABLES : [])]];
 const missing = (from = SETS.flatMap(([, list]) => list())) => from.filter((g) => !state.tables.some((t) => t.id === g.id));
 export const anyMissing = () => missing().length > 0;
 

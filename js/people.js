@@ -15,7 +15,7 @@
 import { state } from './state.js';
 import { rollDie, pick } from './rng.js';
 import { visibleTables, columnTable, rollTable } from './tables.js';
-import { PEOPLE_TABLES, MORE_TABLES, SW_TABLES } from './data/people.js';
+import { PEOPLE_TABLES, MORE_TABLES, LIFE_TABLES, SW_TABLES } from './data/people.js';
 import { randomName } from './names.js';
 import { gameOn } from './games.js';
 import { book, raceOf } from './swbuilder.js';
@@ -26,19 +26,21 @@ export const GROUPS = [
   ['Basics', [['name', 'Name'], ['gender', 'Gender'], ['age', 'Age'], ['species', 'Species'], ['origin', 'Comes from'], ['job', 'Occupation']]],
   ['Face', [['trait', 'Species trait'], ['face', 'Face'], ['eyes', 'Eyes'], ['hair', 'Hair'], ['skin', 'Skin'], ['beard', 'Facial hair']]],
   ['Body', [['height', 'Height'], ['build', 'Build'], ['posture', 'Posture'], ['hands', 'Hands']]],
-  ['Style', [['clothes', 'Clothes'], ['adorn', 'Tattoo, piercing or scar'], ['scent', 'Smells of'], ['carry', 'Always carries']]],
+  ['Style', [['impression', 'First impression'], ['clothes', 'Clothes'], ['adorn', 'Tattoo, piercing or scar'], ['scent', 'Smells of'], ['carry', 'Always carries']]],
   ['Noticeable features', [['mark', 'Feature'], ['mark2', 'Another one']]],
   ['Personality', [['good', 'Strength'], ['good2', 'Another strength'], ['flaw', 'Flaw'], ['habit', 'Habit'], ['mood', 'Usual mood'], ['stress', 'Under pressure'], ['stranger', 'With strangers'], ['value', 'Cares most about']]],
   ['How they talk', [['voice', 'Voice'], ['pace', 'Pace'], ['verbal', 'Verbal habit']]],
-  ['Likes and dislikes', [['hobby', 'Hobby'], ['like', 'Likes'], ['dislike', 'Dislikes'], ['food', 'Favorite food or drink'], ['color', 'Favorite color']]],
-  ['Life', [['family', 'Family'], ['youth', 'Childhood'], ['event', 'Turning point'], ['love', 'Romance'], ['home', 'Lives in'], ['talent', 'Talent'], ['inept', 'Hopeless at'], ['fame', 'Reputation']]],
+  ['Likes and dislikes', [['hobby', 'Hobby'], ['like', 'Likes'], ['dislike', 'Dislikes'], ['food', 'Favorite food or drink'], ['color', 'Favorite color'], ['music', 'Favorite music']]],
+  ['Views', [['outlook', 'Outlook on life'], ['faith', 'Faith'], ['conflict', 'When it comes to a fight']]],
+  ['Life', [['born', 'Birthday'], ['standing', 'Social standing'], ['school', 'Education'], ['money', 'Money'], ['jobfeel', 'About the work'], ['health', 'Health'], ['family', 'Family'], ['youth', 'Childhood'], ['event', 'Turning point'], ['love', 'Romance'], ['home', 'Lives in'], ['talent', 'Talent'], ['inept', 'Hopeless at'], ['fame', 'Reputation']]],
   ['Hooks', [['want', 'Wants now'], ['fear', 'Fears'], ['secret', 'Secret'], ['tie', 'Tie']]],
 ];
 /** Only in the full version (v0.8.26). The short one leaves them out, unless they're filled in. */
 const FULL = new Set(['origin', 'clothes', 'adorn', 'scent', 'carry', 'mood', 'stress', 'stranger', 'value', 'hobby', 'like', 'dislike', 'food', 'color',
-  'family', 'youth', 'event', 'love', 'home', 'talent', 'inept', 'fame']);
+  'family', 'youth', 'event', 'love', 'home', 'talent', 'inept', 'fame',
+  'impression', 'born', 'standing', 'school', 'money', 'jobfeel', 'health', 'music', 'outlook', 'faith', 'conflict']);
 /** Groups whose lines need their label to make sense. */
-export const LABELED = new Set(['Style', 'Likes and dislikes', 'Life', 'Hooks']);
+export const LABELED = new Set(['Style', 'Likes and dislikes', 'Views', 'Life', 'Hooks']);
 const TABLE = { mark2: 'mark', good2: 'good', trait: 'sw-traits', like: 'thing', dislike: 'thing' };
 const TWINS = { mark: 'mark2', mark2: 'mark', good: 'good2', good2: 'good', like: 'dislike', dislike: 'like' };
 /** Ages you can pick but that are never rolled. */
@@ -55,7 +57,7 @@ const LEAVE_OUT = {
 
 const tableFor = (key) => {
   const id = `people-${TABLE[key] || key}`;
-  return visibleTables().find((t) => t.id === id) || [...PEOPLE_TABLES, ...MORE_TABLES, ...SW_TABLES].find((t) => t.id === id);
+  return visibleTables().find((t) => t.id === id) || [...PEOPLE_TABLES, ...MORE_TABLES, ...LIFE_TABLES, ...SW_TABLES].find((t) => t.id === id);
 };
 const races = () => (gameOn('swordworld') && book()?.races) || null;
 const traitColumn = (species) => (races() || species) && tableFor('trait').columns?.find((c) => c.name.toLowerCase() === String(species).toLowerCase())?.name;
@@ -162,7 +164,7 @@ export function rollLine(key, values, who, asked = false) {
     if (key === 'beard' && !/^(man|male|m)$/i.test(values.gender) && !(values.gender === 'nonbinary' && rollDie(2) === 1)) return '';
     const young = youth(values.age);
     if (young && ['beard', 'love'].includes(key)) return '';
-    if (young === 'child' && ['job', 'adorn', 'fame'].includes(key)) return '';
+    if (young === 'child' && ['job', 'adorn', 'fame', 'school', 'money', 'jobfeel'].includes(key)) return '';
     if (key === 'adorn' && rollDie(2) === 1) return ''; // not everyone has one
     if (key === 'mark2' && rollDie(2) === 1) return ''; // one or two features
   }
