@@ -621,3 +621,57 @@ input[data-draft="logFind"] { margin-bottom: 8px; }
 .cmp-pick select { width: 100%; }
 .cmp-label { margin: 12px 0 2px; border-top: 1px solid var(--line); padding-top: 8px; }
 .give-row { justify-content: center; margin-top: 8px; }
+
+/* Sword World: fights (v0.8.29) */
+.k-fight::before { background: linear-gradient(135deg, currentColor 25%, transparent 25% 50%, currentColor 50% 75%, transparent 75%); background-size: 5px 8px; border-radius: 0; }
+.log-turns { margin-top: 6px; }
+.log-turn { border-top: 1px dashed var(--line); padding: 6px 0; font-size: 0.85rem; overflow-wrap: anywhere; }
+.log-turn .chip { margin-top: 4px; font-size: 0.78rem; }
+.sf-enter { margin: 0 0 12px; }
+.sf-steps { margin: 0 0 8px; }
+.sf-list { max-height: 45vh; overflow-y: auto; }
+.sf-foe { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.sf-know { padding: 6px 0; border-top: 1px solid var(--line); }
+.sf-two { margin: 0; flex: 0 0 150px; }
+.sf-step { display: inline-flex; align-items: center; gap: 4px; }
+.sf-step .round { width: 40px; height: 40px; min-height: 0; padding: 0; }
+.sf-n { min-width: 1.9em; text-align: center; }
+.sf-steps-row { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 8px 0; }
+.sf-good { color: var(--yes); }
+.sf-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 12px; margin-bottom: 8px; border: 1px solid var(--line); border-left: 6px solid var(--accent); background: var(--panel); position: sticky; top: -12px; z-index: 2; }
+.sf-head.side-foe { border-left-color: var(--no); }
+.sf-head .row { margin: 0; flex: none; gap: 6px; }
+.sf-head .chip { white-space: nowrap; }
+.sf-active { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; background: var(--panel); border: 2px solid var(--warn); border-radius: 12px; padding: 6px 10px; margin-bottom: 8px; font-size: 0.88rem; }
+.sf-active > b { color: var(--warn); flex: 1 0 100%; }
+.sf-active > span { background: var(--panel-2); border-radius: 8px; padding: 3px 8px; }
+.sf-active .soon { outline: 1px solid var(--warn); }
+.sf-area { border: 1px solid var(--line); border-radius: 12px; padding: 6px 8px; margin-bottom: 6px; }
+.sf-area.sf-front { background: var(--panel); }
+.sf-label { display: block; font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px; }
+.sf-tokens { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.sf-token { text-align: left; padding: 6px 8px; min-height: 48px; min-width: 0; border-left: 4px solid var(--no); display: flex; flex-direction: column; gap: 2px; justify-content: center; }
+.sf-token.pc { border-left-color: var(--accent); }
+.sf-token.ready { box-shadow: 0 0 0 1px var(--text); }
+.sf-token.now { box-shadow: 0 0 0 3px var(--accent); }
+.sf-token.done > :not(.sf-fx) { opacity: 0.55; }
+.sf-token.down { opacity: 0.5; }
+.sf-name { font-weight: 600; font-size: 0.86rem; line-height: 1.2; overflow-wrap: anywhere; }
+.sf-hp { font-size: 0.8rem; color: var(--muted); }
+.sf-token .swp-bar { flex: none; width: 100%; height: 5px; }
+.sf-token.foe .swp-bar > span { background: var(--no); }
+.sf-fx { display: flex; flex-wrap: wrap; gap: 3px; }
+.sf-fx > span { background: var(--warn); color: #1b1a24; border-radius: 6px; padding: 1px 6px; font-size: 0.74rem; font-weight: 600; overflow-wrap: anywhere; }
+[data-theme="light"] .sf-fx > span { color: #fff; }
+.sf-result { border-color: var(--accent); overflow-wrap: anywhere; font-size: 0.95rem; }
+.sf-result > div { margin-top: 4px; }
+.sf-turn h3 { margin: 0; font-size: 1.02rem; }
+.sf-note { margin: 4px 0; font-size: 0.86rem; }
+p.sf-note:has(> b) { border-left: 3px solid var(--warn); padding-left: 8px; }
+.sf-big { min-height: 44px; text-align: left; }
+.sf-big.primary .muted, .chip.primary .muted { color: inherit; opacity: 0.8; }
+#sf-panel { scroll-margin-top: 60px; }
+#sf-panel .composer { position: static; }
+@media (min-width: 700px) and (max-width: 899px), (min-width: 1100px) {
+  .sf-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 12px; align-items: start; }
+}

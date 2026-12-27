@@ -33,6 +33,7 @@ import { pcMenuChip, openPcMenu, rename } from './swpc.js';
 import { arcaneCard, actions as arcaneActions } from './swarcane.js';
 import { favCard, star, actions as favActions } from './swfavs.js';
 import * as questView from './swquest.js';
+import * as fightView from './swfight.js';
 
 export const title = 'Sword World';
 export const visible = () => gameOn('swordworld');
@@ -46,17 +47,18 @@ const TABS = [['rolls', '⚔️ Rolls'], ['sheet', '📜 Characters'], ['quest',
 export function render() {
   const tab = ui.swTab || 'rolls';
   const tabs = TABS.filter(([id]) => id !== 'quest' || questView.available());
-  return `<div class="segmented ${tabs.length > 4 ? 'five' : ''}">${tabs.map(([id, label]) => `<button class="${id === tab ? 'on' : ''}" data-act="swTab" data-id="${id}"><span class="ico">${label.split(' ')[0]} </span>${label.split(' ')[1]}</button>`).join('')}</div>
-  ${tab === 'monsters' ? (ui.monId ? '' : extraView.treasureCard()) + monView.render() : tab === 'library' ? libView.render() : tab === 'quest' ? questView.render() : tab === 'sheet' ? buildView.render() : renderRolls()}`;
+  return `<div class="segmented ${tabs.length > 4 ? 'five' : ''}">${tabs.map(([id, label]) => `<button class="${id === tab || (id === 'rolls' && tab === 'fight') ? 'on' : ''}" data-act="swTab" data-id="${id}"><span class="ico">${label.split(' ')[0]} </span>${label.split(' ')[1]}</button>`).join('')}</div>
+  ${tab === 'monsters' ? (ui.monId ? '' : extraView.treasureCard()) + monView.render() : tab === 'library' ? libView.render() : tab === 'quest' ? questView.render() : tab === 'sheet' ? buildView.render() : tab === 'fight' ? fightView.render() : renderRolls()}`;
 }
 
 /** Fields that react as soon as they change (called by app.js). */
-export const onChange = (el) => { monView.onChange(el); buildView.onChange(el); storyView.onChange(el); extraView.onChange(el); questView.onChange(el); daemonView.onChange(el); planView.onChange(el); };
+export const onChange = (el) => { monView.onChange(el); buildView.onChange(el); storyView.onChange(el); extraView.onChange(el); questView.onChange(el); daemonView.onChange(el); planView.onChange(el); fightView.onChange(el); };
 
 function renderRolls() {
   const p = SW.play();
   const c = SW.pc();
   return `
+  ${fightView.fightCard()}
   <section class="card">
     <div class="chip-row">
       ${SW.party().map((x) => `<button class="chip ${x.id === c.id ? 'primary' : ''}" data-act="pickPc" data-id="${x.id}">${esc(x.name)}</button>`).join('')}
@@ -160,6 +162,7 @@ export const actions = {
   ...questView.actions,
   ...rollActions,
   ...favActions,
+  ...fightView.actions,
   swTab: (el) => { ui.swTab = el.dataset.id; ui.monId = ui.monFrom = null; ui.swbEdit = false; document.getElementById('main').scrollTop = 0; emit(); },
   pickPc: (el) => { SW.play().active = el.dataset.id; ui.results.swordworld = null; ui.swbEdit = false; save('swPlay'); emit(); },
   addPc: async () => {

@@ -88,7 +88,7 @@ function headline(e) {
     if ((m = t.match(/^(.+) → \*\*(.+)\*\*$/))) return `d: ${plain(m[1])} -> ${m[2]}`; // a Let's Talk exchange
     if ((m = t.match(/^(New NPC|Talk with .+?): (.+)$/))) return `tbl: ${plain(m[1])} -> ${plain(m[2])}`;
   }
-  if (e.kind === 'npc' || e.kind === 'apo') return `=> ${indent(t)}`;
+  if (['npc', 'apo', 'fight'].includes(e.kind)) return `=> ${indent(t)}`;
   return `(note: ${indent(t)})`; // bookkeeping: chaos, thread progress, counters
 }
 

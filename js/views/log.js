@@ -25,6 +25,8 @@ import { backupNow, lastBackupText } from './settings.js';
 import { openStartScene, openSceneSheet, openLineSheet, openSymbols } from './scenes.js';
 import { drawLine, openLooks } from './looks.js';
 import { renderFind, renderRead, openStorySoFar, hasStory, actions as recallActions } from './recall.js';
+import { splitRound } from '../swfight.js';
+import { MODES, players, npcPeople } from '../voices.js';
 import { renderComposer, renderHere, actions as composerActions } from './composer.js';
 
 export const title = 'Play';
@@ -128,6 +130,37 @@ function renderEntries(entries) {
   }).join('');
 }
 
+/** The turns of a round, under its title once you open it. */
+function renderTurns(e) {
+  if (!ui.logFights?.has(e.id)) return '';
+  return `<div class="log-turns">${e.turns.map((t) => `<div class="log-turn"><b>${esc(t.who || 'Changes')}</b>${t.lines.map((l) => `<div>${richText(l)}</div>`).join('')}
+    <button class="chip ghost" data-act="fightAdd" data-id="${e.id}" data-seq="${t.seq}">＋ Add a line here</button></div>`).join('')}</div>`;
+}
+
+/** A line of speech, an action or a note after one turn of a round. */
+function openInsert(id, seq) {
+  let mode = 'say'; let who = players()[0].key;
+  const el = sheet('Add a line here', '');
+  const body = el.querySelector('.sheet-body');
+  let text = '';
+  const draw = () => {
+    body.innerHTML = `<div class="modes" role="group" aria-label="What are you writing?">${MODES.filter(([m]) => m !== 'ask').map(([m, name]) => `<button class="${m === mode ? 'on' : ''}" data-mode="${m}" aria-pressed="${m === mode}">${name}</button>`).join('')}</div>
+      ${['say', 'do'].includes(mode) ? `<label>${mode === 'say' ? 'Who speaks' : 'Who acts'}<select data-who>${[...players(), ...npcPeople()].map((p) => `<option value="${esc(p.key)}" ${p.key === who ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>` : ''}
+      <textarea rows="3" id="line-text" aria-label="Text" placeholder="${esc(MODES.find(([m]) => m === mode)[2])}">${esc(text)}</textarea>
+      <div class="row spread"><button data-close>Cancel</button><button class="primary" data-add>Add</button></div>`;
+  };
+  draw();
+  el.addEventListener('input', (ev) => { if (ev.target.id === 'line-text') text = ev.target.value; });
+  el.addEventListener('change', (ev) => { if (ev.target.matches('[data-who]')) who = ev.target.value; });
+  el.addEventListener('click', (ev) => {
+    const b = ev.target.closest('button');
+    if (b?.dataset.mode) { mode = b.dataset.mode; draw(); }
+    if (!b?.hasAttribute('data-add') || !text.trim()) return;
+    closeSheet();
+    insertNote(splitRound(id, seq), text.trim(), mode, ['say', 'do'].includes(mode) ? who : '');
+  });
+}
+
 function renderEntry(e) {
   if (e.kind === 'session') return `<div class="log-session has-edit" data-line="${e.id}"><span>${esc(e.title)}</span>
     <button class="icon-btn small" data-act="renameSession" data-id="${e.id}" aria-label="Rename session">✎</button></div>`;
@@ -140,7 +173,7 @@ function renderEntry(e) {
   return `
   <div class="log-entry ${look.cls} ${vault && e.sent ? 'sent' : ''} ${e.skip ? 'skipped' : ''}" style="${esc(look.style)}" data-id="${e.id}" data-line="${e.id}">
     <div class="log-head">
-      <button class="line-text" data-act="editLine" data-id="${e.id}">${look.html}</button>
+      <button class="line-text" data-act="${e.turns ? 'fightOpen' : 'editLine'}" data-id="${e.id}" ${e.turns ? `aria-expanded="${!!ui.logFights?.has(e.id)}"` : ''}>${look.html}${e.turns ? ` <span class="muted small">${ui.logFights?.has(e.id) ? '▴' : '▾'}</span>` : ''}</button>
       <span class="log-meta">${time(e.ts)}
         <button class="icon-btn small star ${e.star ? 'on' : ''}" data-act="starEntry" data-id="${e.id}" aria-pressed="${!!e.star}" aria-label="Star">${e.star ? '★' : '☆'}</button>
         ${e.scene && (vault || e.skip) ? `<button class="icon-btn small" data-act="skipEntry" data-id="${e.id}" aria-label="${e.skip ? 'Put back in the scene note' : 'Leave out of the scene note'}">${e.skip ? '↺' : '⊘'}</button>` : ''}
@@ -149,7 +182,7 @@ function renderEntry(e) {
         <button class="icon-btn small" data-act="rmEntry" data-id="${e.id}" aria-label="Delete">✕</button>
       </span>
     </div>
-    ${e.body ? `<div class="log-body">${richText(e.body)}</div>` : ''}
+    ${e.turns ? renderTurns(e) : e.body ? `<div class="log-body">${richText(e.body)}</div>` : ''}
   </div>`;
 }
 
@@ -170,7 +203,7 @@ function renderPick(e) {
   if (e.kind === 'session') return `<div class="log-session">${esc(e.title)}</div>`;
   const on = ui.logPick.has(e.id);
   const look = e.kind === 'scene' ? { cls: '', style: '', html: `<b>${esc(e.title)}</b>` } : drawLine(e);
-  const text = e.kind === 'scene' ? look.html : `<span class="line-text">${look.html}</span>${e.body ? `<span class="log-body">${richText(e.body)}</span>` : ''}`;
+  const text = e.kind === 'scene' ? look.html : `<span class="line-text">${look.html}</span>${e.body && !e.turns ? `<span class="log-body">${richText(e.body)}</span>` : ''}`;
   return `<button class="log-entry log-pick ${look.cls} ${on ? 'picked' : ''} ${e.scene ? 'in-scene' : ''}" style="${esc(look.style)}" data-act="pickEntry" data-id="${e.id}" aria-pressed="${on}">
     <span class="tick">${on ? '☑' : '☐'}</span><span class="pick-text">${text}</span></button>`;
 }
@@ -320,6 +353,8 @@ export const actions = {
   newSession: () => openNewSession(),
   newScene: () => openStartScene(),
   editScene: (el) => openSceneSheet(el.dataset.id, !!el.dataset.end),
+  fightOpen: (el) => { const open = (ui.logFights ??= new Set()); if (!open.delete(el.dataset.id)) open.add(el.dataset.id); emit(); },
+  fightAdd: (el) => openInsert(el.dataset.id, +el.dataset.seq),
   editLine: (el) => openLineSheet(byId(el.dataset.id)),
   skipEntry: (el) => {
     const e = byId(el.dataset.id);

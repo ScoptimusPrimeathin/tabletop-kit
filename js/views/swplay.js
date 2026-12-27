@@ -158,12 +158,14 @@ const field = (id, label, value = '', type = 'number') => `<label>${label}<input
 export function openSession(from = {}) {
   const c = SW.pc();
   const kept = B.earned(c.build, 'shards');
+  const won = c.won || { levels: 0, shards: 0 }; // from the fight screen (swfight.js)
   const el = sheet('End of session', `
     ${field('what', 'Name', from.what || `Session ${(c.build.ledger || []).filter((l) => l.session).length + 1}`, 'text')}
     <label>Goal of the session<select id="swp-goal"><option value="met">Reached (1,000 XP)</option><option value="missed" ${from.goal === 'missed' ? 'selected' : ''}>Not reached (500 XP)</option><option value="none">No goal XP</option></select></label>
-    <div class="sw-fields">${field('levels', 'Defeated monsters: levels added up', from.levels || '')}${field('xp', 'Other XP', from.xp || '')}${field('g', 'Money earned (G)', from.g || '')}${field('rep', 'Other reputation')}</div>
+    <div class="sw-fields">${field('levels', 'Defeated monsters: levels added up', (from.levels || 0) + won.levels || '')}${field('xp', 'Other XP', from.xp || '')}${field('g', 'Money earned (G)', from.g || '')}${field('rep', 'Other reputation')}</div>
+    ${won.levels ? `<p class="muted small">${won.levels} of the levels come from your fights since the last session.</p>` : ''}
     <h4>Sword Shards</h4>
-    <div class="sw-fields">${field('shards', 'Found', from.shards || '')}${field('sell', `Sell for ${P.SHARD_PRICE}G each`)}${field('donate', 'Donate for 1d reputation each')}</div>
+    <div class="sw-fields">${field('shards', 'Found', (from.shards || 0) + won.shards || '')}${field('sell', `Sell for ${P.SHARD_PRICE}G each`)}${field('donate', 'Donate for 1d reputation each')}</div>
     <p class="muted small">${kept ? `You kept ${kept} from before. ` : ''}Shards you don't hand in are kept.</p>
     <label class="toggle"><input type="checkbox" id="swp-growth" checked> One ability growth</label>
     <p><b id="swp-sum"></b></p>

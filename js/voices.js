@@ -51,6 +51,7 @@ export const KINDS = [
   { id: 'tarot', icon: '🔮', name: 'Tarot', sample: 'Tarot · One card' },
   { id: 'npc', icon: '👥', name: 'NPC results', sample: 'Marta: Polite → Happy' },
   { id: 'track', icon: '📊', name: 'Counters and tracking', sample: 'Healed 4, HP 18/20' },
+  { id: 'fight', icon: '⚔️', name: 'Fights', sample: 'Round 2: Goblin A falls' },
   { id: 'apo', icon: '🌿', name: 'Apothecaria', sample: 'Set out to the Bog' },
 ];
 const kindById = (id) => KINDS.find((k) => k.id === id);

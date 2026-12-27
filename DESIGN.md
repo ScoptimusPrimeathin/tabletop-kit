@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.23 (the log as the journal)
+**Version:** 0.8.29 (Sword World fights)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -80,6 +80,8 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/voices.js` | Who speaks, what kind of line it is, colors and emojis |
 | `js/views/composer.js` | The log's text box: modes, speaker, who's here, quick rolls |
 | `js/recall.js`, `js/views/recall.js` | Search, stars, reading view, Story so far, NPC history |
+| `js/swfight.js` | Sword World fights: tokens, turns, reach, attacks, spells, reminders, undo, the log lines, the end |
+| `js/views/swfight.js` | The fight screen, from setup to loot |
 | `js/views/swfavs.js` | Favorites of a Sword World character |
 | `js/people.js`, `js/views/people.js` | Character generator; its lists are in `js/data/people.js` |
 | `js/views/looks.js` | Draws a log line; pop-ups for colors, emojis and choosing people |
@@ -648,6 +650,24 @@ Opinions about race or gender, sexuality and percentages were left out on purpos
   from the log each time, not stored.
 - **Generator:** sexuality (adults only; its list is global, added once with `settings.peopleLoveTables`), more genders to pick, and `settings.makerOff` (global) with the lines you don't use.
   Switching a line off never deletes what a person has.
+
+## v0.8.29 — Sword World fights
+Rolls → Start a fight (also from a quest's enemies). Simplified Combat for characters with a finished sheet against library monsters, up to 8 tokens a side.
+The app does the arithmetic, the player decides what everyone does. There is no enemy AI.
+- **Data (per campaign):** `swPlay.fight` (shape at the top of `js/swfight.js`), removed when the fight is closed. Characters' HP, MP and automatic failures are the ones on
+  the sheet; a fight never keeps a copy, except in its Undo snapshots. `won = { levels, shards }` on a character fills in "End of session" and is cleared by it.
+  A fight started from a quest doesn't add to `won`, because the quest counts its own monsters.
+- **Data (global):** `settings.swHideStats` (off): hide the numbers of a monster that isn't identified. Off is a house rule; a failed check then only hides the Weak Point.
+- **Steps:** setup, knowledge and initiative, placement, turns, end. A monster section is a token; sections move together, and a Main Section at 0 HP takes the whole monster out.
+- **Rolls:** characters roll, monsters use Standard Value + 7 unless "Roll dice" is ticked for a roll or for the monster. Ties and double automatic successes go to the passive side.
+  Half damage is halved without a critical and rounded up, bonuses added after. Monsters never crit. Stray shots go to a random token in front, on either side.
+- **Reminders** (`fx` on a token) come from spells with a duration or are typed. Rounds count down when the caster's turn starts, or when their side ends without them.
+  Numbers in a reminder are added to the rolls. Text alone is not.
+- **Undo:** up to 20 steps, as snapshots of the fight and of the characters' `build.now`. HP changed on the sheet during a fight is therefore undone with the step before it.
+- **Log:** kind `fight`. A start line, one entry a round with its `turns`, an end line. `title` and `body` are worked out from the turns, so search, copying and backups need nothing new.
+  A typed line between turns splits the round into "(continued)", so the line stands where it was said. "＋ Add a line here" does the same for an earlier turn (`splitRound`).
+- **Not worked out:** feats that are declared (use the Accuracy and Damage buttons), items, Heritor body sections, spell materials, Sword's Grace, skills without numbers in their heading,
+  Fellows, NPCs with numbers, and moving limits (a warning only).
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

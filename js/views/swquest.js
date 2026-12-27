@@ -18,6 +18,8 @@ import * as Q from '../swquest.js';
 import * as shallow from './swshallow.js';
 import { doCheck, resultCard } from './swrolls.js';
 import { openSession } from './swplay.js';
+import { actions as fightActions } from './swfight.js';
+import * as Fight from '../swfight.js';
 import { bookText, peekPerson } from './swextras.js';
 
 const { num } = SW;
@@ -162,7 +164,14 @@ const foeList = (foes) => foes.map((f) => {
 function battle(q, s, i, env = s.env) {
   if (!s.foes) return s.done ? '' : `<button class="wide" data-act="questFight" data-i="${i}" data-env="${env}">🎲 Roll the enemies</button>`;
   return `${foeList(s.foes)}<p class="muted small">Rolled ${s.die}, ${Q.ENVS[s.env].toLowerCase()}. ${s.foes.length > 1 ? 'The first kind stands in front, the second behind.' : 'All stand in front.'} Pull some forward if your party has many fighters in front.</p>
+    ${fightButton(s, i)}
     ${s.done ? '' : `<div class="row"><button class="grow" data-act="questFight" data-i="${i}" data-env="${env}">Roll again</button>${s.kind === 'battle' ? `<button class="grow primary" data-act="questWon" data-i="${i}">We won</button>` : ''}</div>`}`;
+}
+
+/** Play it on the fight screen. */
+function fightButton(s, i) {
+  if (s.done || !s.foes?.length || !B.builtPcs().length || !s.foes.some((f) => M.byId(f.id))) return '';
+  return Fight.fight() ? btn('sfOpen', '⚔️ Back to the fight') : `<button class="wide" data-act="questBattle" data-i="${i}">⚔️ Play it on the fight screen</button>`;
 }
 
 function climax(q, s, i) {
@@ -173,6 +182,7 @@ function climax(q, s, i) {
     ${foeList(s.foes)}
     ${c ? `${s.foes.length > 1 ? `<p class="muted small">In front: ${esc(c.front)}. Behind: ${esc(c.rear)}.</p>` : ''}${c.special ? `<h4>Special rules</h4>${bookText(c.special)}` : ''}` : s.foes.length ? '' : '<p class="small">Choose the last enemy yourself, for example under Monsters.</p>'}
     ${shards ? `<p class="muted small">Sword Shards make the boss stronger (Core Rulebook I, p. 384). For an easier fight, leave them out.</p>${s.done ? '' : btn('questNoShards', 'Without Sword Shards', `data-i="${i}"`)}` : ''}
+    ${fightButton(s, i)}
     ${s.done ? (c ? `<h4>Victory</h4><p>${esc(c.win)}</p>` : '<p><b>Victory!</b></p>') : `<button class="wide primary" data-act="questWon" data-i="${i}">We won</button><p class="muted small">If the whole party falls, the scenario is lost. Tap Stop at the top.</p>`}`;
 }
 
@@ -232,6 +242,7 @@ export const actions = {
   },
   questFight: (el) => { const s = stepOf(el); Q.rollBattle(Q.quest(), s, el.dataset.env); addLog('track', `Enemies: ${names(s.foes)}`); stay(); },
   questFoe: (el) => { ui.monFrom = 'quest'; ui.monId = el.dataset.id; ui.monScroll = document.getElementById('main').scrollTop; ui.monRoll = null; ui.swTab = 'monsters'; document.getElementById('main').scrollTop = 0; emit(); },
+  questBattle: (el) => fightActions.sfQuest(el, stepOf(el).foes),
   questClimax: (el) => { const s = stepOf(el); Q.openClimax(Q.quest(), s); addLog('track', `Climax: ${names(s.foes) || Q.quest().title}`); toStep(); },
   questNoShards: (el) => { for (const f of stepOf(el).foes) delete f.shards; stay(); },
   questWon: (el) => {

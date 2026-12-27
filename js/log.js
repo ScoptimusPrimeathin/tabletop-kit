@@ -4,12 +4,13 @@
 // Every result (dice, cards, tables, Mythic) becomes a log entry:
 //   { id, ts, kind, title, body, sent }
 //     kind  — 'dice' | 'card' | 'tarot' | 'table' | 'mythic'
-//             | 'track' | 'note' | 'session' | 'scene'
+//             | 'track' | 'note' | 'session' | 'scene' | 'fight'
 //     title — one-line summary, e.g. "2d6+1 → 9"
 //     body  — Markdown details (can be empty)
 //     sent  — true once it has been sent to Obsidian
 //     star  — true for a line you starred (v0.8.28)
 // A line you typed is a 'note'; its mode, who and name are in voices.js.
+// A 'fight' entry is one round, with its turns (see swfight.js).
 //
 // In a scene (v0.8.3) an entry also has:
 //     scene — id of the scene entry it belongs to
@@ -110,14 +111,18 @@ export function renameSession(id, title) {
   return head.id;
 }
 
-/** Add a note right after another entry, in the same scene. For filling in an older session. */
-export function insertNote(afterId, text) {
+/** Add a line right after another entry, in the same scene. mode and who: as in addTyped. */
+export function insertNote(afterId, text, mode = '', who = '') {
   const i = state.log.findIndex((e) => e.id === afterId);
   if (i < 0) return;
   const before = state.log[i];
   const note = { id: uid(), ts: before.ts, kind: 'note', title: text, body: '', sent: false };
   const scene = isScene(before) ? before.id : before.scene;
   if (scene) note.scene = scene;
+  if (mode && mode !== 'story' && parse(text).kind === 'story') {
+    if (mode === 'say') note.title = unquote(text);
+    Object.assign(note, { mode }, who ? { who, name: person(who)?.name || '' } : {});
+  }
   state.log.splice(i + 1, 0, note);
   save('log'); emit();
 }
@@ -291,7 +296,7 @@ export function backupDue() {
 // pick nicer built-in colours/icons.
 const CALLOUT = {
   dice: 'example', card: 'abstract', tarot: 'abstract', table: 'info',
-  mythic: 'question', track: 'tip', npc: 'quote',
+  mythic: 'question', track: 'tip', npc: 'quote', fight: 'danger',
 };
 
 /** What a scene note keeps under a result. Older NPC and Apothecaria entries are all story. */

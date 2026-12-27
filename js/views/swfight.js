@@ -1,0 +1,582 @@
+// =============================================================
+// views/swfight.js — the Sword World fight screen (v0.8.29)
+// -------------------------------------------------------------
+// Rolls → Start a fight. Setup, knowledge and initiative, placement,
+// the turns, and the end. Rules live in ../swfight.js.
+//   ui.sf (not saved): what is being chosen in the current turn
+//     { on: token id, act: 'attack' | 'spell' | 'skill' | …, key, pick: [ids],
+//       acc, dmg, mp, all, dice, … }
+//   ui.sfLast: the last result · ui.sfWrite: the text box is open
+// =============================================================
+
+import { state, ui, save, emit } from '../state.js';
+import { esc, richText, toast, sheet, closeSheet, askConfirm } from '../ui.js';
+import * as SW from '../swordworld.js';
+import * as B from '../swbuilder.js';
+import * as M from '../swmonsters.js';
+import * as L from '../swlibrary.js';
+import * as F from '../swfight.js';
+import { fieldCards } from './swfield.js';
+import { favorites } from './swfavs.js';
+import { renderComposer, actions as composerActions } from './composer.js';
+
+const { signed, num } = SW;
+const LIST = 25; // monsters or spells shown at once
+const btn = (act, label, data = '', cls = '') => `<button class="chip ${cls}" data-act="${act}" ${data}>${label}</button>`;
+const top = () => { document.getElementById('main').scrollTop = 0; };
+const attempt = (fn) => { try { return fn(); } catch (e) { toast(e.message); return null; } };
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** The way in, on the Rolls screen. */
+export function fightCard() {
+  const f = F.fight();
+  if (f) return `<button class="wide primary sf-enter" data-act="sfOpen">⚔️ Back to the fight${f.step === 'on' ? ` (round ${f.round})` : ''} ›</button>`;
+  return M.monsters().length && B.builtPcs().length ? '<button class="wide sf-enter" data-act="sfStart">⚔️ Start a fight</button>' : '';
+}
+
+export function render() {
+  const f = F.fight();
+  if (!f) return '<section class="card"><p class="muted">No fight is going on.</p><button class="wide primary" data-act="sfStart">⚔️ Start a fight</button></section>';
+  if (f.step !== 'on') ui.sf = null;
+  return { setup, before, place: placement, on: battle, end: ending }[f.step]();
+}
+
+const steps = (n) => `<p class="muted small sf-steps">${['Who fights', 'Knowledge and initiative', 'Placement'].map((s, i) => (i === n ? `<b>${s}</b>` : s)).join(' › ')}</p>`;
+const nav = (back, next, label, off = false) => `<div class="row spread">${back ? `<button data-act="sfStep" data-id="${back}">‹ Back</button>` : btn('sfCancel', 'Cancel')}
+  <button class="primary" data-act="${next}" ${off ? 'disabled' : ''}>${label} ›</button></div>`;
+
+// ---------------------------------------------------------------
+// Setup
+// ---------------------------------------------------------------
+function setup() {
+  const inIt = F.sideOf('pc'); const foes = F.groups();
+  const q = ui.drafts.sfQ || '';
+  const level = (key, label) => `<label>${label}<input type="number" inputmode="numeric" min="1" data-draft="${key}" data-rerender value="${esc(ui.drafts[key] || '')}"></label>`;
+  const found = M.search({ q, min: ui.drafts.sfMin ? num(ui.drafts.sfMin, null) : null, max: ui.drafts.sfMax ? num(ui.drafts.sfMax, null) : null });
+  const count = F.sideOf('foe').length;
+  return `${steps(0)}
+  <section class="card"><h3>Your side</h3>
+    <div class="chip-row">${B.builtPcs().map((c) => { const on = inIt.some((t) => t.pc === c.id); return btn('sfPc', `${on ? '✓ ' : ''}${esc(c.name)}`, `data-id="${esc(c.id)}" aria-pressed="${on}"`, on ? 'primary' : ''); }).join('')}</div>
+    <p class="muted small">Characters with a finished sheet. HP and MP are the ones on the sheet.</p></section>
+  <section class="card"><h3>Enemies <span class="muted small">${count} of ${F.MAX_SIDE}</span></h3>
+    ${foes.map((g) => { const m = M.byId(g.mon); const s = g.tokens.reduce((n, t) => n + t.shards, 0); return `<div class="sf-foe"><span><b>${esc(g.tokens[0].name.split(':')[0])}</b> <span class="muted small">level ${m?.level ?? '—'}${g.tokens.length > 1 ? ` · ${g.tokens.length} sections` : ''}</span></span>
+      <span class="sf-step"><span class="muted small">Shards</span>${step('sfShard', s, `data-id="${g.id}"`)}<button class="icon-btn" data-act="sfDrop" data-id="${g.id}" aria-label="Remove">✕</button></span></div>`; }).join('') || '<p class="muted small">Tap a monster below to add it. Tap it again for another one.</p>'}
+    <div class="row"><input type="search" placeholder="Search monsters" aria-label="Search monsters" data-draft="sfQ" data-live value="${esc(q)}"></div>
+    <div class="sw-fields">${level('sfMin', 'Level from')}${level('sfMax', 'Level to')}</div>
+    <div class="sf-list">${found.slice(0, LIST).map((m) => `<button class="mon-row" data-act="sfAdd" data-id="${esc(m.id)}" ${count + F.tokensFor(m) > F.MAX_SIDE ? 'disabled' : ''}><span class="mon-level">${m.level ?? '—'}</span><span class="grow"><b>${esc(m.name)}</b>${F.tokensFor(m) > 1 ? ` <span class="muted small">${F.tokensFor(m)} sections</span>` : ''}</span><span class="muted">＋</span></button>`).join('') || '<p class="muted small">Nothing matches.</p>'}</div>
+    ${found.length > LIST ? `<p class="muted small">${found.length - LIST} more. Search or set a level.</p>` : ''}
+    <p class="muted small">Up to ${F.MAX_SIDE} on a side. Each section of a big monster counts as one.</p></section>
+  ${nav('', 'sfToBefore', 'Next', !inIt.length || !foes.length)}`;
+}
+const step = (act, n, data = '', min = 0) => `<button class="round" data-act="${act}" data-d="-1" ${data} aria-label="Less" ${n <= min ? 'disabled' : ''}>−</button><b class="sf-n">${n}</b><button class="round" data-act="${act}" data-d="1" ${data} aria-label="More">＋</button>`;
+
+// ---------------------------------------------------------------
+// Knowledge and initiative
+// ---------------------------------------------------------------
+function before() {
+  const f = F.fight();
+  const target = F.foeInitiative();
+  const pcs = F.alive('pc');
+  return `${steps(1)}
+  <section class="card"><h3>Monster Knowledge</h3>
+    ${F.kinds().map((m) => { const k = M.known()[m.id]; const weak = k?.weak === M.sessionId(); return `<div class="sf-know"><div class="row spread"><b>${esc(m.name)}</b><span class="small ${weak ? 'sf-good' : 'muted'}">${weak ? `Weak Point: ${esc(m.weakPoint || 'none')}` : M.statsKnown(m) ? 'identified, Weak Point not found' : 'not identified'}</span></div>
+      <div class="chip-row">${weak ? '' : pcs.map((t) => { const c = F.pcOf(t); const did = f.asked?.includes(`${t.id}:${m.id}`); return btn('sfKnow', `🎲 ${esc(t.name)} ${signed(c.know?.sv || 0)}`, `data-id="${t.id}" data-mon="${esc(m.id)}" ${did ? 'disabled' : ''}`); }).join('') + btn('sfReveal', 'I know it', `data-mon="${esc(m.id)}"`)}</div></div>`; }).join('')}
+    <label class="toggle"><input type="checkbox" data-act="sfHide" ${state.settings.swHideStats ? 'checked' : ''}> The book's rule: hide all numbers of a monster you haven't identified</label>
+    <p class="muted small">Off is a house rule: a failed check only hides the Weak Point. This setting is for all campaigns.</p></section>
+  <section class="card"><h3>Initiative <span class="muted small">enemies ${target ?? 'have no number'}</span></h3>
+    <div class="chip-row">${pcs.map((t) => `<span class="muted small">${esc(t.name)} ${signed(F.initiativeOf(F.pcOf(t)))}</span>`).join('')}</div>
+    <button class="wide ${f.init ? '' : 'primary'}" data-act="sfInit" ${f.init ? 'disabled' : ''}>🎲 Roll initiative</button>
+    ${f.init ? `<p class="small">${esc(f.init)}</p>` : ''}
+    <div class="segmented">${[['pc', 'We go first'], ['foe', 'They go first']].map(([id, l]) => `<button class="${f.first === id ? 'on' : ''}" data-act="sfFirst" data-id="${id}" aria-pressed="${f.first === id}">${l}</button>`).join('')}</div>
+    <p class="muted small">You can also just choose, for example after a surprise attack.</p></section>
+  ${nav('setup', 'sfToPlace', 'Next', !f.first)}`;
+}
+
+function placement() {
+  const f = F.fight();
+  const row = (t, n = '') => `<div class="sf-foe"><b>${esc(n || t.name)}</b><span class="segmented sf-two">${[['front', 'Front'], [t.side, 'Rear']].map(([a, l]) => `<button class="${t.area === a ? 'on' : ''}" data-act="sfPlace" data-id="${t.id}" data-area="${a}" aria-pressed="${t.area === a}">${l}</button>`).join('')}</span></div>`;
+  const problem = F.placeProblem();
+  const block = { pc: `<h3>Your side</h3>${F.sideOf('pc').map((t) => row(t)).join('')}`, foe: `<h3>Enemies</h3>${F.groups().map((g) => row(g.tokens[0], g.tokens[0].name.split(':')[0])).join('')}` };
+  const order = f.first === 'pc' ? ['pc', 'foe'] : ['foe', 'pc'];
+  return `${steps(2)}<section class="card"><p class="small">${f.first === 'pc' ? 'You go first, so you place first.' : 'The enemies go first, so they are placed first.'}</p>
+    ${order.map((s) => block[s]).join('')}
+    ${problem ? `<p class="warn small">${problem}.</p>` : ''}</section>
+  ${nav('before', 'sfBegin', 'Fight!')}`;
+}
+
+// ---------------------------------------------------------------
+// The fight
+// ---------------------------------------------------------------
+const bar = (n, max, cls = '') => `<span class="swp-bar ${cls}"><span style="width:${Math.max(0, Math.min(100, max ? 100 * n / max : 0))}%"></span></span>`;
+const ICON = { pc: '🛡️', foe: '👹' };
+const faceOf = (t) => (t.pc ? F.pcOf(t)?.icon || ICON.pc : ICON.foe);
+const left = (n) => (n == null ? '∞' : n);
+
+function tokenBox(t) {
+  const f = F.fight();
+  const v = F.vit(t);
+  const see = t.pc || F.statsShown(F.monOf(t));
+  const down = F.down(t);
+  const cls = [t.side, f.turn === t.id ? 'now' : '', f.side === t.side && !down && !t.acted ? 'ready' : '', t.acted ? 'done' : '', down ? 'down' : ''].join(' ');
+  return `<button class="sf-token ${cls}" data-act="sfToken" data-id="${t.id}">
+    <span class="sf-name"><span class="ico">${down ? (t.fled ? '🏃' : t.pc && !v.dead ? '💤' : '☠️') : esc(faceOf(t))}</span> ${esc(t.name)}</span>
+    ${see ? `<span class="sf-hp">${v.hp == null ? `${t.taken || 0} taken` : `${v.hp}/${v.maxHp}`}${v.mp == null || !v.maxMp ? '' : ` · ${v.mp} MP`}</span>${v.hp == null ? '' : bar(v.hp, v.maxHp)}` : `<span class="sf-hp">${down ? '' : 'HP ?'}</span>`}
+    ${t.fx.length ? `<span class="sf-fx">${t.fx.map((x) => `<span>⏳ ${esc(x.name)} ${left(x.left)}</span>`).join('')}</span>` : ''}</button>`;
+}
+
+function field() {
+  const { tokens } = F.fight();
+  const here = (a) => tokens.filter((t) => t.area === a && !(t.fled && !t.pc));
+  return `<div class="sf-field">${['foe', 'front', 'pc'].map((a) => { const list = here(a).sort((x, y) => (x.side === y.side ? 0 : x.side === 'foe' ? -1 : 1)); return `<div class="sf-area sf-${a}"><span class="sf-label">${F.AREAS[a]}</span>${list.length ? `<div class="sf-tokens">${list.map(tokenBox).join('')}</div>` : '<span class="muted small">empty</span>'}</div>`; }).join('')}</div>`;
+}
+
+function reminders() {
+  const all = F.activeFx();
+  return all.length ? `<section class="sf-active" aria-label="Active now"><b>⏳ Active now</b>${all.map((x) => `<span class="${x.left === 1 ? 'soon' : ''}"><b>${esc(x.name)}</b> on ${esc(x.on.join(', '))} · ${x.left == null ? 'whole fight' : plural(x.left, 'round')}</span>`).join('')}</section>` : '';
+}
+
+function lastResult() {
+  const r = ui.sfLast;
+  if (!r || r.fight !== F.fight().id) return '';
+  return `<section class="card sf-result" aria-live="polite"><b>${esc(r.who)}: ${esc(r.name)}</b>${r.lines.map((l) => `<div>${richText(l)}</div>`).join('')}</section>`;
+}
+
+/** On a wide screen the log and its text box are beside the fight already. */
+const beside = () => matchMedia('(min-width: 900px)').matches;
+
+function battle() {
+  const f = F.fight();
+  const won = F.winner();
+  const turn = F.byId(f.turn);
+  const acting = turn && (!turn.pc || F.pcOf(turn)?.build) ? turn : null; // the character may be deleted by now
+  return `<div class="sf-head side-${f.side}"><span><b>Round ${f.round}</b> · ${f.side === 'pc' ? 'Your side' : 'Enemies'}</span>
+      <span class="row"><button class="chip" data-act="sfUndo" ${F.canUndo() ? '' : 'disabled'}>↶ Undo</button>${beside() ? '' : `<button class="chip ${ui.sfWrite ? 'primary' : ''}" data-act="sfWrite" aria-label="Write in the log" aria-pressed="${!!ui.sfWrite}">💬</button>`}<button class="chip" data-act="sfMenu" aria-label="More">⋯</button></span></div>
+  ${reminders()}
+  <div class="sf-grid"><div>${field()}</div>
+  <div id="sf-panel">${won ? `<section class="card"><b>${won === 'pc' ? 'Every enemy is down.' : 'Your side is down.'}</b><button class="wide primary" data-act="sfEnd">Finish the fight ›</button></section>` : ''}
+    ${ui.sfWrite && !beside() ? `<section class="card">${renderComposer()}<p class="muted small">This goes into the log right here, between the turns.</p></section>` : ''}
+    ${lastResult()}${acting ? turnPanel(acting) : nextPanel()}</div></div>`;
+}
+
+function nextPanel() {
+  const f = F.fight();
+  const list = F.waiting();
+  return `<section class="card"><h3>${f.side === 'pc' ? 'Who acts next?' : 'Which enemy acts next?'}</h3>
+    <div class="chip-row">${list.map((t, i) => btn('sfTurn', `${esc(faceOf(t))} ${esc(t.name)}`, `data-id="${t.id}"`, `sf-big ${i ? '' : 'primary'}`)).join('') || '<span class="muted">Nobody is left to act.</span>'}</div>
+    <button class="wide" data-act="sfPass">${f.side === 'pc' ? 'End our side' : 'End the enemy side'}</button></section>`;
+}
+
+// ---------- one turn ----------
+/** What is being chosen, fresh for each turn. */
+function pickState(t) {
+  if (ui.sf?.on !== t.id) ui.sf = { on: t.id, act: '', pick: [], acc: 0, dmg: 0 };
+  return ui.sf;
+}
+const stepper = (key, label, value) => `<span class="sf-step"><span class="muted small">${label}</span><button class="round" data-act="sfNum" data-k="${key}" data-d="-1" aria-label="${label} less">−</button><b class="sf-n">${key === 'mp' ? value : signed(value)}</b><button class="round" data-act="sfNum" data-k="${key}" data-d="1" aria-label="${label} more">＋</button></span>`;
+const fxLine = (t) => t.fx.map((x) => `<p class="sf-note">⏳ <b>${esc(t.name)}: ${esc(x.name)}</b>${x.text ? `, ${esc(x.text)}` : ''} <span class="muted">(${x.left == null ? 'whole fight' : plural(x.left, 'round')}${Object.entries(x.mod || {}).map(([k, n]) => `, ${F.MODS[k]} ${signed(n)}, counted`).join('')})</span></p>`).join('');
+
+const weapons = (t) => F.pcOf(t).weapons;
+/** Range of a weapon: from the sheet; one you typed yourself is taken as melee. */
+function weaponReach(c, w) {
+  const a = B.derive(c.build).attacks.find((x) => `s-${x.key}` === w.id);
+  if (a?.range) return F.reach(a.range);
+  const use = a && B.book().weaponCats.find((x) => x.name === a.mode.cat)?.use;
+  return { n: use && use !== 'melee' ? 1 : w.power == null ? 1 : 0, form: '' };
+}
+const bullets = (c) => L.rows().filter((r) => r.sec === 'spells' && /bullet/i.test(r.of.tar || '') && r.of.rolls && L.caster(c.build, r.of)).map((r) => r.of);
+const spellById = (id) => L.rows().find((r) => r.sec === 'spells' && r.id === id)?.of;
+function spellsOf(c) {
+  const d = B.derive(c.build);
+  const all = d.magic.flatMap((m) => { const god = m.cls === 'Priest' ? L.godOf(c.build) : ''; return L.search({ sec: 'spells', cls: m.cls, max: m.level, ...(god ? { group: L.MINE, god } : {}) }); })
+    .map((r) => r.of).filter((e) => !/bullet/i.test(e.tar || ''));
+  const fav = new Set(favorites(c).filter((x) => x.spell).map((x) => x.spell.id));
+  return all.map((e) => ({ e, fav: fav.has(e.id) })).sort((a, b) => b.fav - a.fav);
+}
+
+/** Everything about the chosen action: { name, r (reach), max, area, mp, act … }, or null. */
+function chosen(t, s) {
+  if (s.act === 'attack' && t.pc) {
+    const c = F.pcOf(t); const w = weapons(t).find((x) => x.id === s.key);
+    if (!w) return null;
+    const list = w.power == null ? bullets(c) : [];
+    const bullet = list.find((e) => e.id === s.bullet) || list[0] || null;
+    const power = w.power ?? bullet?.rolls[0].power ?? w.lastPower;
+    return { name: w.name, w, r: weaponReach(c, w), max: 1, bullet, list, power, mp: bullet ? L.mpCost(bullet) || 0 : 0, magic: w.magic, heals: bullet && F.heals(bullet, bullet.rolls[0]), type: bullet?.type || '' };
+  }
+  if (s.act === 'attack') { const p = F.partOf(t) || {}; return { name: p.attack || 'Attack', r: { n: s.far ?? 0 }, max: 1, act: { name: p.attack || 'Attack', sv: p.acc ?? 0, kind: 'eva', damage: p.dmg == null ? '2d' : `2d${p.dmg ? signed(p.dmg) : ''}` } }; }
+  if (s.act === 'spell' && t.pc) { const e = spellById(s.key); return e ? { name: e.name, e, r: F.reach(e.range), ...F.spread(e), mp: L.mpCost(e), magic: !e.table, type: e.type || '' } : null; }
+  if (s.act === 'spell') { const x = F.foeSpells(F.skillsOf(t)[s.skill].magic).find((y) => y.e.id === s.key); return x ? { name: x.e.name, e: x.e, act: x.act, r: F.reach(x.act.range), ...F.spread(x.e), mp: x.act.mp } : null; }
+  if (s.act === 'skill' && s.form) return { name: s.form.name, r: F.reach(s.form.range), max: s.form.area ? 99 : 1, area: !!s.form.area, act: s.form, mp: num(s.form.mp) };
+  return null;
+}
+
+const several = (s, x) => x.multi || (x.many && s.multi);
+
+function turnPanel(t) {
+  const s = pickState(t);
+  const tab = (id, label) => btn('sfAct', label, `data-id="${id}" aria-pressed="${s.act === id}"`, s.act === id ? 'primary' : '');
+  const c = t.pc && F.pcOf(t);
+  const skills = t.pc ? [] : F.skillsOf(t);
+  const qi = t.pc ? fieldCards(c) : '';
+  return `<section class="card sf-turn"><div class="row spread"><h3>${esc(faceOf(t))} ${esc(t.name)}'s turn</h3><button class="chip primary" data-act="sfDone">End turn</button></div>
+    ${fxLine(t)}${t.moved && !t.full ? `<p class="sf-note muted">${F.fight().round === 1 && !s.went ? 'Placed in front, which counts as a normal move' : 'Moved'}: no shooting or spells this turn unless a feat allows it.</p>` : ''}${t.full ? '<p class="sf-note muted">Full move: no major action this turn.</p>' : ''}
+    <div class="chip-row">${tab('attack', '⚔️ Attack')}${(t.pc ? B.derive(c.build).magic.some((m) => m.cls) : skills.some((x) => x.magic)) ? tab('spell', '✨ Spell') : ''}${t.pc ? '' : tab('skill', '🔥 Skill')}${tab('move', '👣 Move')}${tab('effect', '⏳ Reminder')}${tab('other', '✎ Other')}</div>
+    ${s.act ? { attack: attackPanel, spell: spellPanel, skill: skillPanel, move: movePanel, effect: effectPanel, other: otherPanel }[s.act](t, s) : ''}
+    ${qi ? `<details class="help" ${ui.sfField ? 'open' : ''}><summary data-act="sfField">Qi and Edge</summary>${qi}</details>` : ''}</section>`;
+}
+
+/** Who can be chosen. One's own side only shows for spells that help and for areas. */
+function reachable(t, s, x) {
+  const helps = x.heals || x.area || (x.e && t.pc && !F.resists(x.e, t, { side: t.side === 'pc' ? 'foe' : 'pc' })) || (x.e && t.pc && !F.resists(x.e, t, t));
+  return F.targets(t, x.r, s.all).filter((y) => s.all || helps || y.side !== t.side);
+}
+
+/** The targets as buttons, what counts for them, the bonuses and the roll. */
+function aim(t, s, x) {
+  const list = x.max === 0 ? [] : reachable(t, s, x);
+  const picked = x.max === 0 ? [t] : s.pick.map(F.byId).filter((y) => y && list.includes(y));
+  const hidden = !s.all && x.max !== 0 && F.targets(t, x.r, true).some((y) => !list.includes(y));
+  const foe = picked.some((y) => !y.pc);
+  const eva = (y) => { if (!F.statsShown(F.monOf(y)) && !y.pc) return ''; const kind = x.e && t.pc ? F.resists(x.e, t, y) : x.act?.kind ?? (x.heals ? '' : 'eva'); if (!kind) return ''; const g = F.guard(y, kind); return g == null ? '' : ` <span class="muted small">${F.RESIST[kind]} ${y.pc ? signed(g) : y.dice ? signed(g) : M.fixed(g)}</span>`; };
+  const weak = !t.pc ? '' : picked.map((y) => { const w = F.weakness(F.monOf(y)); if (!w) return ''; const b = F.weakBonus(y, { magic: !!x.magic, type: x.type }); return `<p class="sf-note sf-good">Weak Point of ${esc(y.name)}: ${esc(w.text)}${b.acc || b.dmg ? ' (counted)' : ' (not counted, add it below if it applies)'}</p>`; }).join('');
+  const stray = picked.some((y) => (x.act || x.w || /shot/i.test(x.r.form)) && x.act?.kind !== 'fort' && F.strays(t, y, x.r)) && picked.length === 1;
+  const hurts = t.pc ? !x.e || x.e.rolls || x.e.table : true;
+  const mp = s.mp ?? (x.mp == null ? 0 : x.mp * (x.many ? Math.max(1, picked.length) : 1));
+  return `${x.max === 0 ? '<p class="small">On the caster.</p>' : `<div class="row spread"><span class="small">${x.area ? `Who is in the area?${x.max < 99 ? ` Up to ${x.max}.` : ''}` : 'Target'}</span>${!t.pc && !x.area ? btn('sfRandom', '🎲 Someone else') : ''}</div>
+    <div class="chip-row">${list.map((y) => btn('sfPick', `${esc(faceOf(y))} ${esc(y.name)}${eva(y)}`, `data-id="${y.id}" aria-pressed="${picked.includes(y)}"`, `sf-big ${picked.includes(y) ? 'primary' : ''}`)).join('') || '<span class="muted small">Nobody is in reach from here.</span>'}</div>
+    ${x.many && !x.multi ? `<label class="toggle small"><input type="checkbox" data-act="sfMulti" ${s.multi ? 'checked' : ''}> More than one target <span class="muted">(Metamagic, pays the MP again for each)</span></label>` : ''}
+    ${hidden || s.all ? `<label class="toggle small"><input type="checkbox" data-act="sfAll" ${s.all ? 'checked' : ''}> Show everyone, also friends and who is out of reach</label>` : ''}`}
+    ${weak}${picked.filter((y) => y !== t).map(fxLine).join('')}
+    ${stray ? `<p class="sf-note warn">Both sides are in front, so this hits someone there at random. <label class="toggle small"><input type="checkbox" data-act="sfSafe" ${s.safe ? 'checked' : ''}> Not this time</label></p>` : ''}
+    <div class="sf-steps-row">${stepper('acc', x.e ? 'Casting' : 'Accuracy', s.acc)}${hurts ? stepper('dmg', x.heals ? 'Healing' : 'Damage', s.dmg) : ''}${t.pc && (x.e || x.bullet) ? stepper('mp', 'MP', mp) : ''}</div>
+    ${x.e && x.mp == null && s.mp == null ? `<p class="warn small">Set the MP: the book says ${esc(x.e.cost || 'it varies')}.</p>` : ''}
+    ${x.e?.rolls?.length > 1 && t.pc ? `<div class="chip-row">${x.e.rolls.map((y, i) => btn('sfRollNo', `${y.label ? `${esc(y.label)}, ` : ''}Power ${y.power}`, `data-i="${i}"`, (s.roll || 0) === i ? 'primary' : '')).join('')}</div>` : ''}
+    ${!t.pc || foe ? `<label class="toggle small"><input type="checkbox" data-act="sfDice" ${(t.pc ? s.dice ?? picked.some((y) => y.dice) : s.dice ?? t.dice) ? 'checked' : ''}> ${t.pc ? 'Roll dice for the enemy too' : 'Roll dice'} instead of the fixed number</label>` : ''}
+    <button class="wide primary" data-act="sfRoll" ${picked.length ? '' : 'disabled'}>🎲 ${esc(x.name)}${picked.length && x.max ? ` on ${esc(picked.length > 2 ? plural(picked.length, 'target') : picked.map((y) => y.name).join(' and '))}` : ''}</button>`;
+}
+
+function attackPanel(t, s) {
+  const x = chosen(t, s);
+  if (!t.pc) {
+    return `<p class="small">${esc(x.name)} · Accuracy ${F.statsShown(F.monOf(t)) ? `${signed(x.act.sv)} (${M.fixed(x.act.sv)})` : '?'} · ${esc(x.act.damage)}</p>
+      <div class="chip-row">${[['0', 'Melee'], ['1', 'Range 1'], ['2', 'Range 2']].map(([n, l]) => btn('sfFar', l, `data-id="${n}"`, String(s.far ?? 0) === n ? 'primary' : '')).join('')}</div>${aim(t, s, x)}`;
+  }
+  const c = F.pcOf(t);
+  return `<div class="chip-row">${weapons(t).map((w) => btn('sfKey', `${esc(w.name)} <span class="muted small">${signed(w.acc)}</span>`, `data-id="${esc(w.id)}" aria-pressed="${s.key === w.id}"`, s.key === w.id ? 'primary' : '')).join('') || `<span class="muted small">${esc(c.name)} has no weapon ready.</span>`}</div>
+    ${x?.w.power == null && x ? `<div class="chip-row">${x.list.map((e) => btn('sfBullet', `${esc(e.name)} <span class="muted small">Power ${e.rolls[0].power}</span>`, `data-id="${esc(e.id)}"`, x.bullet === e ? 'primary' : '')).join('') || '<span class="warn small">No bullet spell known for this gun.</span>'}</div>` : ''}
+    ${x ? aim(t, s, x) : ''}`;
+}
+
+const factsOf = (e) => [e.cost, e.tar, e.range, e.dur, e.res && `resist: ${e.res}`, e.type].filter(Boolean).join(' · ');
+function spellPanel(t, s) {
+  const x = chosen(t, s);
+  if (x) {
+    return `<div class="row spread"><b>${esc(x.name)}</b>${btn('sfKey', 'Other spell', 'data-id=""')}</div><p class="muted small">${esc(factsOf(x.e))}</p>
+      <details class="help"><summary>${esc(x.e.sum || 'What it does')}</summary><p class="small">${richText(x.e.text || '')}</p></details>${aim(t, s, x)}`;
+  }
+  const q = L.fold(ui.drafts.sfSpell || '');
+  let all;
+  if (t.pc) all = spellsOf(F.pcOf(t));
+  else { all = F.foeSpells(F.skillsOf(t)[s.skill].magic); }
+  const found = all.filter(({ e }) => L.fold(`${e.name} ${e.sum} ${e.cls}`).includes(q));
+  return `<input type="search" data-draft="sfSpell" data-live placeholder="Search spells" aria-label="Search spells" value="${esc(ui.drafts.sfSpell || '')}">
+    <div class="sf-list">${found.slice(0, LIST).map(({ e, fav }) => `<button class="mon-row" data-act="sfKey" data-id="${esc(e.id)}"><span class="mon-level">${e.lvl}</span><span class="grow"><b>${fav ? '★ ' : ''}${esc(e.name)}</b> <span class="muted small">${esc(e.cost || '')}</span><br><span class="muted small">${esc(e.sum || '')}</span></span></button>`).join('') || '<p class="muted small">Nothing matches.</p>'}</div>
+    ${found.length > LIST ? `<p class="muted small">${found.length - LIST} more. Search for them.</p>` : ''}
+    ${t.pc ? '' : '<p class="muted small">Damage spells of its class and level from your library. For anything else, use Other or a reminder.</p>'}`;
+}
+
+function skillPanel(t, s) {
+  const all = F.skillsOf(t);
+  const f = s.form;
+  if (f) {
+    const inp = (k, label, value, type = 'number') => `<label>${label}<input type="${type}" ${type === 'number' ? 'inputmode="numeric"' : ''} data-sf="${k}" value="${esc(value ?? '')}"></label>`;
+    return `<div class="row spread"><b>${esc(f.name)}</b>${btn('sfForm', 'Other skill', 'data-i="-1"')}</div>${f.text ? `<p class="small">${richText(f.text)}</p>` : ''}
+      <details class="help" ${f.own ? 'open' : ''}><summary>Its numbers</summary><div class="sw-fields">${inp('sv', 'Standard Value', f.sv)}
+        <label>Defended with<select data-sf="kind">${[['', 'Nothing'], ...Object.entries(F.RESIST)].map(([k, l]) => `<option value="${k}" ${f.kind === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label>If that works<select data-sf="half"><option value="">No effect</option><option value="1" ${f.half ? 'selected' : ''}>Half damage</option></select></label>
+        ${inp('damage', 'Damage (2d+3)', f.damage, 'text')}${inp('mp', 'MP', f.mp)}
+        <label>Defense counts<select data-sf="magic"><option value="1">No, magic</option><option value="" ${f.magic ? '' : 'selected'}>Yes, physical</option></select></label></div></details>
+      <label class="toggle small"><input type="checkbox" data-act="sfArea" ${f.area ? 'checked' : ''}> More than one target</label>${aim(t, s, chosen(t, s))}`;
+  }
+  return `${all.map((k, i) => `<details class="ref"><summary><b>${esc(k.name)}</b></summary><p class="small">${richText(k.text || 'No text.')}</p>${k.act ? '' : btn('sfForm', 'Use it with numbers', `data-i="${i}"`)}${btn('sfUse', 'Only write it down', `data-i="${i}"`)}</details>${k.act ? `<button class="wide" data-act="sfForm" data-i="${i}">🔥 ${esc(k.name)} <span class="muted small">${signed(k.act.sv)} against ${F.RESIST[k.act.kind]}${k.act.damage ? ` · ${esc(k.act.damage)}` : ''}</span></button>` : ''}`).join('') || '<p class="muted small">The library has no skills for it.</p>'}
+    ${btn('sfForm', '＋ Something else with numbers', 'data-i="new"', 'ghost')}`;
+}
+
+function movePanel(t) {
+  const can = Object.keys(F.AREAS).filter((a) => a !== t.area);
+  return `${can.map((a) => { const why = F.moveBlock(t, a); return `<div class="sf-foe"><span>${F.AREAS[a]}${why ? `<br><span class="warn small">${why}</span>` : ''}</span><span>${btn('sfMove', why ? 'Move anyway' : 'Move', `data-id="${a}"`, why ? '' : 'primary')}${why ? '' : btn('sfMove', 'Full move', `data-id="${a}" data-full="1"`)}</span></div>`; }).join('')}
+    ${t.area === 'front' && F.moveBlock(t, t.side) ? `<button class="wide" data-act="sfPrep">Prepare to withdraw <span class="muted small">major action, Evasion −4 until the next turn</span></button>` : ''}`;
+}
+
+const fxForm = () => `<label>Name<input type="text" id="sf-fx-name" placeholder="Slowed"></label><label>What it does<input type="text" id="sf-fx-text" placeholder="Optional"></label>
+  <div class="sw-fields"><label>Rounds<input type="number" inputmode="numeric" min="1" id="sf-fx-left" placeholder="blank = whole fight"></label>${Object.entries(F.MODS).map(([k, l]) => `<label>${l}<input type="text" id="sf-fx-${k}" placeholder="0"></label>`).join('')}</div>
+  <p class="muted small">Numbers you fill in are added to the rolls by themselves.</p>`;
+const readFx = (el, by) => { const v = (k) => el.querySelector(`#sf-fx-${k}`).value.trim(); return { name: v('name'), text: v('text'), left: v('left') ? Math.max(1, num(v('left'), 1)) : null, by, mod: Object.fromEntries(Object.keys(F.MODS).map((k) => [k, num(v(k))])) }; };
+function effectPanel(t, s) {
+  const all = F.targets(t, { n: 2 }, true);
+  return `<p class="small">On whom?</p><div class="chip-row">${all.map((y) => btn('sfPick', esc(y.name), `data-id="${y.id}" data-many="1" aria-pressed="${s.pick.includes(y.id)}"`, s.pick.includes(y.id) ? 'primary' : '')).join('')}</div>
+    ${btn('sfFx', '⏳ Write the reminder', s.pick.length ? '' : 'disabled', 'primary')}<p class="muted small">Its rounds count down when ${esc(t.name)}'s turn starts. Spells with a duration set their own reminder.</p>`;
+}
+function otherPanel() {
+  return `<div class="row"><input type="text" data-draft="sfOther" data-enter="sfNote" placeholder="Drinks a potion" aria-label="What happens" value="${esc(ui.drafts.sfOther || '')}"><button data-act="sfNote">Write</button></div>
+    <p class="muted small">For items, feats and anything the app doesn't work out. Tap someone on the field to change HP or MP by hand.</p>`;
+}
+
+// ---------- the end ----------
+function ending() {
+  const f = F.fight(); const o = f.over;
+  const items = o.loot.filter((x) => x.items.length);
+  return `<section class="card"><h3>${{ won: '🏆 You won', lost: 'You lost', fled: 'You got away', other: 'The fight is over' }[o.how]} after ${plural(o.rounds, 'round')}</h3>
+    ${o.left.map((x) => `<p class="small">${esc(x)}</p>`).join('')}
+    <p><b>${o.xp} XP</b> for each character${o.shards ? ` and <b>${plural(o.shards, 'Sword Shard')}</b>` : ''}</p>
+    <p class="muted small">${f.quest ? 'The quest already counts these monsters. Tap "We won" there.' : 'Monster levels and shards wait for you in End of session, on the character\'s sheet.'}</p>
+    ${items.length ? `<h4>Loot</h4>${items.map((x) => `<p class="small"><b>${esc(x.name)}:</b> ${esc(x.items.join(', '))}</p>`).join('')}<p class="muted small">Add what you keep to a character's gear.</p>` : ''}</section>
+  <div class="row spread"><button data-act="sfUndo">↶ Not over yet</button><button class="primary" data-act="sfClose">${f.quest ? 'Back to the quest' : 'Close'} ›</button></div>`;
+}
+
+function openEnd() {
+  const won = F.winner() === 'pc';
+  const el = sheet('Finish the fight', `<p class="small">Defeated enemies count for XP however it ends.</p>
+    <label>Bonus on loot rolls<input type="number" inputmode="numeric" id="sf-loot" placeholder="0"></label>
+    ${[['won', '🏆 We won'], ['fled', '🏃 We got away'], ['lost', '☠️ We lost'], ['other', 'It ended another way']].map(([id, l]) => `<button class="wide ${won && id === 'won' ? 'primary' : ''}" data-how="${id}">${l}</button>`).join('')}`);
+  el.addEventListener('click', (e) => {
+    const how = e.target.closest('[data-how]')?.dataset.how;
+    if (!how) return;
+    const bonus = num(el.querySelector('#sf-loot').value);
+    closeSheet(); F.finish(how, bonus); top();
+  });
+}
+
+function openMenu() {
+  const el = sheet('Fight', `<button class="wide" data-do="join">＋ An enemy joins</button><button class="wide" data-do="end">Finish the fight</button><button class="wide danger" data-do="cancel">Leave without counting anything</button>`);
+  el.addEventListener('click', async (e) => {
+    const act = e.target.closest('[data-do]')?.dataset.do;
+    if (act === 'end') openEnd();
+    if (act === 'join') openJoin();
+    if (act === 'cancel') { closeSheet(); if (await askConfirm('Leave this fight? HP and MP stay as they are now, and the log keeps its lines. There is no XP or loot.', 'Leave')) leave(); }
+  });
+}
+function openJoin() {
+  const el = sheet('Who joins?', '<input type="search" id="sf-join" placeholder="Search monsters" aria-label="Search monsters"><div id="sf-found"></div>');
+  const draw = () => { el.querySelector('#sf-found').innerHTML = M.search({ q: el.querySelector('#sf-join').value }).slice(0, LIST).map((m) => `<button class="mon-row" data-mon="${esc(m.id)}"><span class="mon-level">${m.level ?? '—'}</span><b>${esc(m.name)}</b></button>`).join(''); };
+  draw();
+  el.addEventListener('input', draw);
+  el.addEventListener('click', (e) => { const id = e.target.closest('[data-mon]')?.dataset.mon; if (!id) return; closeSheet(); if (!F.join(id)) toast(`No room: up to ${F.MAX_SIDE} on a side`); });
+}
+function leave() { F.cancel(); ui.sf = ui.sfLast = null; ui.swTab = 'rolls'; top(); emit(); }
+
+// ---------- one token's pop-up ----------
+function openToken(id) {
+  const el = sheet(F.byId(id).name, '');
+  const body = el.querySelector('.sheet-body');
+  const draw = () => {
+    const t = F.byId(id); const f = F.fight();
+    const v = F.vit(t); const m = F.monOf(t); const see = t.pc || F.statsShown(m); const down = F.down(t);
+    const fixed = (n) => (n == null ? '—' : t.pc ? signed(n) : `${signed(n)} (${M.fixed(n)})`);
+    body.innerHTML = `
+      ${f.side === t.side && !t.acted && !down && f.turn !== t.id ? '<button class="wide primary" data-do="turn">Start this turn</button>' : ''}
+      ${see ? `<div class="swp-line"><b>HP</b><span class="swp-num">${v.hp ?? '—'} / ${v.maxHp ?? '—'}</span>${bar(v.hp, v.maxHp)}</div>${v.mp == null ? '' : `<div class="swp-line"><b>MP</b><span class="swp-num">${v.mp} / ${v.maxMp}</span>${bar(v.mp, v.maxMp)}</div>`}` : '<p class="muted">Not identified, so its numbers are hidden.</p>'}
+      ${down ? `<p class="warn"><b>${t.fled ? 'Left the fight' : v.dead ? 'Dead' : t.pc ? 'Unconscious' : 'Defeated'}</b></p>` : ''}
+      <div class="row"><input type="number" inputmode="numeric" min="0" id="sf-amt" placeholder="Amount" aria-label="Amount"></div>
+      <div class="chip-row"><button class="chip" data-do="hit">Physical hit</button><button class="chip" data-do="magic">Magic hit</button><button class="chip" data-do="heal">Heal</button>${v.mp == null ? '' : '<button class="chip" data-do="spend">Spend MP</button><button class="chip" data-do="gain">Regain MP</button>'}</div>
+      <p class="muted small">A physical hit subtracts Defense${see ? ` (${F.defense(t)})` : ''} for you.</p>
+      ${t.pc && !t.fled && down && !v.dead ? `<div class="chip-row">${v.hp <= 0 ? '<button class="chip primary" data-do="death">🎲 Death Check</button>' : ''}<button class="chip" data-do="wake">Wake up</button></div>` : ''}
+      ${see ? `<p class="small">Evasion ${fixed(F.guard(t, 'eva'))} · Fortitude ${fixed(F.guard(t, 'fort'))} · Willpower ${fixed(F.guard(t, 'will'))} · Defense ${F.defense(t)}${m ? `<br>Accuracy ${fixed(F.partOf(t)?.acc)} · Damage ${F.partOf(t)?.dmg == null ? '—' : `2d${F.partOf(t).dmg ? signed(F.partOf(t).dmg) : ''}`}` : ''}</p>` : ''}
+      ${m && F.weakness(m) ? `<p class="small sf-good">Weak Point: ${esc(F.weakness(m).text)}</p>` : ''}
+      <h3>Reminders</h3>${t.fx.map((x) => `<div class="sf-foe"><span><b>${esc(x.name)}</b>${x.text ? `<br><span class="small">${esc(x.text)}</span>` : ''}</span><span class="sf-step">${x.left == null ? '<span class="muted small">whole fight</span>' : `<button class="round" data-fx="${x.id}" data-d="-1" ${x.left < 2 ? 'disabled' : ''} aria-label="Less">−</button><b class="sf-n">${x.left}</b><button class="round" data-fx="${x.id}" data-d="1" aria-label="More">＋</button>`}<button class="icon-btn" data-drop="${x.id}" aria-label="Remove ${esc(x.name)}">✕</button></span></div>`).join('') || '<p class="muted small">None.</p>'}
+      <button class="chip ghost" data-do="fx">＋ Reminder</button>
+      <h3>More</h3><div class="chip-row">${Object.entries(F.AREAS).filter(([a]) => a !== t.area).map(([a, l]) => `<button class="chip" data-area="${a}">Put in: ${l}</button>`).join('')}<button class="chip" data-do="flee">${t.fled ? 'Comes back' : 'Leaves the fight'}</button><button class="chip" data-do="sheet">${t.pc ? 'Open the sheet' : 'Open its page'}</button></div>
+      ${t.pc ? '' : `<label class="toggle"><input type="checkbox" data-dice ${t.dice ? 'checked' : ''}> Always roll dice for it</label>`}
+      ${m?.skills && see ? `<details class="help"><summary>Skills</summary>${F.skillsOf(t).map((k) => `<p class="small"><b>${esc(k.name)}</b><br>${richText(k.text)}</p>`).join('')}</details>` : ''}
+      <div class="row spread"><span></span><button class="primary" data-close>Done</button></div>`;
+  };
+  draw();
+  el.addEventListener('change', (e) => { if (e.target.matches('[data-dice]')) F.setDice(id, e.target.checked); });
+  el.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b || b.hasAttribute('data-close')) return;
+    const t = F.byId(id);
+    if (b.dataset.fx) F.setLeft(id, b.dataset.fx, t.fx.find((x) => x.id === b.dataset.fx).left + +b.dataset.d);
+    if (b.dataset.drop) F.dropFx(id, b.dataset.drop);
+    if (b.dataset.area) F.place(t, b.dataset.area);
+    const act = b.dataset.do;
+    if (act === 'turn') { closeSheet(); beginTurn(id); return; }
+    if (act === 'fx') { openFx([id], id); return; }
+    if (act === 'sheet') { closeSheet(); if (t.pc) { SW.play().active = t.pc; ui.swTab = 'sheet'; ui.swbEdit = false; } else { ui.swTab = 'monsters'; ui.monId = t.mon; ui.monFrom = 'fight'; } top(); emit(); return; }
+    if (act === 'flee') F.flee(id, !!t.fled);
+    if (act === 'wake') F.wake(id);
+    if (act === 'death') show(F.deathCheck(id));
+    if (['hit', 'magic', 'heal', 'spend', 'gain'].includes(act)) {
+      const n = num(el.querySelector('#sf-amt').value, 0);
+      if (!(n > 0)) { toast('Type an amount first'); return; }
+      F.adjust(id, act === 'spend' || act === 'gain' ? 'mp' : 'hp', act === 'heal' || act === 'gain' ? n : -n, act === 'hit');
+    }
+    draw();
+  });
+}
+function openFx(ids, by) {
+  const el = sheet('New reminder', `<p class="small">On ${esc(ids.map((x) => F.byId(x).name).join(', '))}</p>${fxForm()}<button class="wide primary" data-ok>Add</button>`);
+  // Phone number pads often have no minus key, so the bonuses take text.
+  el.querySelector('[data-ok]').addEventListener('click', () => {
+    const fx = readFx(el, by);
+    if (!fx.name) { toast('Give it a name'); return; }
+    closeSheet(); F.remind(ids, fx);
+    if (ui.sf) { ui.sf.act = ''; ui.sf.pick = []; emit(); }
+  });
+}
+
+// ---------------------------------------------------------------
+// Taps
+// ---------------------------------------------------------------
+const show = (r) => { if (r) { ui.sfLast = { ...r, fight: F.fight().id }; emit(); toPanel(); } };
+/** On a phone the panel is under the field: bring it on screen. */
+function toPanel() {
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const p = document.getElementById('sf-panel'); const main = document.getElementById('main');
+    if (p && p.getBoundingClientRect().top > main.getBoundingClientRect().top + main.clientHeight * 0.55) p.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }));
+}
+const ends = (list) => { if (list?.length) toast(list.join('. '), { label: 'OK', run: () => {} }); };
+function beginTurn(id) {
+  const t = F.byId(id);
+  ends(F.startTurn(id));
+  ui.sf = null; ui.sfLast = null;
+  if (t.pc) { state.voice.who = state.voice.doer = `pc:${t.pc}`; save('voice'); SW.play().active = t.pc; }
+  choose(t, 'attack');
+  toPanel();
+}
+/** Pick an action, with the most likely choices filled in. */
+function choose(t, act) {
+  const s = pickState(t);
+  Object.assign(s, { act, pick: [], key: '', form: null, acc: 0, dmg: 0, mp: null, roll: 0, dice: undefined, safe: false, multi: false, all: false });
+  if (act === 'attack' && t.pc) s.key = weapons(t)[0]?.id || '';
+  if (act === 'spell' && !t.pc) s.skill = F.skillsOf(t).findIndex((x) => x.magic);
+  suggest(t, s);
+  emit();
+}
+/** Enemies get a random target. A character with one enemy in reach gets that one, and an area takes everyone in it. */
+function suggest(t, s) {
+  const x = chosen(t, s);
+  s.pick = [];
+  if (!x || !x.max) return;
+  const list = F.targets(t, x.r, s.all).filter((y) => !F.down(y));
+  const foes = list.filter((y) => y.side !== t.side);
+  if (x.area) {
+    const at = foes.find((y) => y.area === 'front') ? 'front' : foes[0]?.area;
+    const inside = list.filter((y) => y.area === at && y !== t);
+    s.pick = shuffled(inside).slice(0, x.max).map((y) => y.id);
+  } else if (x.e && t.pc && !F.resists(x.e, t, foes[0] || t)) s.pick = []; // a spell for friends: you choose
+  else if (!t.pc) { const y = F.randomTarget(t, x.r); if (y) s.pick = [y.id]; }
+  else if (foes.length === 1 && !x.heals) s.pick = [foes[0].id];
+}
+const shuffled = (list) => list.map((x) => [crypto.getRandomValues(new Uint32Array(1))[0], x]).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
+const now = () => F.byId(F.fight()?.turn);
+
+function rollIt() {
+  const t = now(); const s = pickState(t); const x = chosen(t, s);
+  const list = x.max === 0 ? [t] : s.pick.map(F.byId).filter((y) => reachable(t, s, x).includes(y));
+  if (x.max && list.length > x.max && !x.many) { toast(`Up to ${plural(x.max, 'target')}`); return; }
+  const mp = s.mp ?? (x.mp || 0) * (x.many ? list.length : 1);
+  const o = { acc: s.acc, dmg: s.dmg, safe: s.safe, mp };
+  const r = attempt(() => {
+    if (t.pc && x.w) {
+      if (x.heals) return F.shootHeal(t, x.w, x.bullet, list[0], o);
+      const crit = num(x.bullet?.rolls[0].crit.replace('±', ''), 0);
+      return F.attack(t, x.w, x.r, list[0], { ...o, power: x.power, name: x.bullet ? `${x.w.name}, ${x.bullet.name}` : x.w.name, type: x.type, crit: Math.abs(crit) < 5 ? crit : 0, theirDice: s.dice });
+    }
+    if (t.pc) return F.cast(t, x.e, x.r, list, { ...o, roll: s.roll, theirDice: s.dice });
+    const act = s.form ? { ...x.act, sv: num(s.form.sv), mp: num(s.form.mp) } : { ...x.act, mp: x.many ? (x.act.mp || 0) * list.length : x.act.mp };
+    return F.strike(t, act, x.r, list, { ...o, dice: s.dice });
+  });
+  if (!r) return;
+  Object.assign(s, { act: '', pick: [], form: null });
+  show(r);
+}
+
+export const actions = {
+  ...composerActions,
+  sfOpen: () => { ui.swTab = 'fight'; top(); emit(); },
+  sfStart: () => { F.start(); ui.swTab = 'fight'; ui.sf = ui.sfLast = null; top(); emit(); },
+  /** From a quest: its enemies are filled in. */
+  sfQuest: (el, foes) => {
+    const out = F.start(foes, true);
+    if (out.length) toast(`No room for ${out.map((f) => f.name).join(', ')}. Up to ${F.MAX_SIDE} on a side.`);
+    ui.swTab = 'fight'; ui.sf = ui.sfLast = null; top(); emit();
+  },
+  sfCancel: async () => { if (!F.sideOf('foe').length || await askConfirm('Leave this fight?', 'Leave')) leave(); },
+  sfStep: (el) => { F.toStep(el.dataset.id); top(); },
+  sfPc: (el) => F.togglePc(el.dataset.id),
+  sfAdd: (el) => { if (!F.addMonster(el.dataset.id)) toast(`No room: up to ${F.MAX_SIDE} on a side`); },
+  sfDrop: (el) => F.dropGroup(el.dataset.id),
+  sfShard: (el) => { const g = F.groups().find((x) => x.id === el.dataset.id); F.setShards(g.id, g.tokens.reduce((n, t) => n + t.shards, 0) + +el.dataset.d); },
+  sfToBefore: () => { F.toStep('before'); top(); },
+  sfKnow: (el) => { const r = F.knowledge(el.dataset.id, M.byId(el.dataset.mon)); toast(`${r.value}: ${r.text}${r.auto === 'failure' ? `, +${SW.XP_PER_FAIL} XP` : ''}`); },
+  sfReveal: (el) => { M.reveal(M.byId(el.dataset.mon), { stats: true, weak: true }); emit(); },
+  sfHide: (el) => { state.settings.swHideStats = el.checked; save('settings'); emit(); },
+  sfInit: () => F.rollInitiative(),
+  sfFirst: (el) => F.setFirst(el.dataset.id),
+  sfToPlace: () => { F.toStep('place'); top(); },
+  sfPlace: (el) => F.place(F.byId(el.dataset.id), el.dataset.area),
+  sfBegin: () => { F.begin(); ui.sf = ui.sfLast = null; top(); },
+
+  sfToken: (el) => openToken(el.dataset.id),
+  sfTurn: (el) => beginTurn(el.dataset.id),
+  sfPass: () => { ends(F.endSide()); ui.sf = ui.sfLast = null; emit(); },
+  sfDone: () => { ends(F.endTurn()); ui.sf = null; emit(); },
+  sfUndo: () => { F.undo(); ui.sf = ui.sfLast = null; emit(); },
+  sfField: () => { ui.sfField = !ui.sfField; }, // the browser opens/closes it; we just remember
+  sfWrite: () => { ui.sfWrite = !ui.sfWrite; emit(); if (ui.sfWrite) toPanel(); },
+  sfMenu: () => openMenu(),
+  sfEnd: () => openEnd(),
+  sfClose: () => { const { quest } = F.fight(); F.cancel(); ui.sfLast = ui.sf = null; ui.swTab = quest ? 'quest' : 'rolls'; top(); emit(); },
+
+  sfAct: (el) => { const t = now(); const s = pickState(t); if (s.act === el.dataset.id && !s.form) { s.act = ''; emit(); } else choose(t, el.dataset.id); },
+  sfKey: (el) => { const t = now(); const s = pickState(t); Object.assign(s, { key: el.dataset.id, bullet: null, mp: null, roll: 0 }); suggest(t, s); emit(); },
+  sfBullet: (el) => { const t = now(); const s = pickState(t); s.bullet = el.dataset.id; s.mp = null; suggest(t, s); emit(); },
+  sfFar: (el) => { const t = now(); const s = pickState(t); s.far = +el.dataset.id; suggest(t, s); emit(); },
+  sfPick: (el) => {
+    const t = now(); const s = pickState(t); const { id, many } = el.dataset;
+    const x = many ? null : chosen(t, s);
+    if (many || x.area || several(s, x)) s.pick = s.pick.includes(id) ? s.pick.filter((y) => y !== id) : [...s.pick, id];
+    else s.pick = [id];
+    s.mp = s.mp != null && x?.many ? null : s.mp;
+    emit();
+  },
+  sfRandom: () => { const t = now(); const s = pickState(t); const y = F.randomTarget(t, chosen(t, s).r); if (y) s.pick = [y.id]; emit(); },
+  sfAll: (el) => { ui.sf.all = el.checked; emit(); },
+  sfArea: (el) => { const s = ui.sf; s.form.area = el.checked; if (!el.checked) s.pick = s.pick.slice(0, 1); emit(); },
+  sfMulti: (el) => { ui.sf.multi = el.checked; if (!el.checked) ui.sf.pick = ui.sf.pick.slice(0, 1); emit(); },
+  sfSafe: (el) => { ui.sf.safe = el.checked; emit(); },
+  sfDice: (el) => { ui.sf.dice = el.checked; emit(); },
+  sfNum: (el) => {
+    const s = ui.sf; const { k } = el.dataset;
+    if (k === 'mp') { const x = chosen(now(), s); s.mp = Math.max(0, (s.mp ?? (x.mp || 0) * (x.many ? Math.max(1, s.pick.length) : 1)) + +el.dataset.d); } else s[k] += +el.dataset.d;
+    emit();
+  },
+  sfRollNo: (el) => { const s = ui.sf; s.roll = +el.dataset.i; const x = chosen(now(), s).e.rolls[s.roll]; if (x.mp) s.mp = x.mp; emit(); },
+  sfRoll: () => rollIt(),
+  sfForm: (el) => {
+    const t = now(); const s = pickState(t); const { i } = el.dataset;
+    if (i === '-1') { s.form = null; emit(); return; }
+    const k = F.skillsOf(t)[+i];
+    s.form = k?.act ? { ...k.act, text: k.text } : { name: k?.name || 'Skill', text: k?.text || '', sv: 0, kind: 'will', half: false, damage: '', magic: true, range: '2(30m)', own: true };
+    s.form.area = /target:\s*(all|[\d-]+ areas?|\d+m radius)|any number|\/line/i.test(k?.text || '');
+    suggest(t, s); if (!s.form.area && s.pick.length > 1) s.pick = s.pick.slice(0, 1);
+    emit();
+  },
+  sfUse: (el) => { F.write(`uses ${F.skillsOf(now())[+el.dataset.i].name}`); toast('Written in the log'); },
+  sfMove: (el) => { const t = now(); F.move(t, el.dataset.id, { full: !!el.dataset.full }); const s = pickState(t); s.act = ''; s.went = true; emit(); },
+  sfPrep: () => { F.prepare(now()); ui.sf.act = ''; emit(); },
+  sfFx: () => openFx([...ui.sf.pick], now().id),
+  sfNote: () => { const text = (ui.drafts.sfOther || '').trim(); if (!text) return; F.write(text); ui.drafts.sfOther = ''; ui.sf.act = ''; emit(); },
+};
+
+/** The numbers of a skill you fill in yourself. */
+export function onChange(el) {
+  const k = el.dataset.sf;
+  const f = ui.sf?.form;
+  if (!k || !f) return;
+  f.own = true; // keeps its numbers open
+  f[k] = k === 'half' || k === 'magic' ? !!el.value : el.value;
+  emit();
+}
