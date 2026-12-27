@@ -17,6 +17,8 @@ import { gameOn } from '../games.js';
 import { roll, describe } from '../dice.js';
 import * as SW from '../swordworld.js';
 import { doCheck, rollHit, rollDmg } from './swrolls.js';
+import { favorites, canDamage, castLabel } from './swfavs.js';
+import { actions as libActions } from './swlibrary.js';
 import { esc, richText, toast, sheet, closeSheet } from '../ui.js';
 
 const voice = () => state.voice;
@@ -113,7 +115,13 @@ function openQuick() {
   const list = () => {
     const pcs = party();
     const c = pcs.find((x) => x.id === state.swPlay.active) || pcs[0];
+    const favs = c ? favorites(c).filter((x) => x.weapon || x.check || x.spell) : [];
+    const fav = (x) => favs.some((f) => f.weapon === x || f.check === x);
+    const weapon = (w) => `<div class="row spread quick-weapon"><span>${esc(w.name)}</span><span>${chip('hit', '🎯 Accuracy', `data-id="${esc(w.id)}"`)}
+        ${canDamage(w) ? chip('dmg', '💥 Damage', `data-id="${esc(w.id)}"`) : ''}</span></div>`;
+    const check = (k) => chip('check', `${esc(k.name)} ${SW.signed(k.sv)}`, `data-id="${esc(k.id)}"`);
     el.querySelector('#quick-list').innerHTML = `
+      ${favs.length ? `<h3>★ ${esc(c.name)}'s favorites</h3>${favs.map((x) => (x.weapon ? weapon(x.weapon) : '')).join('')}<div class="chip-row">${favs.map((x) => (x.check ? check(x.check) : x.spell ? chip('cast', `${esc(x.name)}: ${castLabel(x.spell)}`, `data-id="${esc(x.spell.id)}"`) : '')).join('')}</div>` : ''}
       <h3>Dice</h3>
       <div class="chip-row">${[...state.dice.favorites.map((f) => chip('dice', esc(f), `data-x="${esc(f)}"`)), ...[4, 6, 8, 10, 12, 20, 100].map((n) => chip('dice', `d${n}`, `data-x="1d${n}"`))].join('')}</div>
       <div class="row"><input type="text" id="quick-dice" placeholder="2d6+1" autocapitalize="off" autocomplete="off" aria-label="Dice to roll"><button data-q="typed">Roll</button></div>
@@ -121,9 +129,8 @@ function openQuick() {
       <div class="chip-row">${chip('ask', '❓ Ask a question')}${chip('event', '⚡ Random event')}${M.meaningOptions().length ? chip('meaning', '💡 Meaning') : ''}${chip('comp', '💥 Complication')}</div>
       ${c ? `<h3>Sword World</h3>
       ${pcs.length > 1 ? `<div class="chip-row">${pcs.map((x) => `<button class="chip ${x === c ? 'primary' : ''}" data-q="pc" data-id="${esc(x.id)}">${esc(x.name)}</button>`).join('')}</div>` : ''}
-      ${c.weapons.map((w) => `<div class="row spread quick-weapon"><span>${esc(w.name)}</span><span>${chip('hit', '🎯 Accuracy', `data-id="${esc(w.id)}"`)}
-        ${w.power == null || SW.powerRow(w.power) ? chip('dmg', '💥 Damage', `data-id="${esc(w.id)}"`) : ''}</span></div>`).join('')}
-      <div class="chip-row">${c.checks.map((k) => chip('check', `${esc(k.name)} ${SW.signed(k.sv)}`, `data-id="${esc(k.id)}"`)).join('')}</div>
+      ${c.weapons.filter((w) => !fav(w)).map(weapon).join('')}
+      <div class="chip-row">${c.checks.filter((k) => !fav(k)).map(check).join('')}</div>
       <p class="muted small">Without a target number, Evasion or Defense. For those, use the Rolls screen.</p>` : ''}`;
   };
   list();
@@ -151,11 +158,14 @@ function openQuick() {
     if (q === 'event' || q === 'meaning') { mythicReady(); mythicActions[q](); result(); }
     if (q === 'comp') openComplications();
     if (q === 'pc') { state.swPlay.active = id; ui.results.swordworld = null; save('swPlay'); emit(); list(); }
-    if (q === 'hit') { rollHit(c.weapons.find((w) => w.id === id)); save('swPlay'); result(); }
+    if (q === 'hit') { rollHit(weaponOf(c, id)); save('swPlay'); result(); }
     if (q === 'check') { const k = c.checks.find((y) => y.id === id); doCheck(k.name, k.sv, k.kind); save('swPlay'); result(); }
-    if (q === 'dmg') { await rollDmg(c.weapons.find((w) => w.id === id)); save('swPlay'); if (el.isConnected) result(); }
+    if (q === 'cast') { await libActions.libCast(b); if (el.isConnected) result(); }
+    if (q === 'dmg') { await rollDmg(weaponOf(c, id)); save('swPlay'); if (el.isConnected) result(); }
   });
 }
+
+const weaponOf = (c, id) => c.weapons.find((w) => w.id === id) || favorites(c).find((x) => x.weapon?.id === id).weapon;
 
 /** The character that rolls: the one on the Rolls screen, if it has anything to roll. */
 function activePc(pcs) {

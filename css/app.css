@@ -49,8 +49,8 @@ body {
 #app {
   height: 100dvh;
   display: grid;
-  grid-template-rows: auto 1fr auto;
-  grid-template-areas: "top" "main" "nav";
+  grid-template-rows: auto auto 1fr auto;
+  grid-template-areas: "top" "sub" "main" "nav";
 }
 #top {
   grid-area: top;
@@ -297,6 +297,37 @@ ul.list li span { flex: 1; }
 .swatch.on { border-color: var(--text); }
 input[type=color] { width: 56px; height: 42px; padding: 2px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
 input[type=color].on { border-color: var(--text); }
+
+/* Tabs in groups, looking back in the log, and favorites (v0.8.28) */
+#subnav { grid-area: sub; display: flex; background: var(--panel); border-bottom: 1px solid var(--line); }
+#subnav:empty { border: 0; }
+#subnav button { flex: 1; min-width: 0; min-height: 44px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); padding: 6px 2px; font-size: 0.8rem; }
+#subnav button.on { color: var(--accent); border-bottom-color: var(--accent); }
+@media (max-width: 480px) { #subnav .ico { display: none; } #subnav button { font-size: 0.88rem; } }
+@media (min-width: 900px) { #subnav { display: none; } #nav .nav-group { text-align: center; font-size: 0.65rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; padding-top: 10px; margin-top: 6px; border-top: 1px solid var(--line); } }
+.star.on { color: var(--accent); }
+.hit { display: block; width: 100%; text-align: left; min-height: 42px; }
+.hit .line-text, .hit .log-body, .hit > .muted { display: block; }
+.find-title { margin: 4px 0 8px; }
+input[data-draft="logFind"] { margin-bottom: 8px; }
+.found { outline: 2px solid var(--accent); outline-offset: -2px; }
+.history { margin: 10px 0; }
+.read-view { line-height: 1.6; font-size: 1.05rem; max-width: 42rem; margin: 0 auto; width: 100%; }
+.read-view h2 { margin: 6px 0 0; }
+.read-view h3 { margin: 26px 0 6px; }
+.read-view p { margin: 0 0 10px; }
+.read-view .who { color: var(--ink, inherit); }
+.read-goal, .read-mythic { color: var(--muted); font-style: italic; }
+.read-diary { border-left: 3px solid var(--line); padding-left: 12px; font-style: italic; }
+.fav-row { margin: 6px 0; }
+.fav-row b { flex: 1; min-width: 0; }
+.fav-weapon { flex-wrap: wrap; }
+.fav-weapon b { flex: 1 1 60px; }
+.fav-card summary { min-height: 44px; line-height: 44px; padding-top: 0; padding-bottom: 0; }
+.fav-card summary button { float: right; line-height: 1.3; }
+.fav-side { float: right; }
+.ref > summary .star { float: right; margin: -4px 0; padding: 6px 10px; min-height: 36px; }
+.lib-star { margin: 4px 0; }
 
 /* The character generator (v0.8.25) */
 .maker-row { display: flex; align-items: flex-end; gap: 4px; margin: 6px 0; }

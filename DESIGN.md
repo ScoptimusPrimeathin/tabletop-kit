@@ -79,6 +79,8 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/lonelog.js` | Log entries and typed lines → Lonelog notation for scene notes |
 | `js/voices.js` | Who speaks, what kind of line it is, colors and emojis |
 | `js/views/composer.js` | The log's text box: modes, speaker, who's here, quick rolls |
+| `js/recall.js`, `js/views/recall.js` | Search, stars, reading view, Story so far, NPC history |
+| `js/views/swfavs.js` | Favorites of a Sword World character |
 | `js/people.js`, `js/views/people.js` | Character generator; its lists are in `js/data/people.js` |
 | `js/views/looks.js` | Draws a log line; pop-ups for colors, emojis and choosing people |
 | `js/views/scenes.js` | Scene pop-ups: start, edit/end/send, edit a note, Lonelog symbol reminder |
@@ -635,6 +637,17 @@ Scott asked for more depth, with an online character generator as inspiration fo
 Eleven more generator lines, after seeing full results of the site Scott sent: first impression, birthday, social standing, education, money, feelings about the work,
 health, outlook, faith, how they are in a fight, favorite music. Stored like the others (per campaign, `about`). Lists global, added once (`settings.peopleLifeTables`).
 Opinions about race or gender, sexuality and percentages were left out on purpose.
+
+## v0.8.28 — Favorites, grouped tabs, looking back
+- **Tabs in groups** (`GROUPS` in `app.js`): Play, People, Game, Tools. A phone or upright iPad shows one button per group, and the tabs of a larger group above the screen.
+  The wide sidebar shows every tab. The app opens on Play.
+- **Favorites** (per campaign, `favs` on a Sword World character = `[{ k, id }]`, see `js/views/swfavs.js`): on top of the sheet, Rolls and the log's quick rolls.
+  On Rolls they use the target numbers and bonuses typed there. What is gone is skipped, not deleted.
+- **Looking back** (`js/recall.js`, `js/views/recall.js`): search and starred lines over all sessions (`star: true` on an entry, per campaign), a reading view with only
+  Do, Say, Story and Result (`settings.readAsk`, global: also oracle answers), "Story so far" when a session starts, and the history on an NPC's card. History is read
+  from the log each time, not stored.
+- **Generator:** sexuality (adults only; its list is global, added once with `settings.peopleLoveTables`), more genders to pick, and `settings.makerOff` (global) with the lines you don't use.
+  Switching a line off never deletes what a person has.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

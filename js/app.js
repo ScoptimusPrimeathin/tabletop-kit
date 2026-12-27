@@ -2,7 +2,7 @@
 // app.js — starts the app and wires the screens together
 // -------------------------------------------------------------
 // Layout:
-//   phone  → one screen at a time + bottom tab bar
+//   phone  → one screen at a time, four groups in the bottom bar
 //   iPad   → sidebar tabs, the screen in the middle, and the log
 //            on the right (wide screens only). The Play tab is the
 //            log over the full width.
@@ -31,7 +31,7 @@ import { upgradeLibrary } from './apothecaria.js';
 import { EXAMPLES_PACK } from './data/examples.js';
 import { closeSheet } from './ui.js';
 
-// Tab order and icons. The log is 'Play' on screen. `phone: false` hides a tab from the bottom bar.
+// Tabs and their icons. The log is 'Play' on screen.
 const TABS = [
   { id: 'log', icon: '📖', view: logView },
   { id: 'dice', icon: '🎲', view: dice },
@@ -43,8 +43,20 @@ const TABS = [
   { id: 'apothecaria', icon: '🌿', view: apoView },
   { id: 'swordworld', icon: '⚔️', view: swView },
   { id: 'track', icon: '📊', view: track },
-  { id: 'settings', icon: '⚙︎', view: settings, phone: false },
+  { id: 'settings', icon: '⚙︎', view: settings },
 ];
+/**
+ * Groups (v0.8.28). A phone shows one button per group, and the tabs of a
+ * group with more than one above the screen. The iPad's sidebar has room
+ * for every tab, under the group's name.
+ */
+const GROUPS = [
+  { name: 'Play', tabs: ['log'] },
+  { name: 'People', tabs: ['npcs'] },
+  { name: 'Game', tabs: ['apothecaria', 'swordworld'] },
+  { name: 'Tools', icon: '🧰', tabs: ['dice', 'cards', 'tables', 'mythic', 'track'] },
+];
+const lastIn = {}; // the tab you used last in each group
 const tabById = (id) => TABS.find((t) => t.id === id);
 /** Tabs for the current campaign (game tabs hide unless they apply). */
 const shownTabs = () => TABS.filter((t) => !t.view.visible || t.view.visible());
@@ -55,8 +67,8 @@ const wide = window.matchMedia('(min-width: 900px)');
 // Drawing
 // ---------------------------------------------------------------
 function render() {
-  // Switched to a campaign that doesn't use this game tab? Go to dice.
-  if (!shownTabs().some((t) => t.id === ui.tab)) ui.tab = 'dice';
+  // Switched off the game of this tab? Go to Play.
+  if (!shownTabs().some((t) => t.id === ui.tab)) ui.tab = 'log';
   const tab = tabById(ui.tab);
 
   applyTheme();
@@ -87,10 +99,7 @@ function render() {
     placeLog(main, logBefore);
   }
 
-  document.getElementById('nav').innerHTML = shownTabs()
-    .filter((t) => wide.matches || t.phone !== false)
-    .map((t) => `<button class="${t.id === ui.tab ? 'on' : ''}" data-tab="${t.id}">
-      <span class="ico">${t.icon}</span><span class="lbl">${t.view.title}</span></button>`).join('');
+  drawNav();
 
   if (focused) {
     const el = document.querySelector(`[data-draft="${focused}"]`);
@@ -100,6 +109,20 @@ function render() {
       if (caret != null && caret < v.length) el.setSelectionRange(caret, caret); // or where it was
     }
   }
+}
+
+function drawNav() {
+  const button = (t, on, icon, label) => `<button class="${on ? 'on' : ''}" data-tab="${t.id}" ${on ? 'aria-current="page"' : ''}>
+      <span class="ico">${icon}</span><span class="lbl">${label}</span></button>`;
+  const shown = shownTabs();
+  const groups = GROUPS.map((g) => ({ ...g, tabs: g.tabs.map((id) => shown.find((t) => t.id === id)).filter(Boolean) })).filter((g) => g.tabs.length);
+  const now = groups.find((g) => g.tabs.some((t) => t.id === ui.tab));
+  if (now) lastIn[now.name] = ui.tab;
+  const full = (list) => list.map((t) => button(t, t.id === ui.tab, t.icon, t.view.title)).join('');
+  document.getElementById('nav').innerHTML = wide.matches
+    ? groups.map((g) => (g.tabs.length > 1 ? `<span class="nav-group">${g.name}</span>` : '') + full(g.tabs)).join('') + full([tabById('settings')])
+    : groups.map((g) => { const t = g.tabs.find((x) => x.id === lastIn[g.name]) || g.tabs[0]; return button(t, g === now, g.icon || t.icon, g.name); }).join('');
+  document.getElementById('subnav').innerHTML = !wide.matches && now?.tabs.length > 1 ? full(now.tabs) : '';
 }
 
 /** Where the log on screen is scrolled to, and how many entries it shows. */

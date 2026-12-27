@@ -1179,6 +1179,14 @@ const LIFE = [
 ];
 const MORE_TABLES = asTables(MORE);
 const LIFE_TABLES = asTables(LIFE);
+// Sexuality (v0.8.28). The words fit any gender.
+const LOVE_TABLES = asTables([['orientation', 'Sexuality', weighted(`
+    8: straight
+    3: gay or lesbian
+    4: bisexual
+    2: pansexual
+    2: asexual
+    1: still figuring it out`)]]);
 
 // What shows that someone is of this people. The column is the name of
 // the race. Only the looks, in our own words.
@@ -1284,4 +1292,4 @@ const SW_TABLES = [{
   notes: 'What shows that someone is of this race. Used by the character generator. Written for Tabletop Kit. Edit it as you like.',
 }];
 
-export { PEOPLE_TABLES, MORE_TABLES, LIFE_TABLES, SW_TABLES };
+export { PEOPLE_TABLES, MORE_TABLES, LIFE_TABLES, LOVE_TABLES, SW_TABLES };

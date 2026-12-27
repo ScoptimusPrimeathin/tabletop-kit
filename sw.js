@@ -12,7 +12,7 @@
 // (Your saved data is in IndexedDB, not this cache, so it's safe.)
 // =============================================================
 
-const VERSION = 'tk-v0.8.27';
+const VERSION = 'tk-v0.8.28';
 
 const FILES = [
   './',
@@ -31,12 +31,15 @@ const FILES = [
   './js/lonelog.js',
   './js/voices.js',
   './js/people.js',
+  './js/recall.js',
   './js/data/people.js',
   './js/obsidian.js',
   './js/views/send.js',
   './js/views/scenes.js',
   './js/views/looks.js',
   './js/views/people.js',
+  './js/views/recall.js',
+  './js/views/swfavs.js',
   './js/views/composer.js',
   './js/mythic.js',
   './js/npcs.js',
