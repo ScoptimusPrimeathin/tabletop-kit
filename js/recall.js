@@ -44,7 +44,8 @@ export function readable(entries, ask = state.settings.readAsk) {
   return entries.flatMap((entry) => {
     if (entry.kind === 'session' || entry.kind === 'scene') return [{ entry }];
     const line = lineOf(entry);
-    return STORY.includes(line.kind) || (ask && line.kind === 'mythic') ? [{ entry, line }] : [];
+    // Of a fight only how it started and ended.
+    return STORY.includes(line.kind) || (entry.kind === 'fight' && entry.mark) || (ask && line.kind === 'mythic') ? [{ entry, line }] : [];
   });
 }
 

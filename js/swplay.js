@@ -206,6 +206,7 @@ export function endSession(c, o) {
     growths: o.growth === false ? 0 : 1,
   });
   c.fails = 0;
+  delete c.won; // the fights are paid out
   if (c.grace) c.grace = {}; // Sword's Grace comes back, but never adds up
   forgetCrit(b);
   b.floor = { ...b.classes };

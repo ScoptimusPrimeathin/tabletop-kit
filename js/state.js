@@ -47,6 +47,7 @@ const DEFAULT_SETTINGS = {
   peopleLifeTables: false,  // and for the lists that came in v0.8.27
   peopleLoveTables: false,  // and for the one of v0.8.28
   makerOff: [],             // lines of the generator you switched off
+  swHideStats: false,       // Sword World fights: a failed knowledge check hides a monster's numbers (the book's rule)
   readAsk: true,            // oracle answers in the log's reading view
   makerShort: false,        // the generator shows only the most important lines
   peopleSwTables: false,    // and for its Sword World list, added when that game is switched on

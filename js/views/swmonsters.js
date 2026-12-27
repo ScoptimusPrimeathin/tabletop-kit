@@ -67,7 +67,7 @@ function page(m) {
   const stats = M.statsKnown(m);
   const last = ui.monRoll?.id === m.id ? ui.monRoll : null;
   return `
-  <div class="row spread"><button data-act="closeMonster">← ${ui.monFrom ? 'Quest' : 'Monsters'}</button>
+  <div class="row spread"><button data-act="closeMonster">← ${{ quest: 'Quest', fight: 'Fight' }[ui.monFrom] || 'Monsters'}</button>
     ${stats ? `<span><button class="chip" data-act="editMonster" data-id="${esc(m.id)}">Edit</button>
       <button class="chip" data-act="copyMonster" data-id="${esc(m.id)}">Copy and change</button></span>` : ''}</div>
   <section class="card">
