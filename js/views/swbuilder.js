@@ -36,6 +36,10 @@ import { CLS as ARCANIST } from '../swarcane.js';
 import * as S from '../swschools.js';
 import { schoolCard, bonusRow, vagrantBox, flexToggle, schoolActions } from './swschools.js';
 
+import { openMaker, aboutLines } from './people.js';
+import { hasAbout } from '../people.js';
+
+const who = (c) => ({ type: 'pc', it: c }); // for the generator
 const { signed, num } = SW;
 const STEPS = [
   ['race', 'Race'], ['background', 'Background'], ['scores', 'Ability scores'], ['classes', 'Classes'],
@@ -447,11 +451,14 @@ function finishStep(c, b, d) {
   ${b.done ? '' : storyEntry(b)}
   ${workCard(c)}
   ${historyCard(b)}
+  <section class="card"><h3>Looks and personality</h3>
+    ${aboutLines(who(c)) || '<p class="muted small">Face, body, noticeable features, personality, how they talk, and hooks. Roll it all, keep what you like and change the rest. It never changes any numbers.</p>'}
+    <button class="wide" data-act="swbPerson">${hasAbout(who(c)) ? '✎ Edit or reroll' : '🎲 Generate'}</button></section>
   <section class="card"><h3>About ${esc(c.name)}</h3>
-    ${ST.tables() ? `<div class="chip-row"><button class="chip" data-act="styNames">🎲 Name ideas</button><button class="chip" data-act="styPersonality">🎲 Personality</button><button class="chip" data-act="styBond">🎲 Tie to another character</button><button class="chip" data-act="styFaith">🎲 Faith</button></div>` : ''}
+    ${ST.tables() ? `<div class="chip-row"><button class="chip" data-act="styNames">🎲 Name ideas</button><button class="chip" data-act="styPersonality">🎲 Creeds and pride</button><button class="chip" data-act="styBond">🎲 Tie to another character</button><button class="chip" data-act="styFaith">🎲 Faith</button></div>` : ''}
     <div class="sw-fields">${INFO.map(([k, l]) => `<label>${l}<input type="text" data-swb="info" data-key="${k}" value="${esc(b.info[k] || '')}"></label>`).join('')}</div>
-    <label>Looks<textarea rows="2" data-swb="info" data-key="looks">${esc(b.info.looks || '')}</textarea></label>
-    ${ST.tables() ? PERSONALITY.map(([k, l]) => `<label>${l}<textarea rows="2" data-swb="info" data-key="${k}">${esc(b.info[k] || '')}</textarea></label>`).join('') : ''}
+    <label>${hasAbout(who(c)) ? 'More about looks' : 'Looks'}<textarea rows="2" data-swb="info" data-key="looks">${esc(b.info.looks || '')}</textarea></label>
+    ${ST.tables() ? PERSONALITY.map(([k, l]) => `<label>${l}<textarea rows="2" data-swb="info" data-key="${k}">${esc(k === 'creed' ? ST.creedText(b.info.creed) : b.info[k] || '')}</textarea></label>${k === 'creed' ? '<p class="muted small">Two principles: one they live by helps them decide, and one they reject is something they avoid or fight. The words in parentheses are other choices, so keep the one that fits. Roleplay only.</p>' : ''}`).join('') : ''}
     <label>Story<textarea rows="4" data-swb="info" data-key="story">${esc(b.info.story || '')}</textarea></label></section>`;
 }
 
@@ -516,7 +523,9 @@ function sheetPage(c) {
   <section class="card"><div class="row spread"><h3>Gear</h3>${editChip('gear')}</div>
     ${b.gear.map((g) => { const item = B.itemOf(g); return `<details class="ref"><summary>${esc(item.name)}${g.qty > 1 ? ` ×${g.qty}` : ''}${g.eq ? ` <span class="muted small">${g.eq === true ? 'in use' : esc(g.eq)}</span>` : ''}</summary>${itemBody(item)}${g.sword ? '' : `<button class="chip" data-act="swbSell" data-id="${g.uid}">Use up, sell or remove</button> ${enhanceChip(g)}`}</details>`; }).join('') || '<p class="muted small">Nothing yet.</p>'}</section>
   <section class="card"><div class="row spread"><h3>About</h3>${editChip('finish')}</div>
-    <p class="small">${b.bg ? `Background: ${esc(b.bg.name)}<br>` : ''}${[...INFO, ...PERSONALITY].filter(([k]) => b.info[k]).map(([k, l]) => `${l}: ${esc(b.info[k])}<br>`).join('')}</p>
+    <p class="small">${b.bg ? `Background: ${esc(b.bg.name)}<br>` : ''}${[...INFO, ...PERSONALITY].filter(([k]) => b.info[k]).map(([k, l]) => `${l}: ${esc(k === 'creed' ? ST.creedText(b.info.creed) : b.info[k])}<br>`).join('')}</p>
+    ${aboutLines(who(c))}
+    <button class="wide" data-act="swbPerson">${hasAbout(who(c)) ? '✎ Looks and personality' : '🎲 Generate looks and personality'}</button>
     ${b.info.looks ? `<p>${para(b.info.looks)}</p>` : ''}${b.info.story ? `<p>${para(b.info.story)}</p>` : ''}
     ${OB.obsidianOn() ? `<button class="wide" data-act="swbSend">📤 Send sheet to Obsidian${b.sentAt && !OB.needsSend(b) ? ' <span class="muted small">(up to date)</span>' : ''}</button>
     <p class="muted small">Goes to ${esc(OB.characterPath(c))}, a note the app rewrites each time. Your own sheet notes are never touched.</p>` : ''}
@@ -647,6 +656,7 @@ const own = (el) => SW.pc().build.gear.find((g) => g.uid === (el.dataset.uid || 
 const edit = (fn) => (el) => { const c = SW.pc(); fn(c.build, el, c); changed(c); };
 
 export const actions = {
+  swbPerson: () => { const c = SW.pc(); openMaker(who(c), { title: c.name, save: () => { B.touch(c); save('swPlay'); emit(); } }); },
   swbNew: async () => {
     const name = (await askText('Character name'))?.trim();
     if (!name) return;

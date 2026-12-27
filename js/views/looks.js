@@ -11,6 +11,7 @@ import {
   players, npcPeople, addCast, removeCast,
 } from '../voices.js';
 import { newNpc, addNpc } from '../npcs.js';
+import { openMaker, aboutLines } from './people.js';
 import { addHere, removeHere, hereNow } from '../log.js';
 import { esc, richText, sheet, closeSheet, askText, askConfirm } from '../ui.js';
 
@@ -96,7 +97,8 @@ export function openLook({ kind, who }, back = null) {
       <div class="chip-row">${(k ? MARKS : FACES).map((x) => `<button class="chip ${x === icon ? 'primary' : ''}" data-icon="${x}">${x}</button>`).join('')}</div>
       <div class="row"><input type="text" data-own placeholder="Or type any emoji" value="${esc(icon)}" aria-label="Emoji">
         <button data-icon="">${k ? 'Standard' : 'None'}</button></div>
-      ${!k && p().type === 'cast' && state.voice.cast.some((c) => `cast:${c.id}` === who) ? `<div class="row spread"><button data-do="rename">✎ Rename</button><button class="danger" data-do="remove">Remove ${esc(p().name)}</button></div>` : ''}
+      ${!k && p().type === 'cast' ? aboutLines({ type: 'cast', it: state.voice.cast.find((c) => `cast:${c.id}` === who) || {} }) : ''}
+      ${!k && p().type === 'cast' && state.voice.cast.some((c) => `cast:${c.id}` === who) ? `<div class="row spread"><button data-do="rename">✎ Rename</button><button data-do="about">🎲 Looks and personality</button><button class="danger" data-do="remove">Remove ${esc(p().name)}</button></div>` : ''}
       <div class="row spread">${back ? '<button data-do="back">‹ Back</button>' : '<span></span>'}<button class="primary" data-close>Done</button></div>`;
   };
   draw();
@@ -110,6 +112,10 @@ export function openLook({ kind, who }, back = null) {
       const name = (await askText('Name', p().name))?.trim();
       if (name) setLook(who, { name });
       openLook({ who }, back);
+    }
+    if (b.dataset.do === 'about') {
+      const it = state.voice.cast.find((c) => `cast:${c.id}` === who);
+      openMaker({ type: 'cast', it }, { title: it.name, save: () => { save('voice'); emit(); openLook({ who }, back); } });
     }
     if (b.dataset.do === 'remove') {
       if (await askConfirm(`Remove ${p().name} from your characters? Their lines stay in the log.`, 'Remove')) { removeCast(who); back?.(); }

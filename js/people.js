@@ -1,0 +1,170 @@
+// =============================================================
+// people.js — the character generator: looks, personality, how
+// someone talks, and hooks (v0.8.25)
+// -------------------------------------------------------------
+// For NPCs, Sword World characters and the characters you add by hand.
+// It never changes a rule or a number.
+//
+//   Per campaign : `about` on the NPC, on a Sword World sheet (build) or
+//                  on a cast member (voices.js) = { <line>: text }.
+//                  Name, occupation, and a sheet's gender and age stay in
+//                  their usual fields; read() and write() know where.
+//   Global       : the tables (data/people.js), copied into Tables.
+// =============================================================
+
+import { state } from './state.js';
+import { rollDie, pick } from './rng.js';
+import { visibleTables, columnTable, rollTable } from './tables.js';
+import { PEOPLE_TABLES, SW_TABLES } from './data/people.js';
+import { randomName } from './names.js';
+import { gameOn } from './games.js';
+import { book, raceOf } from './swbuilder.js';
+import * as ST from './swstory.js';
+
+/** Groups of lines: [name, [[key, label], …]]. A line rolls the table people-<key>, or the one in TABLE. */
+export const GROUPS = [
+  ['Basics', [['name', 'Name'], ['gender', 'Gender'], ['age', 'Age'], ['species', 'Species'], ['job', 'Occupation']]],
+  ['Face', [['trait', 'Species trait'], ['face', 'Face'], ['eyes', 'Eyes'], ['hair', 'Hair'], ['skin', 'Skin'], ['beard', 'Facial hair']]],
+  ['Body', [['height', 'Height'], ['build', 'Build'], ['posture', 'Posture'], ['hands', 'Hands']]],
+  ['Noticeable features', [['mark', 'Feature'], ['mark2', 'Another one']]],
+  ['Personality', [['good', 'Strength'], ['good2', 'Another strength'], ['flaw', 'Flaw'], ['habit', 'Habit']]],
+  ['How they talk', [['voice', 'Voice'], ['pace', 'Pace'], ['verbal', 'Verbal habit']]],
+  ['Hooks', [['want', 'Wants now'], ['fear', 'Fears'], ['secret', 'Secret'], ['tie', 'Tie']]],
+];
+const TABLE = { mark2: 'mark', good2: 'good', trait: 'sw-traits' };
+const TWINS = { mark: 'mark2', mark2: 'mark', good: 'good2', good2: 'good' };
+
+/** Lines a race's trait already covers, or that don't fit it. */
+const FUR = ['hair', 'skin', 'beard', 'hands', 'height'];
+const LEAVE_OUT = {
+  Tabbit: FUR, Kobold: FUR, Dawn: ['hair', 'skin', 'beard'], Lildraken: ['hair', 'skin', 'beard', 'hands'], Fluorite: ['hair', 'skin', 'beard', 'eyes'],
+  Dwarf: ['height'], Grassrunner: ['height', 'beard'], Leprechaun: ['height'], Nightmare: ['skin'], Alv: ['skin', 'eyes'], Shadow: ['skin', 'hair', 'eyes'],
+  Newman: ['skin', 'hair'], Tiens: ['hair', 'eyes'], 'Dark Dwarf': ['skin', 'hair', 'eyes', 'height'], Arbor: ['skin', 'hair'],
+  'Dark Troll': ['skin', 'height'], Centaur: ['height'],
+};
+
+const tableFor = (key) => {
+  const id = `people-${TABLE[key] || key}`;
+  return visibleTables().find((t) => t.id === id) || [...PEOPLE_TABLES, ...SW_TABLES].find((t) => t.id === id);
+};
+const races = () => (gameOn('swordworld') && book()?.races) || null;
+const traitColumn = (species) => (races() || species) && tableFor('trait').columns?.find((c) => c.name.toLowerCase() === String(species).toLowerCase())?.name;
+
+// ---------------------------------------------------------------
+// Whose lines: { type: 'npc' | 'pc' | 'cast', it }
+//   it = the NPC, the Sword World character or the cast member
+// ---------------------------------------------------------------
+const aboutOf = ({ type, it }) => (type === 'pc' ? it.build : it).about || {};
+
+/** The lines this kind of character has, by group. */
+export function groupsFor(who) {
+  const skip = who.type === 'pc' ? ['name', 'species', 'job'] : who.type === 'cast' ? ['name', 'job'] : [];
+  return GROUPS.map(([name, lines]) => [name, lines.filter(([k]) => !skip.includes(k))]);
+}
+
+export function read(who) {
+  const v = { ...aboutOf(who) };
+  if (who.type === 'npc') Object.assign(v, { name: who.it.name, job: who.it.role });
+  if (who.type === 'pc') Object.assign(v, { gender: who.it.build.info?.gender || '', age: who.it.build.info?.age || '', species: raceOf(who.it.build)?.name || '' });
+  return v;
+}
+
+/** Write the lines back. Saving is up to the caller. */
+export function write(who, values) {
+  const about = {};
+  for (const [, lines] of groupsFor(who)) for (const [k] of lines) if (values[k]?.trim()) about[k] = values[k].trim();
+  if (who.type === 'npc') {
+    who.it.name = about.name || who.it.name;
+    who.it.role = about.job || '';
+    delete about.name; delete about.job;
+  }
+  if (who.type === 'pc') {
+    who.it.build.info = { ...who.it.build.info, gender: about.gender || '', age: about.age || '' };
+    delete about.gender; delete about.age;
+  }
+  (who.type === 'pc' ? who.it.build : who.it).about = about;
+}
+
+/** Anything to show besides the name and the usual fields? */
+export const hasAbout = (who) => Object.keys(aboutOf(who)).length > 0;
+
+// ---------------------------------------------------------------
+// Rolling
+// ---------------------------------------------------------------
+function rollName(v) {
+  // Sword World names suit the race; without the story tables, the campaign's own name style.
+  const race = races()?.find((r) => r.name.toLowerCase() === String(v.species).toLowerCase());
+  if (race && ST.tables()?.names) {
+    const kind = /^(woman|female|f)$/i.test(v.gender) ? 'f' : /^(man|male|m)$/i.test(v.gender) ? 'm' : pick(['f', 'm']);
+    return `${ST.randomName(race.id, kind)} ${ST.randomName(race.id, 's')}`;
+  }
+  return randomName();
+}
+
+function rollSpecies() {
+  const all = races();
+  if (!all) return rollTable(tableFor('species')).text;
+  // Mostly humans, then the peoples who live among them. Barbarous only when you type one.
+  const others = all.filter((r) => !r.barbarous && r.id !== 'human');
+  const human = all.find((r) => r.id === 'human');
+  return human && (!others.length || rollDie(10) <= 4) ? human.name : pick(others).name;
+}
+
+/** Names someone can have a tie with. */
+const known = (who) => [...state.npcs.filter((n) => !n.archived), ...(gameOn('swordworld') ? state.swPlay?.pcs || [] : []).filter((c) => c.build && !c.archived), ...state.voice.cast]
+  .filter((x) => x !== who.it && x.name).map((x) => x.name);
+
+/**
+ * Roll one line. values: the other lines, which it may depend on.
+ *   asked: you tapped this line's own 🎲, so never leave it empty
+ */
+export function rollLine(key, values, who, asked = false) {
+  if (key === 'name') return rollName(values);
+  if (key === 'species') return rollSpecies();
+  if (key === 'trait') {
+    const col = traitColumn(values.species);
+    return col ? rollTable(columnTable(tableFor('trait'), col)).text : '';
+  }
+  if (!asked) {
+    const sp = Object.keys(LEAVE_OUT).find((k) => k.toLowerCase() === String(values.species).toLowerCase());
+    if (sp && LEAVE_OUT[sp].includes(key)) return '';
+    if (key === 'beard' && !/^(man|male|m)$/i.test(values.gender) && !(values.gender === 'nonbinary' && rollDie(2) === 1)) return '';
+    if (key === 'mark2' && rollDie(2) === 1) return ''; // one or two features
+  }
+  const t = tableFor(key);
+  let text = rollTable(t).text;
+  const twin = TWINS[key] && values[TWINS[key]];
+  for (let i = 0; i < 20 && twin && text === twin; i++) text = rollTable(t).text;
+  if (key === 'tie') {
+    const names = known(who);
+    if (names.length) { const name = pick(names); text = text.replace(/\bsomeone\b/i, () => name); }
+  }
+  return text;
+}
+
+/** Roll every line that isn't locked. The order matters: names and looks follow species and gender. */
+export function rollAll(who, values, locked) {
+  const v = { ...values };
+  const keys = groupsFor(who).flatMap(([, lines]) => lines.map(([k]) => k));
+  const first = ['species', 'gender', 'age'];
+  const order = [...first, ...keys.filter((k) => !first.includes(k))].filter((k) => keys.includes(k) && !locked.has(k));
+  order.forEach((k) => { v[k] = ''; });
+  order.forEach((k) => { v[k] = rollLine(k, v, who); });
+  return v;
+}
+
+// ---------------------------------------------------------------
+// In a few sentences
+// ---------------------------------------------------------------
+const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+const sentence = (...parts) => { const some = parts.filter(Boolean); return some.length ? `${cap(some.join(', '))}.` : ''; };
+
+/** "Tall, stooped, burn-scarred hands. Kind but nosy. Answers questions with questions." */
+export function summary(v) {
+  return [
+    sentence(v.height, v.build, v.posture),
+    sentence(v.trait || v.hair, v.mark || v.hands),
+    sentence(v.good && v.flaw ? `${v.good} but ${v.flaw}` : v.good || v.flaw),
+    sentence(v.verbal || v.voice),
+  ].filter(Boolean).join(' ');
+}

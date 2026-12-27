@@ -586,11 +586,25 @@ export function rollCreed() {
   const rows = tables().creeds.rows;
   return `${rows[rollOn(rows)].name}: ${d6() > 3 ? 'Take' : 'Deny'}`;
 }
+const lower = (s) => s[0].toLowerCase() + s.slice(1);
+/**
+ * Creeds as sentences: "Justice (Peace, Love): Take" → "Lives by justice (or peace, or love)."
+ * Sheets from before v0.8.25 have the first form. Anything else is left as it is.
+ */
+export function creedText(text) {
+  if (!/:\s*(Take|Deny)\b/i.test(text || '')) return text || '';
+  return String(text || '').split(/;\s*|\n/).map((c) => {
+    const m = c.trim().match(/^([^:(]+?)\s*(?:\(([^)]*)\))?\s*:\s*(Take|Deny)\.?$/i);
+    if (!m) return c.trim();
+    const or = m[2] ? ` (${m[2].split(/,\s*/).map((x) => `or ${lower(x)}`).join(', ')})` : '';
+    return `${/take/i.test(m[3]) ? 'Lives by' : 'Rejects'} ${lower(m[1])}${or}.`;
+  }).reduce((out, c) => (out ? `${out}${/[.!?]$/.test(out) ? ' ' : '; '}${c}` : c), '');
+}
 export function rollPersonality() {
   const a = rollCreed();
   let b = rollCreed();
   while (b.split(':')[0] === a.split(':')[0]) b = rollCreed();
-  return { creed: `${a}; ${b}`, pride: rollName('pride') };
+  return { creed: creedText(`${a}; ${b}`), pride: rollName('pride') };
 }
 /** A plain result from one of the simple tables: pride, bonds, gods. */
 export const rollName = (key) => { const rows = tables()[key].rows; return rows[rollOn(rows)].name; };
