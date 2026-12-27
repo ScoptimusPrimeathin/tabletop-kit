@@ -40,6 +40,9 @@ export const VAULT_DEFAULTS = {
   recent: [],                   // last few note paths used
 };
 
+/** Are the Obsidian buttons shown? Off unless switched on in Settings. */
+export const obsidianOn = () => !!state.settings.obsidian;
+
 /** The current campaign's vault settings (created on first use). */
 export function vault() {
   const c = activeCampaign();

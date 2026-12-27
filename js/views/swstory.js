@@ -260,7 +260,7 @@ function openNames() {
 
 function openBond() {
   const c = SW.pc();
-  const others = SW.play().pcs.filter((x) => x !== c);
+  const others = SW.party().filter((x) => x !== c);
   const say = (name) => { c.build.info.bond = addLine(c.build.info.bond, `${name}: ${S.rollName('bonds')}`); B.touch(c); emit(); };
   if (!others.length) { say('Someone'); return; }
   const el = sheet('A tie to whom?', others.map((x) => `<button class="wide" data-id="${esc(x.id)}">${esc(x.name)}</button>`).join(''));

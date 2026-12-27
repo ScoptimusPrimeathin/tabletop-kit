@@ -29,6 +29,7 @@ import * as daemonView from './swdaemon.js';
 import * as abyssView from './swabyss.js';
 import { actions as trapActions } from './swtraps.js';
 import * as planView from './swplan.js';
+import { pcMenuChip, openPcMenu, rename } from './swpc.js';
 import { arcaneCard, actions as arcaneActions } from './swarcane.js';
 import * as questView from './swquest.js';
 
@@ -57,8 +58,9 @@ function renderRolls() {
   return `
   <section class="card">
     <div class="chip-row">
-      ${p.pcs.map((x) => `<button class="chip ${x.id === c.id ? 'primary' : ''}" data-act="pickPc" data-id="${x.id}">${esc(x.name)}</button>`).join('')}
+      ${SW.party().map((x) => `<button class="chip ${x.id === c.id ? 'primary' : ''}" data-act="pickPc" data-id="${x.id}">${esc(x.name)}</button>`).join('')}
       <button class="chip ghost" data-act="addPc">＋ Character</button>
+      ${pcMenuChip(c)}
     </div>
     <div class="counter">
       <span class="cname">Automatic failures <span class="muted small">${SW.XP_PER_FAIL} XP each</span></span>
@@ -67,9 +69,7 @@ function renderRolls() {
       <button class="round" data-act="fail" data-d="1" aria-label="One more">＋</button>
     </div>
     <div class="row spread"><span>XP from failures: <b>${c.fails * SW.XP_PER_FAIL}</b></span>
-      <span><button class="chip" data-act="resetFails" ${c.fails ? '' : 'disabled'}>Reset</button>
-      <button class="chip" data-act="renamePc">Rename</button>
-      ${p.pcs.length > 1 ? '<button class="chip" data-act="rmPc">Delete</button>' : ''}</span></div>
+      <span><button class="chip" data-act="resetFails" ${c.fails ? '' : 'disabled'}>Reset</button></span></div>
   </section>
 
   ${resultCard(ui.results.swordworld)}
@@ -163,18 +163,8 @@ export const actions = {
     const name = (await askText('Character name'))?.trim();
     if (name) { SW.addPc(name); ui.results.swordworld = null; emit(); }
   },
-  renamePc: async () => {
-    const c = SW.pc();
-    const name = (await askText('Character name', c.name))?.trim();
-    if (name) { c.name = name; if (c.build) c.build.updatedAt = Date.now(); save('swPlay'); emit(); }
-  },
-  rmPc: async () => {
-    const c = SW.pc();
-    if (!(await askConfirm(`Delete ${c.name} with their ${c.build ? 'sheet, ' : ''}weapons and checks?`, 'Delete'))) return;
-    SW.removePc(c.id);
-    ui.results.swordworld = null;
-    emit();
-  },
+  renamePc: () => rename(),
+  pcMenu: () => openPcMenu(),
   fail: (el) => { SW.changeFails(SW.pc(), +el.dataset.d); emit(); },
   resetFails: async () => {
     const c = SW.pc();

@@ -3,12 +3,12 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.22 (check-up of the whole app)
+**Version:** 0.8.23 (the log as the journal)
 
 ## Goals
 - Works fully offline once installed (vacation use).
 - One generic engine; specific games are added as **packs** (data), not code, wherever possible.
-- Results flow into Obsidian journaling with minimal friction.
+- The app is the journal: play, write, look back and edit in the log. (Since v0.8.23. Obsidian is optional and off by default.)
 - Vanilla HTML/CSS/JS, no build step, heavily commented code.
 
 ## Running it
@@ -47,6 +47,7 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/swordworld.js` | Sword World 2.5 rules: 2d checks, damage with critical chains, Power rows (user-supplied), characters |
 | `js/views/swordworld.js` | Sword World tab: attack, checks, 50 XP failures, Power rows and import |
 | `js/swplay.js` | Characters in play: HP/MP, rest, Death Checks, session rewards, rank, soulscars, selling |
+| `js/views/swpc.js` | The ⋯ menu of a character: rename, copy, archive, delete |
 | `js/views/swplay.js` | HP/MP card, rest and end-of-session sheets, growth and rewards card |
 | `js/views/swrolls.js` | Roll helpers and result card shared by the Rolls screen and the character sheet |
 | `js/swlibrary.js` | Library data and search: classes, races, spells, techniques, songs, evocations, stunts, feats, items |
@@ -74,7 +75,7 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/une.js` | UNE procedures only; tables are user-pasted and linked to slots (auto-matched by name) |
 | `js/views/npcs.js` | NPCs tab: list → card → talk; UNE setup and conversation options sheets |
 | `js/mythic.js` | Mythic 2e procedures only. The book's tables are pasted in by the user |
-| `js/log.js` | Session log, scenes, Markdown export, what still needs sending |
+| `js/log.js` | Session log, sessions, scenes, deleting with Undo, backup reminder, Markdown export, what still needs sending |
 | `js/lonelog.js` | Log entries and typed lines → Lonelog notation for scene notes |
 | `js/views/scenes.js` | Scene pop-ups: start, edit/end/send, edit a note, Lonelog symbol reminder |
 | `js/ui.js` | Helpers: escaping, toast, clipboard, file save/open, sheets |
@@ -575,6 +576,21 @@ A first session played through from an empty app, then random taps on every scre
 - **The log says who rolled** when there is more than one character.
 - **Log screen:** on screens at least 600 px tall only the entries scroll, so the buttons stay in view. It opens at the newest entry, and a redraw keeps your place.
 - **Small:** the last step of the builder points out a character without a name; table results wrap on small phones.
+
+## v0.8.23 — The log as the journal
+Scott chose to keep the whole journal in the app. First of five releases (next: text box modes with colors, a generator for NPCs and player characters, favorites and tabs, a combat screen).
+- **Data (per campaign):** the log as before, without a size limit. `archived: true` on a Sword World character. Nothing is converted; old logs open unchanged.
+- **Data (global):** `settings.obsidian` (false), `noIcons` (`{ kind: true }` = no emoji), `lastBackup` and `backupLater` (times).
+- **Sessions:** `sessions()` splits the log at its dividers. `ui.logSession` is null (current), 'list' or an id. Lines before the first divider are the session 'first'.
+- **Scenes** count from 1 in each session (`nextNumber()`). `mythic.scene` still counts on for itself and is no longer shown. Existing scenes keep their number.
+- **Editing:** every line opens in `openLineSheet`. A changed detail also changes in `story`, which scene notes use.
+- **Deleting** always goes through `removeEntries()`, which remembers one step for Undo in memory: each entry with the one before it. The current session's divider
+  is never deleted, so new lines can't land in an older session. "Delete the whole log" gives that divider today's date.
+- **Backup reminder:** an hour after the last line, when 5 or more lines are newer than the last backup. Closing the share sheet doesn't count as a backup.
+- **Obsidian:** `obsidianOn()` hides every button and vault setting. The code stays, and Settings switches it back on.
+- **`SW.party()`** = characters that aren't archived. Use it for lists on screen; `play().pcs` has everyone, for lookups by id.
+- **Gear:** a worn item is always one of its stack (`splitWorn()`), so several Fairy Tamer's Gems can each have a place. Taking one off stacks it again.
+  Weapons aren't split by themselves, because thrown weapons are used as a stack; "Separate one" does it by hand.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

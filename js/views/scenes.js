@@ -7,14 +7,15 @@
 
 import { ui } from '../state.js';
 import {
-  startScene, endScene, reopenScene, updateScene, removeScene, sceneById, lastScene,
+  startScene, endScene, reopenScene, updateScene, sceneById, lastScene, sceneIds, currentSession, removeEntries, undoRemove,
   sceneEntries, markEntriesSent, toMarkdown, updateEntry, addTableRoll,
 } from '../log.js';
 import { nextScene } from '../mythic.js';
 import { rollGeneral } from '../general.js';
+import { obsidianOn } from '../obsidian.js';
 import { testNewScene } from './mythic.js';
 import { openSendPicker } from './send.js';
-import { esc, toast, sheet, closeSheet, askConfirm } from '../ui.js';
+import { esc, toast, sheet, closeSheet, copy } from '../ui.js';
 
 /** ＋ Scene: place and goal. The last scene's "Next" is offered as the goal. */
 export function openStartScene() {
@@ -66,7 +67,7 @@ export function openStartScene() {
       ui.tab = 'mythic'; ui.drafts.mythicSub = 'play';
       testNewScene(p, goal.value.trim());
       document.getElementById('main').scrollTop = 0;
-    } else startScene({ n: nextScene(), place: p, goal: goal.value });
+    } else { nextScene(); startScene({ place: p, goal: goal.value }); }
     if (trouble) addTableRoll(trouble);
   };
   el.addEventListener('click', (e) => {
@@ -76,13 +77,15 @@ export function openStartScene() {
   el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); go(false); } });
 }
 
-/** Edit, end or send a scene. ending: opened with the End scene button. */
+/** Edit, end, copy, send or delete a scene. ending: opened with the End scene button. */
 export function openSceneSheet(id, ending = false) {
   const s = sceneById(id);
   if (!s) return;
   const input = (field, label, hint) => `<label>${label}
     <input type="text" data-scene="${field}" value="${esc(s[field])}" placeholder="${esc(hint)}"></label>`;
   const place = input('place', 'Where', 'Old mill, night') + input('goal', 'What you wanted', 'Find the missing courier');
+  const vault = obsidianOn();
+  const here = currentSession().includes(s); // an older session's scene can't go on
   const fresh = sceneEntries(s).length > 0; // anything Obsidian doesn't have yet?
   const el = sheet(ending ? `End scene ${s.n}` : `Scene ${s.n}`, `
     ${ending ? '' : place}
@@ -90,18 +93,22 @@ export function openSceneSheet(id, ending = false) {
     <details ${s.diary ? 'open' : ''}><summary>Diary line (optional)</summary>
       <textarea rows="3" data-scene="diary" placeholder="Past tense, in your character's voice">${esc(s.diary)}</textarea></details>
     <div class="row spread">
-      ${s.open ? '<button data-do="end">End without sending</button>' : '<button data-do="reopen">Keep adding to it</button>'}
-      <button class="primary" data-do="send">${s.open ? 'End and send' : fresh ? 'Send to Obsidian' : 'Send again'}</button>
+      ${s.open ? `<button class="${vault ? '' : 'primary grow'}" data-do="end">${vault ? 'End without sending' : 'End scene'}</button>`
+        : here ? '<button data-do="reopen">Keep adding to it</button>' : ''}
+      ${vault ? `<button class="primary" data-do="send">${s.open ? 'End and send' : fresh ? 'Send to Obsidian' : 'Send again'}</button>`
+        : s.open ? '' : '<button class="primary" data-close>Done</button>'}
     </div>
-    ${ending ? '' : '<button class="wide" data-do="remove">Remove this scene heading</button>'}`);
+    ${ending ? '' : `<button class="wide" data-do="copy">⧉ Copy this scene</button>
+      <button class="wide" data-do="heading">Remove only the heading</button>
+      <button class="wide danger" data-do="scene">Delete the scene and its lines</button>`}`);
   // Saved as you type, so closing the sheet never loses anything.
   el.addEventListener('input', (e) => {
     const f = e.target.dataset.scene;
     if (!f) return;
     updateScene(id, { [f]: e.target.value.trim() });
-    if (!s.open) el.querySelector('[data-do="send"]').textContent = sceneEntries(s).length ? 'Send to Obsidian' : 'Send again';
+    if (vault && !s.open) el.querySelector('[data-do="send"]').textContent = sceneEntries(s).length ? 'Send to Obsidian' : 'Send again';
   });
-  el.addEventListener('click', async (e) => {
+  el.addEventListener('click', (e) => {
     const act = e.target.closest('[data-do]')?.dataset.do;
     if (!act) return;
     closeSheet();
@@ -111,7 +118,12 @@ export function openSceneSheet(id, ending = false) {
       if (s.open) endScene();
       sendScene(s);
     }
-    if (act === 'remove' && await askConfirm('Remove the heading? Its lines stay in the log.', 'Remove')) removeScene(id);
+    if (act === 'copy') copy(toMarkdown(sceneEntries(s, true)));
+    if (act === 'heading' || act === 'scene') {
+      const n = removeEntries(act === 'scene' ? sceneIds(id) : [id]);
+      toast(act === 'scene' ? `Scene deleted, with ${n - 1} line${n === 2 ? '' : 's'}` : 'Heading removed. Its lines stay',
+        { label: 'Undo', run: undoRemove });
+    }
   });
 }
 
@@ -122,20 +134,31 @@ function sendScene(s) {
   openSendPicker(toMarkdown(entries, { onlyNew: fresh.length > 0 }), () => markEntriesSent(entries));
 }
 
-/** Fix a note you wrote. */
+/** Fix any line: a note, or the text of a result. The dice are not rolled again. */
 export function openLineSheet(entry) {
   if (!entry) return;
-  const el = sheet('Edit note', `<textarea rows="4" id="line-text">${esc(entry.title)}</textarea>
-    ${entry.sent ? '<p class="muted small">Obsidian already has this line, so change it there too.</p>' : ''}
+  const note = entry.kind === 'note';
+  const el = sheet(note ? 'Edit note' : 'Edit line', `<textarea rows="${note ? 4 : 2}" id="line-text" aria-label="Line">${esc(entry.title)}</textarea>
+    ${entry.body ? `<label>Details <textarea rows="4" id="line-body">${esc(entry.body)}</textarea></label>` : ''}
+    ${/\*\*/.test(entry.title + entry.body) ? '<p class="muted small">**Stars** around a word make it bold.</p>' : ''}
+    ${entry.sent && obsidianOn() ? '<p class="muted small">Obsidian already has this line, so change it there too.</p>' : ''}
     <div class="row spread"><button data-close>Cancel</button><button class="primary" data-save>Save</button></div>`);
   const ta = el.querySelector('#line-text');
   ta.focus();
   el.querySelector('[data-save]').addEventListener('click', () => {
     const text = ta.value.trim();
     if (!text) return toast('Use ✕ in the log to delete a line');
-    updateEntry(entry.id, { title: text });
+    const body = el.querySelector('#line-body')?.value.trim() ?? entry.body;
+    updateEntry(entry.id, { title: text, body, ...(entry.story && body !== entry.body ? { story: newStory(entry, body) } : {}) });
     closeSheet();
   });
+}
+
+/** After editing details: which of them still tell the story (see storyOf in log.js). */
+function newStory({ body, story }, edited) {
+  const was = body.split('\n'), now = edited.split('\n'), kept = new Set(story.split('\n'));
+  // Same number of lines: each one replaces its old self. Otherwise keep the lines that are still there.
+  return now.filter((l, i) => kept.has(was.length === now.length ? was[i] : l)).join('\n');
 }
 
 /** A complication for the last roll, without leaving the log. */
@@ -185,6 +208,5 @@ d: 2d6+3=11 -> Success, but loud
 -> Yes, and they heard me
 N (Kid): "He paid me to wait here."
 => Someone is hunting the courier`)}</pre>
-    <p class="muted small">Your app rolls get their symbols by themselves when a scene goes to Obsidian. The Lonelog plugin
-      colors them there. Lonelog is by Roberto Bisceglie, CC BY-SA 4.0 (lonelog.org).</p>`);
+    <p class="muted small">Your app rolls get their symbols by themselves when you copy a scene${obsidianOn() ? ' or send it to Obsidian' : ''}. Lonelog is by Roberto Bisceglie, CC BY-SA 4.0 (lonelog.org).</p>`);
 }

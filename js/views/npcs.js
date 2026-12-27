@@ -37,7 +37,7 @@ export function render() {
     ? ui.results.kcUpdate.map((r) => `<p class="small"><b>${esc(r.name)}</b>${r.roll ? ` (d6 ${r.roll})` : ''}: ${esc(r.text)}</p>`).join('')
     : '<p class="muted small">Nothing was Stressed or Pleased, so nothing changed.</p>'}</section>` : ''}
   ${sub === 'relations' ? renderRelations() : sub === 'factions' ? renderFactions() : renderList()}
-  <section class="card">
+  ${OB.obsidianOn() ? `<section class="card">
     <h3>Obsidian vault <span class="muted small">(${esc(OB.vault().name || 'Settings default')})</span></h3>
     <p class="muted small">${changedCount()} card${changedCount() === 1 ? '' : 's'} changed since last sent.</p>
     <div class="row spread">
@@ -46,7 +46,7 @@ export function render() {
     </div>
     <p class="muted small">The overview is one note with every NPC, faction, thread and counter: one tap keeps the vault current.
       The .zip holds every NPC/faction note for unzipping into your vault (Files app) when you want them all at once.</p>
-  </section>
+  </section>` : ''}
   <section class="card">
     <button class="wide" data-act="kcUpdate">⟳ Update relationships</button>
     <p class="muted small">Do this at natural pauses (making camp, long travel, a time skip), about twice a session. Only Stressed or Pleased relationships can change. ${esc(KC_CREDIT)}</p>
@@ -79,7 +79,7 @@ function renderList() {
     </div>
     ${list.length ? list.map((n) => `
       <button class="npc-row" data-act="openNpc" data-id="${n.id}">
-        <span class="npc-name">${esc(n.name)}${inMythic(n.id) ? ' <span class="muted small">🌀</span>' : ''}${n.sentAt && OB.needsSend(n) ? ' <span class="changed" title="Changed since last sent to Obsidian">•</span>' : ''}</span>
+        <span class="npc-name">${esc(n.name)}${inMythic(n.id) ? ' <span class="muted small">🌀</span>' : ''}${OB.obsidianOn() && n.sentAt && OB.needsSend(n) ? ' <span class="changed" title="Changed since last sent to Obsidian">•</span>' : ''}</span>
         <span class="muted small">${esc(n.role || [n.une.modifier, n.une.noun].filter(Boolean).join(' '))}</span>
         ${attBadge(n.attitude)}
       </button>`).join('') : `<p class="muted small">${showArchived ? 'No archived NPCs.' : 'No NPCs yet. Characters you add on Mythic → Lists show up here too.'}</p>`}
@@ -114,10 +114,10 @@ function renderCard(n) {
     <div class="row spread">
       <button data-act="mythicToggle">${inMythic(n.id) ? '🌀 Remove from Mythic list' : '🌀 Add to Mythic Characters'}</button>
     </div>
-    <div class="row spread">
+    ${OB.obsidianOn() ? `<div class="row spread">
       <button data-act="sendNpc">↗ ${OB.needsSend(n) ? 'Update' : 'Send'} note in Obsidian${OB.needsSend(n) && n.sentAt ? ' •' : ''}</button>
       <span class="muted small">${esc(OB.npcPath(n))}</span>
-    </div>
+    </div>` : ''}
   </section>
 
   <section class="card">
@@ -265,8 +265,8 @@ function renderFactions() {
     <div class="row"><button data-act="factionBack">← All factions</button></div>
     <section class="card"><label>Name <input type="text" data-faction="name" value="${esc(open.name)}"></label>
       <label>Notes <textarea rows="2" data-faction="notes">${esc(open.notes)}</textarea></label>
-      <div class="row spread"><button data-act="sendFaction">↗ ${OB.needsSend(open) ? 'Update' : 'Send'} note in Obsidian</button>
-        <span class="muted small">${esc(OB.factionPath(open))}</span></div></section>
+      ${OB.obsidianOn() ? `<div class="row spread"><button data-act="sendFaction">↗ ${OB.needsSend(open) ? 'Update' : 'Send'} note in Obsidian</button>
+        <span class="muted small">${esc(OB.factionPath(open))}</span></div>` : ''}</section>
     ${renderKc(open, true)}
     <section class="card"><h3>Ties with other factions</h3>
       ${ties.map((p) => { const kc = KC.ensureKc(p); const other = KC.nameOf(p.a === open.id ? p.b : p.a);

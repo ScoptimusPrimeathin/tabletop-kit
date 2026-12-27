@@ -19,15 +19,16 @@
 // Older ones only have a title and stay plain dividers.
 //
 // A 'session' entry is a divider: "the current session" means
-// every entry after the most recent session divider.
+// every entry after the most recent session divider. Scene numbers
+// start at 1 in each session (v0.8.23).
+//
+// The log has no size limit: since v0.8.23 it is the only journal.
 // =============================================================
 
-import { state, save, emit } from './state.js';
+import { state, save, emit, activeCampaign } from './state.js';
 import { logURI, go } from './obsidian.js';
 import { uid } from './rng.js';
 import { sceneHeading, lonelogBody } from './lonelog.js';
-
-const MAX_ENTRIES = 3000; // old entries roll off so storage never balloons
 
 /**
  * Add an entry to the log. Returns the entry. While a scene is open,
@@ -41,7 +42,6 @@ export function addLog(kind, title, body = '', story) {
   if (kind === 'session') endScene(); // a new session never continues an open scene
   else if (kind !== 'scene' && openScene()) entry.scene = openScene().id;
   state.log.push(entry);
-  if (state.log.length > MAX_ENTRIES) state.log.splice(0, state.log.length - MAX_ENTRIES);
   save('log');
   emit();
   return entry;
@@ -61,17 +61,48 @@ export function addTableRoll(r, name = r.table.name, replace = null) {
 }
 
 export function startSession(name) {
-  const title = name || `Session — ${new Date().toLocaleDateString()}`;
-  return addLog('session', title);
+  return addLog('session', name || sessionTitle());
+}
+export const sessionTitle = () => `Session — ${new Date().toLocaleDateString()}`;
+
+/** Entries in the current session (from the last divider on). */
+export function currentSession() {
+  return state.log.slice(Math.max(0, state.log.findLastIndex((e) => e.kind === 'session')));
 }
 
-/** Entries in the current session (after the last divider). */
-export function currentSession() {
-  let start = 0;
-  for (let i = state.log.length - 1; i >= 0; i--) {
-    if (state.log[i].kind === 'session') { start = i; break; }
+/**
+ * Every session, oldest first: { id, title, ts, entries }. entries includes
+ * the divider. Lines from before the first divider have the id 'first'.
+ */
+export function sessions() {
+  const out = [];
+  for (const e of state.log) {
+    if (e.kind === 'session') out.push({ id: e.id, title: e.title, ts: e.ts, entries: [] });
+    else if (!out.length) out.push({ id: 'first', title: 'Before the first session', ts: e.ts, entries: [] });
+    out.at(-1).entries.push(e);
   }
-  return state.log.slice(start);
+  return out;
+}
+
+export function renameSession(id, title) {
+  if (id !== 'first') { updateEntry(id, { title }); return id; }
+  // These lines never had a divider, so give them one.
+  const head = { id: uid(), ts: state.log[0].ts, kind: 'session', title, body: '', sent: false };
+  state.log.unshift(head);
+  save('log'); emit();
+  return head.id;
+}
+
+/** Add a note right after another entry, in the same scene. For filling in an older session. */
+export function insertNote(afterId, text) {
+  const i = state.log.findIndex((e) => e.id === afterId);
+  if (i < 0) return;
+  const before = state.log[i];
+  const note = { id: uid(), ts: before.ts, kind: 'note', title: text, body: '', sent: false };
+  const scene = isScene(before) ? before.id : before.scene;
+  if (scene) note.scene = scene;
+  state.log.splice(i + 1, 0, note);
+  save('log'); emit();
 }
 
 // ---------------------------------------------------------------
@@ -84,10 +115,15 @@ export const openScene = () => state.log.findLast((e) => isScene(e) && e.open) |
 export const lastScene = () => state.log.findLast(isScene) || null;
 export const sceneTitle = (s) => `Scene ${s.n}${s.place ? `: ${s.place}` : ''}`;
 const linesOf = (scene) => state.log.filter((e) => e.scene === scene.id);
+/** The latest scene of this session, open or not. */
+export const sceneNow = () => currentSession().findLast(isScene) || null;
+/** Scenes count from 1 in each session. (Mythic keeps its own count for its rules.) */
+const nextNumber = () => currentSession().reduce((n, e) => (isScene(e) ? Math.max(n, e.n) : n), 0) + 1;
 
-/** Start a scene (ends the open one). n = scene number, shared with Mythic. */
-export function startScene({ n, place = '', goal = '' }) {
+/** Start a scene (ends the open one). */
+export function startScene({ place = '', goal = '' }) {
   endScene();
+  const n = nextNumber();
   const s = addLog('scene', '');
   Object.assign(s, { n, place: place.trim(), goal: goal.trim(), next: '', diary: '', open: true });
   s.title = sceneTitle(s);
@@ -119,11 +155,8 @@ export function updateScene(id, changes) {
   save('log'); emit();
 }
 
-/** Remove a scene heading; its lines stay in the log. */
-export function removeScene(id) {
-  state.log.forEach((e) => { if (e.scene === id) { delete e.scene; delete e.skip; } });
-  removeEntry(id);
-}
+/** A scene heading's id and those of its lines. */
+export const sceneIds = (id) => state.log.filter((e) => e.id === id || e.scene === id).map((e) => e.id);
 
 export function updateEntry(id, changes) {
   const e = state.log.find((x) => x.id === id);
@@ -141,10 +174,85 @@ export function sceneEntries(scene, all = false) {
   return [scene, ...linesOf(scene)].filter((e) => (all ? !e.skip : isPending(e)));
 }
 
-export function removeEntry(id) {
-  state.log = state.log.filter((e) => e.id !== id);
-  save('log');
-  emit();
+// ---------------------------------------------------------------
+// Deleting, with one step of Undo (until the app is closed)
+// ---------------------------------------------------------------
+// { campaign, removed: [{ entry, prev }], was: [{ id, fields }] }
+//   prev = id of the entry that stood before it; was = what changed on
+//   entries that stayed.
+let undo = null;
+export const canUndo = () => !!undo && undo.campaign === activeCampaign()?.id;
+
+/**
+ * Delete entries by id. Lines that lose their scene heading stay in the
+ * log. The current session's divider always stays, so that new lines
+ * never land in an older session. Returns how many entries went.
+ *   fresh: the current session starts over, with today's date
+ */
+export function removeEntries(ids, { fresh = false } = {}) {
+  const gone = new Set(ids);
+  const now = state.log.findLast((e) => e.kind === 'session');
+  if (now) gone.delete(now.id);
+  const change = { campaign: activeCampaign()?.id, removed: [], was: [] };
+  const kept = [];
+  state.log.forEach((e, i) => {
+    if (gone.has(e.id)) { change.removed.push({ entry: e, prev: state.log[i - 1]?.id ?? null }); return; }
+    kept.push(e);
+    if (e.scene && gone.has(e.scene)) {
+      change.was.push({ id: e.id, fields: { scene: e.scene, skip: e.skip } });
+      delete e.scene; delete e.skip;
+    }
+  });
+  if (fresh && now) {
+    change.was.push({ id: now.id, fields: { title: now.title, ts: now.ts } });
+    Object.assign(now, { title: sessionTitle(), ts: Date.now() });
+  }
+  if (!change.removed.length && !change.was.length) return 0;
+  undo = change;
+  state.log = kept;
+  save('log'); emit();
+  return change.removed.length;
+}
+export const removeEntry = (id) => removeEntries([id]);
+
+/** Put back what was deleted last, each entry where it was. */
+export function undoRemove() {
+  if (!canUndo()) return;
+  const next = new Map(undo.removed.map(({ entry, prev }) => [prev, entry]));
+  const out = [];
+  const put = (e) => {
+    out.push(e);
+    for (let n; (n = next.get(out.at(-1).id));) { next.delete(out.at(-1).id); out.push(n); }
+  };
+  if (next.has(null)) { const first = next.get(null); next.delete(null); put(first); }
+  state.log.forEach(put);
+  state.log = out;
+  for (const { id, fields } of undo.was) {
+    const e = state.log.find((x) => x.id === id);
+    if (!e) continue;
+    Object.assign(e, fields);
+    if (e.skip === undefined) delete e.skip;
+  }
+  // A scene that was open may be back while another one has started.
+  const here = currentSession();
+  const open = here.findLast((e) => isScene(e) && e.open);
+  state.log.forEach((e) => { if (isScene(e) && e.open && e !== open) e.open = false; });
+  undo = null;
+  save('log'); emit();
+}
+
+// ---------------------------------------------------------------
+// Backup reminder
+// ---------------------------------------------------------------
+const PAUSE = 60 * 60 * 1000; // an hour without new lines = you stopped playing
+const ENOUGH = 5;             // lines worth a reminder
+/** Lines of this campaign that no backup has. */
+export const unsaved = (since = state.settings.lastBackup || 0) => state.log.filter((e) => e.kind !== 'session' && e.ts > since).length;
+/** Time to suggest a backup? After playing, unless "Later" was tapped since. */
+export function backupDue() {
+  const { lastBackup = 0, backupLater = 0 } = state.settings;
+  const last = state.log.at(-1);
+  return !!last && Date.now() - last.ts > PAUSE && unsaved(Math.max(lastBackup, backupLater)) >= ENOUGH;
 }
 
 // Callout types per kind. Obsidian renders any type; these just
