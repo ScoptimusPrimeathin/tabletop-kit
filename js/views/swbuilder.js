@@ -36,6 +36,7 @@ import { CLS as ARCANIST } from '../swarcane.js';
 import * as S from '../swschools.js';
 import { schoolCard, bonusRow, vagrantBox, flexToggle, schoolActions } from './swschools.js';
 
+import { favCard, star } from './swfavs.js';
 import { openMaker, aboutLines } from './people.js';
 import { hasAbout } from '../people.js';
 
@@ -484,6 +485,7 @@ function sheetPage(c) {
   const listed = d.magic.filter((m) => m.cls !== ARCANIST); // Arcane Magic has its own card
   return `
   ${ui.results.swordworld ? resultCard(ui.results.swordworld) : ''}
+  ${favCard(c)}
   ${vitals(c)}
   ${graceCard(c)}
   ${formCard(c)}
@@ -501,27 +503,27 @@ function sheetPage(c) {
       ${d.magic.map((x) => tile(x.key, x.magic, x.power, 'Magic Power')).join('')}</div>
     <p class="muted small">Tap a number to see where it comes from or change it by hand.</p></section>
   <section class="card"><div class="row spread"><h3>Attacks${d.sections.length ? `: ${esc(F.formOf(b).main.name)}` : ''}</h3>${editChip('gear')}</div>
-    ${d.attacks.map((a) => `<div class="sw-weapon"><button class="swb-link" data-act="swbAttack" data-id="${esc(a.key)}"><b>${esc(a.name)}</b><br>
+    ${d.attacks.map((a) => `<div class="sw-weapon">${star('weapon', `s-${a.key}`, a.name, 'icon-btn fav-side')}<button class="swb-link" data-act="swbAttack" data-id="${esc(a.key)}"><b>${esc(a.name)}</b><br>
       <span class="${a.why ? 'warn' : 'muted'} small">${a.why ? esc(a.why) : `Accuracy ${a.acc} · ${a.power == null ? 'Power from the bullet' : `Power ${a.power}`} · Crit ${a.crit == null ? '—' : a.crit + (a.critDown ? -1 : 0)} · Extra ${signed(a.extra)}${a.range ? ` · Range ${esc(a.range)}` : ''}`}</span></button>
       ${a.why && !b.free ? '' : `<div class="row"><button class="grow" data-act="swbHit" data-id="${esc(a.key)}">🎯 Accuracy</button><button class="grow" data-act="swbDmg" data-id="${esc(a.key)}">💥 Damage</button></div>`}</div>`).join('') || '<p class="muted small">No weapon in use.</p>'}
     <button class="wide" data-act="swTab" data-id="rolls">⚔️ Rolls screen <span class="muted small">(target numbers, bonuses)</span></button></section>
   ${sectionCards(c, d)}
   ${skillCard(c, d)}
-  <section class="card"><h3>Checks</h3><div class="chip-row">${sheetChecks(d).map((k) => `<span class="chip fav"><button data-act="swbRoll" data-id="${esc(k.key)}">🎲 ${esc(k.name)} ${signed(k.sv)}</button><button class="x" data-act="swbStat" data-id="${esc(k.key)}" aria-label="${esc(k.name)}: where it comes from">✎</button></span>`).join('')}</div></section>
+  <section class="card"><h3>Checks</h3><div class="chip-row">${sheetChecks(d).map((k) => `<span class="chip fav"><button data-act="swbRoll" data-id="${esc(k.key)}">🎲 ${esc(k.name)} ${signed(k.sv)}</button>${star('check', `s-${k.key}`, k.name, 'x')}<button class="x" data-act="swbStat" data-id="${esc(k.key)}" aria-label="${esc(k.name)}: where it comes from">✎</button></span>`).join('')}</div></section>
   ${mountCard(c)}
   ${workCard(c)}
   ${tieCard(c)}
   ${progress(c)}
   <section class="card"><div class="row spread"><h3>Combat feats</h3>${editChip('feats')}</div>
-    ${feats.map(({ k, f }) => `<details class="ref"><summary><b>${esc(B.featName(f, k.pick))}</b> <span class="muted small">${esc(f.sum || '')}${k.auto || k.bonus ? ` · from ${esc(k.auto || k.bonus)}` : ''}</span></summary>${featBody(f)}</details>`).join('')}
+    ${feats.map(({ k, f }) => `<details class="ref"><summary><b>${esc(B.featName(f, k.pick))}</b> <span class="muted small">${esc(f.sum || '')}${k.auto || k.bonus ? ` · from ${esc(k.auto || k.bonus)}` : ''}</span>${star('lib', `feat-${f.id}`, f.name)}</summary>${featBody(f)}</details>`).join('')}
     ${Object.entries(b.learned || {}).filter(([n, t]) => t && b.classes[n]).map(([n, t]) => `<h4>${esc(B.classByName(n).learn.what)}</h4>${lines(t).map((name) => learnedRow(n, name)).join('')}`).join('')}</section>
   ${schoolCard(c)}
   ${L.library() && listed.length ? `<section class="card"><h3>Spells</h3><p class="muted small">Every spell of the class up to your level. Open one to cast it.${b.classes.Priest && !L.godOf(b) ? ' To leave out what other gods grant, fill in a Faith under About.' : ''}</p>${listed.map((m) => `<button class="wide" data-act="libList" data-sec="spells" data-cls="${esc(m.cls)}" data-max="${m.level}">📚 ${esc(m.magic)} to level ${m.level}</button>`).join('')}</section>` : ''}
   <section class="card"><div class="row spread"><h3>${esc(d.race?.name || 'Race')} and languages</h3>${editChip('race')}</div>
-    ${(d.race?.abilities || []).concat((d.race?.enhanced || []).filter((a) => a.level <= d.level)).map((a) => `<details class="ref"><summary><b>${esc(a.name)}</b></summary><p class="small">${para(a.text)}</p></details>`).join('')}
+    ${(d.race?.abilities || []).concat((d.race?.enhanced || []).filter((a) => a.level <= d.level)).map((a) => `<details class="ref"><summary><b>${esc(a.name)}</b>${star('ability', a.name, a.name)}</summary><p class="small">${para(a.text)}</p></details>`).join('')}
     <p class="small">${B.languages(b).list.map((l) => `${esc(l.name)}${l.speak && l.write ? '' : l.speak ? ' (speak)' : ' (write)'}`).join(', ')}</p></section>
   <section class="card"><div class="row spread"><h3>Gear</h3>${editChip('gear')}</div>
-    ${b.gear.map((g) => { const item = B.itemOf(g); return `<details class="ref"><summary>${esc(item.name)}${g.qty > 1 ? ` ×${g.qty}` : ''}${g.eq ? ` <span class="muted small">${g.eq === true ? 'in use' : esc(g.eq)}</span>` : ''}</summary>${itemBody(item)}${g.sword ? '' : `<button class="chip" data-act="swbSell" data-id="${g.uid}">Use up, sell or remove</button> ${enhanceChip(g)}`}</details>`; }).join('') || '<p class="muted small">Nothing yet.</p>'}</section>
+    ${b.gear.map((g) => { const item = B.itemOf(g); return `<details class="ref"><summary>${esc(item.name)}${g.qty > 1 ? ` ×${g.qty}` : ''}${g.eq ? ` <span class="muted small">${g.eq === true ? 'in use' : esc(g.eq)}</span>` : ''}${star('gear', g.uid, item.name)}</summary>${itemBody(item)}${g.sword ? '' : `<button class="chip" data-act="swbSell" data-id="${g.uid}">Use up, sell or remove</button> ${enhanceChip(g)}`}</details>`; }).join('') || '<p class="muted small">Nothing yet.</p>'}</section>
   <section class="card"><div class="row spread"><h3>About</h3>${editChip('finish')}</div>
     <p class="small">${b.bg ? `Background: ${esc(b.bg.name)}<br>` : ''}${[...INFO, ...PERSONALITY].filter(([k]) => b.info[k]).map(([k, l]) => `${l}: ${esc(k === 'creed' ? ST.creedText(b.info.creed) : b.info[k])}<br>`).join('')}</p>
     ${aboutLines(who(c))}
@@ -537,7 +539,7 @@ const lines = (t) => String(t || '').split('\n').map((x) => x.trim()).filter(Boo
 /** A learned technique, song, stunt or evocation; opens when the library knows it. */
 function learnedRow(cls, name) {
   const r = L.byName(cls, name);
-  return r ? `<details class="ref"><summary><b>${esc(name)}</b> <span class="muted small">${esc(r.sum || '')}</span></summary>${entryBody(r.of)}</details>` : `<p>${esc(name)}</p>`;
+  return r ? `<details class="ref"><summary><b>${esc(name)}</b> <span class="muted small">${esc(r.sum || '')}</span>${star('lib', r.id, r.name)}</summary>${entryBody(r.of)}</details>` : `<p>${esc(name)}</p>`;
 }
 
 /** Tick what a class has learned. Names typed by hand stay in the list. */

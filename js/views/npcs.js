@@ -22,6 +22,7 @@ import { addLog, addTableRoll } from '../log.js';
 import { rollGeneral, SAY_MOODS, moodForReaction, moodForAttitude } from '../general.js';
 import { openLook } from './looks.js';
 import { openMaker, aboutLines } from './people.js';
+import { historyCard, actions as recallActions } from './recall.js';
 import { hasAbout, read, summary } from '../people.js';
 import { esc, toast, sheet, closeSheet, askConfirm } from '../ui.js';
 
@@ -150,6 +151,8 @@ function renderCard(n) {
       <button data-act="uneDiscuss">🗣 What do they want to discuss?</button>
     </div>
   </section>
+
+  ${historyCard(`npc:${n.id}`)}
 
   ${renderKc(n)}
 
@@ -591,6 +594,8 @@ function needUne(group) {
 // Actions
 // ---------------------------------------------------------------
 export const actions = {
+  openAt: recallActions.openAt,
+  historyAll: recallActions.historyAll,
   newNpc: () => {
     const n = addNpc(newNpc((ui.drafts.npcSearch || '').trim() || 'New NPC'));
     ui.drafts.npcOpen = n.id; ui.drafts.npcSearch = ''; emit();

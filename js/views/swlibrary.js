@@ -26,6 +26,7 @@ import { spellBox, chosen } from './swabyss.js';
 import { trapBar, trapBody } from './swtraps.js';
 import { comparePage } from './swplan.js';
 import { arcaneBar, arcaneBody, arcaneTables } from './swarcane.js';
+import { star } from './swfavs.js';
 import { CLS as ARCANIST } from '../swarcane.js';
 
 const PAGE = 50; // rows shown before "Show more"
@@ -168,8 +169,10 @@ function row(r, tag) {
   const where = tag ?? [r.sec === 'items' ? [itemLine(e), priceOf(e)].filter(Boolean).join(' · ') : '', r.cls && [r.cls, r.lvl].filter(Boolean).join(' '), r.sec !== 'items' && r.group].filter(Boolean).join(' · ');
   const extra = tag === '' && r.group ? r.group : where;
   return `<details class="ref" ${open ? 'open' : ''}><summary data-act="libOpen" data-id="${esc(r.id)}"><b>${esc(L.mark(e))}${esc(r.name)}</b>${extra ? ` <span class="muted small">${esc(extra)}</span>` : ''}${r.sum ? `<br><span class="small">${esc(r.sum)}</span>` : ''}</summary>
-    ${open ? body(r) : `<div data-lib="${esc(r.id)}"></div>`}</details>`;
+    ${open ? rowBody(r) : `<div data-lib="${esc(r.id)}"></div>`}</details>`;
 }
+/** What a row shows when it's open. withStar: with the ☆ for favorites. */
+export const rowBody = (r, withStar = true) => (withStar ? `<div class="lib-star">${star('lib', r.id, r.name, 'chip')}</div>` : '') + body(r);
 function body(r) {
   if (r.sec === 'items') return itemBody(r.of);
   if (r.sec === 'feats') {
@@ -299,7 +302,7 @@ export const actions = {
     const { open } = lib();
     const { id } = el.dataset;
     const hole = el.parentElement.querySelector('[data-lib]');
-    if (hole) hole.outerHTML = body(L.rows().find((r) => r.id === id));
+    if (hole) hole.outerHTML = rowBody(L.rows().find((r) => r.id === id));
     if (el.parentElement.open) open.delete(id); else open.add(id);
   },
   libMore: () => { lib().shown += PAGE; emit(); },

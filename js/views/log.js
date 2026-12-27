@@ -6,6 +6,8 @@
 //   null   the current session, where new lines arrive
 //   'list' every session
 //   an id  one older session, to read and edit
+//   'find' or 'stars'  search and starred lines (views/recall.js)
+// ui.logRead shows a session as a story, without the dice.
 // ui.logPick is a Set of entry ids while you select lines to delete.
 // The Obsidian buttons only show when they're on in Settings.
 // =============================================================
@@ -22,13 +24,14 @@ import { openSendPicker } from './send.js';
 import { backupNow, lastBackupText } from './settings.js';
 import { openStartScene, openSceneSheet, openLineSheet, openSymbols } from './scenes.js';
 import { drawLine, openLooks } from './looks.js';
+import { renderFind, renderRead, openStorySoFar, hasStory, actions as recallActions } from './recall.js';
 import { renderComposer, renderHere, actions as composerActions } from './composer.js';
 
 export const title = 'Play';
 
 /** The older session on screen, or null for the current one. */
 function openedSession() {
-  if (!ui.logSession || ui.logSession === 'list') return null;
+  if (!ui.logSession || ['list', 'find', 'stars'].includes(ui.logSession)) return null;
   const all = sessions();
   const s = all.find((x) => x.id === ui.logSession);
   return s && s !== all.at(-1) ? s : null;
@@ -36,17 +39,21 @@ function openedSession() {
 
 export function render() {
   if (ui.logSession === 'list') return renderList();
+  if (['find', 'stars'].includes(ui.logSession)) return renderFind();
   const old = openedSession();
   if (!old) ui.logSession = null;
+  if (ui.logRead && !ui.logPick) return renderRead(old || sessions().at(-1) || { id: 'first', entries: [] });
   const entries = old ? old.entries : currentSession();
   const scene = !old && openScene();
   const list = `<div class="log-entries" data-key="${old ? esc(old.id) : 'now'}">
     ${entries.length ? renderEntries(entries) : '<p class="muted">Nothing logged yet. Rolls and draws show up here.</p>'}
+    ${!old && !ui.logPick && entries.every((e) => e.kind === 'session') && hasStory() ? '<button class="wide" data-act="storySoFar">📖 Story so far</button>' : ''}
   </div>`;
   if (ui.logPick) return pickBar(entries) + list;
   if (old) return `
   <div class="log-tools">
     <button data-act="logList">‹ Sessions</button>
+    <button data-act="read">👓 Read</button>
     <button data-act="copySession">⧉ Copy</button>
     ${obsidianOn() ? '<button data-act="sendSessionTo">↗ Send…</button>' : ''}
     <button data-act="logMenu" aria-label="More">⋯</button>
@@ -99,7 +106,8 @@ function renderList() {
     <button data-act="logNow">Current session ›</button>
     <button data-act="newSession">＋ Session</button>
     <button data-act="logMenu" aria-label="More">⋯</button>
-  </div>${list}`;
+  </div>
+  <div class="log-tools"><button data-act="logFind">🔍 Search</button><button data-act="logStars">★ Starred</button></div>${list}`;
 }
 
 // ---------------------------------------------------------------
@@ -121,19 +129,20 @@ function renderEntries(entries) {
 }
 
 function renderEntry(e) {
-  if (e.kind === 'session') return `<div class="log-session has-edit"><span>${esc(e.title)}</span>
+  if (e.kind === 'session') return `<div class="log-session has-edit" data-line="${e.id}"><span>${esc(e.title)}</span>
     <button class="icon-btn small" data-act="renameSession" data-id="${e.id}" aria-label="Rename session">✎</button></div>`;
-  if (e.kind === 'scene' && e.n !== undefined) return `<div class="log-scene has-edit"><span>${esc(e.title)}</span>
+  if (e.kind === 'scene' && e.n !== undefined) return `<div class="log-scene has-edit" data-line="${e.id}"><span>${esc(e.title)}</span>
       <button class="icon-btn small" data-act="editScene" data-id="${e.id}" aria-label="Edit scene">✎</button></div>
     ${e.goal ? `<div class="scene-goal">${esc(e.goal)}</div>` : ''}`;
   if (e.kind === 'scene') return `<div class="log-scene">${esc(e.title)}</div>`;
   const vault = obsidianOn();
   const look = drawLine(e);
   return `
-  <div class="log-entry ${look.cls} ${vault && e.sent ? 'sent' : ''} ${e.skip ? 'skipped' : ''}" style="${esc(look.style)}" data-id="${e.id}">
+  <div class="log-entry ${look.cls} ${vault && e.sent ? 'sent' : ''} ${e.skip ? 'skipped' : ''}" style="${esc(look.style)}" data-id="${e.id}" data-line="${e.id}">
     <div class="log-head">
       <button class="line-text" data-act="editLine" data-id="${e.id}">${look.html}</button>
       <span class="log-meta">${time(e.ts)}
+        <button class="icon-btn small star ${e.star ? 'on' : ''}" data-act="starEntry" data-id="${e.id}" aria-pressed="${!!e.star}" aria-label="Star">${e.star ? '★' : '☆'}</button>
         ${e.scene && (vault || e.skip) ? `<button class="icon-btn small" data-act="skipEntry" data-id="${e.id}" aria-label="${e.skip ? 'Put back in the scene note' : 'Leave out of the scene note'}">${e.skip ? '↺' : '⊘'}</button>` : ''}
         <button class="icon-btn small" data-act="copyEntry" data-id="${e.id}" aria-label="Copy">⧉</button>
         ${vault ? `<button class="icon-btn small" data-act="sendEntry" data-id="${e.id}" aria-label="Send to Obsidian">→</button>` : ''}
@@ -197,6 +206,10 @@ function openMenu() {
     ${canUndo() ? '<button class="wide" data-do="undo">↶ Undo the last delete</button>' : ''}
     <button class="wide" data-do="pick" ${count ? '' : 'disabled'}>☑ Select ${list ? 'sessions' : 'lines'} to delete</button>
     ${s ? '<button class="wide" data-do="rename">✎ Rename this session</button>' : ''}
+    ${s ? '<button class="wide" data-do="read">👓 Read it as a story</button>' : ''}
+    <button class="wide" data-do="find">🔍 Search every session</button>
+    <button class="wide" data-do="stars">★ Starred lines</button>
+    ${hasStory() ? '<button class="wide" data-do="story">📖 Story so far</button>' : ''}
     <button class="wide" data-do="looks">🎨 Colors and emojis</button>
     <button class="wide" data-do="symbols">@ ? -&gt; Lonelog symbols</button>
     <button class="wide" data-do="backup">⇪ Back up everything <span class="muted small">(${esc(lastBackupText())})</span></button>
@@ -209,6 +222,9 @@ function openMenu() {
     if (act === 'undo') undo();
     if (act === 'pick') { ui.logPick = new Set(); emit(); }
     if (act === 'rename') rename(s.id);
+    if (act === 'read') actions.read();
+    if (act === 'find' || act === 'stars') go(act);
+    if (act === 'story') openStorySoFar();
     if (act === 'looks') openLooks();
     if (act === 'symbols') openSymbols();
     if (act === 'backup') backupNow();
@@ -249,7 +265,9 @@ function openNewSession() {
   const start = () => {
     startSession(input.value.trim());
     ui.logSession = ui.logPick = null;
+    ui.logRead = false;
     closeSheet(); emit();
+    if (hasStory()) openStorySoFar();
   };
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') start(); });
   el.addEventListener('click', (e) => {
@@ -269,10 +287,13 @@ async function rename(id) {
 
 const byId = (id) => state.log.find((e) => e.id === id);
 const shown = () => openedSession()?.entries || currentSession();
-const go = (where) => { ui.logSession = where; ui.logPick = null; if (ui.tab === 'log') document.getElementById('main').scrollTop = 0; emit(); };
+const go = (where) => { ui.logSession = where; ui.logPick = null; ui.logRead = false; if (ui.tab === 'log') document.getElementById('main').scrollTop = 0; emit(); };
 
 export const actions = {
   ...composerActions,
+  ...recallActions,
+  read: () => { ui.logRead = true; if (ui.tab === 'log') document.getElementById('main').scrollTop = 0; emit(); },
+  starEntry: (el) => { const e = byId(el.dataset.id); updateEntry(e.id, { star: !e.star }); },
   logList: () => go('list'),
   logNow: () => go(null),
   openSession: (el) => go(el.dataset.id),

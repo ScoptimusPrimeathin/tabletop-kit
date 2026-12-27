@@ -45,6 +45,9 @@ const DEFAULT_SETTINGS = {
   peopleTables: false,      // the same for the lists of the character generator
   peopleMoreTables: false,  // and for the longer version's lists
   peopleLifeTables: false,  // and for the lists that came in v0.8.27
+  peopleLoveTables: false,  // and for the one of v0.8.28
+  makerOff: [],             // lines of the generator you switched off
+  readAsk: true,            // oracle answers in the log's reading view
   makerShort: false,        // the generator shows only the most important lines
   peopleSwTables: false,    // and for its Sword World list, added when that game is switched on
   generalTables: false,     // the app's own tables were copied into Tables → General (see general.js)
@@ -144,7 +147,7 @@ export const state = {
 };
 
 export const ui = {
-  tab: 'dice',
+  tab: 'log',
   results: {},      // last result shown on each screen, by tab id
   drafts: {},       // half-typed text in inputs, so re-draws keep it
 };
@@ -312,6 +315,7 @@ export async function switchCampaign(id) {
   await store.set('campaigns', state.campaigns);
   ui.results = {};
   ui.makers = {}; // half-made characters
+  ui.logRead = false; ui.historyAll = null; ui.drafts.logFind = '';
   ui.logSession = ui.logPick = null; // the Log opens at this campaign's current session
   emit();
 }
@@ -406,6 +410,7 @@ export async function importBackup(obj) {
   await load();
   ui.results = {};
   ui.makers = {}; // half-made characters
+  ui.logRead = false; ui.historyAll = null; ui.drafts.logFind = '';
   ui.logSession = ui.logPick = null;
 }
 

@@ -31,6 +31,7 @@ import { actions as trapActions } from './swtraps.js';
 import * as planView from './swplan.js';
 import { pcMenuChip, openPcMenu, rename } from './swpc.js';
 import { arcaneCard, actions as arcaneActions } from './swarcane.js';
+import { favCard, star, actions as favActions } from './swfavs.js';
 import * as questView from './swquest.js';
 
 export const title = 'Sword World';
@@ -73,6 +74,7 @@ function renderRolls() {
   </section>
 
   ${resultCard(ui.results.swordworld)}
+  ${favCard(c, true)}
   ${c.build?.done && SWB.book() ? playView.vitals(c) + fieldCards(c) + daemonView.daemonCard(c) + arcaneCard(c) + abyssView.abyssCards(c) : ''}
   ${storyView.graceCard(c)}
 
@@ -104,7 +106,7 @@ function renderRolls() {
     </div>
     <div class="chip-row">
       <button class="chip" data-act="straight">🎲 Straight roll</button>
-      ${c.checks.map((k) => `<span class="chip fav"><button data-act="check" data-id="${k.id}">🎲 ${esc(k.name)} ${SW.signed(k.sv)}</button><button class="x" data-act="editCheck" data-id="${k.id}" aria-label="Edit ${esc(k.name)}">✎</button></span>`).join('')}
+      ${c.checks.map((k) => `<span class="chip fav"><button data-act="check" data-id="${k.id}">🎲 ${esc(k.name)} ${SW.signed(k.sv)}</button>${star('check', k.id, k.name, 'x')}<button class="x" data-act="editCheck" data-id="${k.id}" aria-label="Edit ${esc(k.name)}">✎</button></span>`).join('')}
       <button class="chip ghost" data-act="editCheck">＋ Check</button>
     </div>
   </section>
@@ -117,7 +119,7 @@ function weaponRow(w) {
   const crit = SW.weaponCrit(w);
   const hasRow = SW.powerRow(w.power);
   return `<div class="sw-weapon">
-    <div class="row spread"><b>${esc(w.name)}</b><button class="icon-btn" data-act="editWeapon" data-id="${w.id}" aria-label="Edit ${esc(w.name)}">✎</button></div>
+    <div class="row spread"><b>${esc(w.name)}</b><span>${star('weapon', w.id, w.name, 'icon-btn')}<button class="icon-btn" data-act="editWeapon" data-id="${w.id}" aria-label="Edit ${esc(w.name)}">✎</button></span></div>
     <div class="muted small">Accuracy ${w.acc} · ${w.power == null ? 'Power from the bullet' : `Power ${w.power}`} · Crit ${crit ?? 'never'} · Extra ${SW.signed(w.extra)}${w.magic ? ' · magical' : ''}</div>
     <div class="row"><button class="grow" data-act="hit" data-id="${w.id}">🎯 Accuracy</button>
       ${hasRow || w.power == null ? `<button class="grow" data-act="dmg" data-id="${w.id}">💥 Damage</button>`
@@ -157,6 +159,7 @@ export const actions = {
   ...planView.actions,
   ...questView.actions,
   ...rollActions,
+  ...favActions,
   swTab: (el) => { ui.swTab = el.dataset.id; ui.monId = ui.monFrom = null; ui.swbEdit = false; document.getElementById('main').scrollTop = 0; emit(); },
   pickPc: (el) => { SW.play().active = el.dataset.id; ui.results.swordworld = null; ui.swbEdit = false; save('swPlay'); emit(); },
   addPc: async () => {

@@ -8,6 +8,7 @@
 //     title — one-line summary, e.g. "2d6+1 → 9"
 //     body  — Markdown details (can be empty)
 //     sent  — true once it has been sent to Obsidian
+//     star  — true for a line you starred (v0.8.28)
 // A line you typed is a 'note'; its mode, who and name are in voices.js.
 //
 // In a scene (v0.8.3) an entry also has:
