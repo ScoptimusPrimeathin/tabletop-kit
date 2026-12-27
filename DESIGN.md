@@ -623,6 +623,14 @@ Third of the five journal releases. For NPCs, Sword World characters and charact
 - **Creeds:** `creedText()` turns "X (Y, Z): Take" into "Lives by x (or y, or z)." when shown. New rolls are saved as sentences.
 - The UNE identity roll stays as its own button, once its tables are set up.
 
+## v0.8.26 — A deeper generator
+Scott asked for more depth, with an online character generator as inspiration for which kinds of detail to have. All lists are our own.
+- **New lines:** origin, style (clothes, tattoo/piercing/scar, smell, what they carry), mood, under pressure, with strangers, what matters most, hobby, likes, dislikes,
+  food, color, and life (family, childhood, turning point, romance, home, talent, hopeless at, reputation). Same storage as v0.8.25 (per campaign, in `about`); lists global, added once (`settings.peopleMoreTables`).
+- **Short or Full** (global, `settings.makerShort`): Short shows the v0.8.25 lines, plus any other line that is filled in.
+- **▾ picks** from a line's list and locks it. "Child" and "teenager" can be picked but are never rolled; young people get no romance, facial hair or grey hair, and children no occupation.
+- Likes and dislikes share one list and are never the same.
+
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.
   Exceptional thresholds default to the 1/5 rule (50% → 1–10 / 91–100) unless the pasted chart gives explicit triplets.
