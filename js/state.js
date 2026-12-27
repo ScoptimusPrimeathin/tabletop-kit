@@ -42,6 +42,8 @@ const DEFAULT_SETTINGS = {
   looks: {},                // your color and emoji per kind of line, e.g. { dice: { color, icon } } (see voices.js)
   lastBackup: 0,            // when a full backup was last saved
   backupLater: 0,           // when "Later" was tapped on the backup reminder
+  peopleTables: false,      // the same for the lists of the character generator
+  peopleSwTables: false,    // and for its Sword World list, added when that game is switched on
   generalTables: false,     // the app's own tables were copied into Tables → General (see general.js)
 };
 
@@ -306,6 +308,7 @@ export async function switchCampaign(id) {
   applyCampaignData(await store.get(campaignKey(id)));
   await store.set('campaigns', state.campaigns);
   ui.results = {};
+  ui.makers = {}; // half-made characters
   ui.logSession = ui.logPick = null; // the Log opens at this campaign's current session
   emit();
 }
@@ -399,6 +402,7 @@ export async function importBackup(obj) {
   }
   await load();
   ui.results = {};
+  ui.makers = {}; // half-made characters
   ui.logSession = ui.logPick = null;
 }
 

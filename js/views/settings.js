@@ -111,6 +111,7 @@ export const actions = {
   toggleObsidian: (el) => { state.settings.obsidian = el.checked; save('settings'); emit(); },
   toggleGame: (el) => {
     state.settings.games = { ...state.settings.games, [el.dataset.game]: el.checked };
+    installGeneralTables(); // some lists come with a game
     save('settings');
     emit();
   },

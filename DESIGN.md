@@ -79,6 +79,7 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/lonelog.js` | Log entries and typed lines → Lonelog notation for scene notes |
 | `js/voices.js` | Who speaks, what kind of line it is, colors and emojis |
 | `js/views/composer.js` | The log's text box: modes, speaker, who's here, quick rolls |
+| `js/people.js`, `js/views/people.js` | Character generator; its lists are in `js/data/people.js` |
 | `js/views/looks.js` | Draws a log line; pop-ups for colors, emojis and choosing people |
 | `js/views/scenes.js` | Scene pop-ups: start, edit/end/send, edit a note, Lonelog symbol reminder |
 | `js/ui.js` | Helpers: escaping, toast, clipboard, file save/open, sheets |
@@ -609,6 +610,18 @@ Second of the five journal releases. The log tab is now called **Play**; on an i
 - **Lonelog:** `@ …`, or `@(Fae) …` when someone is named; `PC: "…"` with one character and `PC (Fae): "…"` with several; `N (Marta): "…"`; `? …`; `=> …`; `(note: …)`.
 - **Who's here:** whoever speaks or acts joins the open scene. A new scene starts with your characters from the last one, without the NPCs.
 - **Quick rolls** (🎲) roll without target numbers, Evasion or Defense. The Rolls screen has those.
+
+## v0.8.25 — Character generator, readable creeds
+Third of the five journal releases. For NPCs, Sword World characters and characters added by hand. It never changes a rule or a number.
+- **Data (per campaign):** `about` = `{ line: text }` on an NPC, a Sword World sheet (`build.about`) or a cast member. An NPC's name and occupation stay in `name` and `role`,
+  a sheet's gender and age in `info`, and its species is its race. Older data needs no change.
+- **Data (global):** the lists are ordinary tables in General/People (ids `people-…`), rolled from the user's copy. `settings.peopleTables` and `peopleSwTables` remember that they were added,
+  so deleted ones stay deleted. "Someone" in a tie becomes a person of the campaign.
+- **Order:** species, gender and age are rolled first, because names, facial hair and some looks depend on them. `LEAVE_OUT` in `js/people.js` skips lines that don't fit a race.
+- **Drafts** live in `ui.makers` until Save, so closing the pop-up loses nothing. On someone who already exists, filled lines start locked.
+- **Sword World:** races come from the imported data, without Barbarous. The `Sword World Traits` list is our own wording of how a race looks, with the race's name as column.
+- **Creeds:** `creedText()` turns "X (Y, Z): Take" into "Lives by x (or y, or z)." when shown. New rolls are saved as sentences.
+- The UNE identity roll stays as its own button, once its tables are set up.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

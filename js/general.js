@@ -10,22 +10,27 @@
 import { state, save, emit } from './state.js';
 import { rollTable, columnTable, visibleTables } from './tables.js';
 import { GENERAL_TABLES } from './data/general.js';
+import { PEOPLE_TABLES, SW_TABLES } from './data/people.js';
+import { gameOn } from './games.js';
 
-const missing = () => GENERAL_TABLES.filter((g) => !state.tables.some((t) => t.id === g.id));
+// Each set is added once: [the setting that remembers it, its tables]
+const SETS = [['generalTables', () => GENERAL_TABLES], ['peopleTables', () => PEOPLE_TABLES], ['peopleSwTables', () => (gameOn('swordworld') ? SW_TABLES : [])]];
+const missing = (from = SETS.flatMap(([, list]) => list())) => from.filter((g) => !state.tables.some((t) => t.id === g.id));
 export const anyMissing = () => missing().length > 0;
 
 /** Put back the tables you don't have. Never touches ones you do. */
-export function addGeneralTables() {
-  const add = missing();
+export function addGeneralTables(sets = SETS) {
+  const add = missing(sets.flatMap(([, list]) => list()));
   state.tables.push(...structuredClone(add));
-  state.settings.generalTables = true;
+  for (const [flag, list] of sets) if (list().length) state.settings[flag] = true;
   save('tables', 'settings'); emit();
   return add.length;
 }
 
 /** At start-up and after restoring a backup: add them the first time only, so deleted ones stay deleted. */
 export function installGeneralTables() {
-  if (!state.settings.generalTables) addGeneralTables();
+  const fresh = SETS.filter(([flag, list]) => !state.settings[flag] && list().length);
+  if (fresh.length) addGeneralTables(fresh);
 }
 
 /** Roll a general table by id, in one column if it's a grid. */

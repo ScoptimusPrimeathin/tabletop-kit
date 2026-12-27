@@ -21,9 +21,12 @@ import { visibleTables, folderPaths } from '../tables.js';
 import { addLog, addTableRoll } from '../log.js';
 import { rollGeneral, SAY_MOODS, moodForReaction, moodForAttitude } from '../general.js';
 import { openLook } from './looks.js';
+import { openMaker, aboutLines } from './people.js';
+import { hasAbout, read, summary } from '../people.js';
 import { esc, toast, sheet, closeSheet, askConfirm } from '../ui.js';
 
 export const title = 'NPCs';
+const maker = (n) => ({ type: 'npc', it: n }); // for the generator
 
 export function render() {
   syncCharacters();
@@ -75,7 +78,8 @@ function renderList() {
       <button class="primary" data-act="newNpc">＋ New</button>
     </div>
     <div class="row spread">
-      <button data-act="generate">🎲 Generate NPC (UNE)</button>
+      <button data-act="makeNpc">🎲 Generate NPC</button>
+      ${UNE.slotTable('modifier') && UNE.slotTable('noun') ? '<button data-act="generate">🎲 UNE identity</button>' : ''}
       <button data-act="toggleArchived">${showArchived ? '← Active NPCs' : `🗄 Archived (${state.npcs.filter((n) => n.archived).length})`}</button>
     </div>
     ${list.length ? list.map((n) => `
@@ -123,6 +127,12 @@ function renderCard(n) {
   </section>
 
   <section class="card">
+    <h3>Looks and personality</h3>
+    ${aboutLines(maker(n)) || '<p class="muted small">Face, body, noticeable features, personality, how they talk, and hooks.</p>'}
+    <button class="wide" data-act="npcMaker">${hasAbout(maker(n)) ? '✎ Edit or reroll' : '🎲 Generate'}</button>
+  </section>
+
+  <section class="card">
     <h3>Profile <span class="muted small">(UNE)</span></h3>
     <div class="row"><input type="text" data-npcune="modifier" value="${esc(u.modifier)}" placeholder="Modifier">
       <input type="text" data-npcune="noun" value="${esc(u.noun)}" placeholder="Noun">
@@ -144,7 +154,7 @@ function renderCard(n) {
   ${renderKc(n)}
 
   <section class="card">
-    <h3>Personality & notes</h3>
+    <h3>Mood & notes</h3>
     <label>Personality mood <span class="muted small">(optional; used when you start a talk with "personality")</span>
       <select data-npcfield="mood"><option value="">— none —</option>${ALL_MOODS.map((m) => `<option ${n.mood === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
     ${n.flirtCooldown ? '<p class="small">😚 Flirting was used recently. <button data-act="clearCooldown" data-key="flirtCooldown">Allow again</button></p>' : ''}
@@ -585,6 +595,18 @@ export const actions = {
     const n = addNpc(newNpc((ui.drafts.npcSearch || '').trim() || 'New NPC'));
     ui.drafts.npcOpen = n.id; ui.drafts.npcSearch = ''; emit();
   },
+  makeNpc: () => {
+    const n = newNpc('');
+    openMaker({ ...maker(n), fresh: true }, { title: 'New NPC', saveLabel: 'Add NPC', save: () => {
+      n.name ||= 'New NPC';
+      addNpc(n);
+      addLog('npc', `New NPC: ${n.name}${n.role ? `, ${n.role}` : ''}`, summary(read(maker(n))));
+      ui.drafts.npcOpen = n.id; ui.results.npcs = null;
+      document.getElementById('main').scrollTop = 0;
+      emit();
+    } });
+  },
+  npcMaker: () => { const n = current(); openMaker(maker(n), { title: n.name, save: () => updateNpc(n.id, { name: n.name }) }); },
   generate: () => {
     if (needUne('modifier') || needUne('noun')) return;
     const id = UNE.rollIdentity();

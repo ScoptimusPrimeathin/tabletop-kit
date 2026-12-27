@@ -17,6 +17,8 @@
 
 import { state, save, emit, activeCampaign } from './state.js';
 import { attitudeName, relationshipOf, inMythic } from './npcs.js';
+import { hasAbout, read, groupsFor, summary } from './people.js';
+import { creedText } from './swstory.js';
 import { ensureKc, limits } from './keepingcontact.js';
 import { levelName } from './data/keepingcontact.js';
 import { signed } from './swordworld.js';
@@ -116,6 +118,15 @@ const OWNED = (what) => `> [!info] Managed by Tabletop Kit\n> This ${what} note 
 export const npcPath = (n) => `${cleanPath(vault().npcFolder) || 'NPC'}/${safeName(n.name)}`;
 export const factionPath = (f) => `${cleanPath(vault().factionFolder) || 'Factions'}/${safeName(f.name)}`;
 
+/** The generator's lines (see people.js) under a heading. */
+function aboutNote(who, level) {
+  if (!hasAbout(who)) return [];
+  const v = read(who);
+  const parts = groupsFor(who).slice(1).map(([name, lines]) => [name, lines.filter(([k]) => v[k]).map(([k]) => v[k]).join('; ')]).filter(([, t]) => t);
+  const basics = who.type === 'npc' ? [v.gender, v.age, v.species].filter(Boolean).join(', ') : '';
+  return [`${level} Looks and personality`, summary(v), '', ...(basics ? [`- **Basics:** ${basics}`] : []), ...parts.map(([name, t]) => `- **${name}:** ${t}`), ''];
+}
+
 export function npcNote(n) {
   const kc = ensureKc(n);
   const u = n.une || {};
@@ -169,6 +180,7 @@ export function npcNote(n) {
     for (const p of pairs) { const k = ensureKc(p); lines.push(`- ${other(p)}: ${p.attitude > 0 ? '+' : ''}${p.attitude} ${levelName(k.stage, p.attitude)}${p.notes ? ` (${p.notes})` : ''}`); }
     lines.push('');
   }
+  lines.push(...aboutNote({ type: 'npc', it: n }, '##'));
   if (n.notes) lines.push('## Notes', n.notes, '');
   return lines.filter((l) => l !== null).join('\n').replace(/\n{3,}/g, '\n\n');
 }
@@ -235,7 +247,8 @@ export function characterNote(c) {
       ...(b.ledger || []).filter((l) => l.session).map((l) => `- ${new Date(l.ts).toISOString().slice(0, 10)} ${l.what}: ${l.xp || 0} XP`),
     ]),
     ...section('About', info.map(([k, v]) => `- **${k}:** ${v}`)),
-    ...section('Personality', [['Creeds', b.info.creed], ['Pride or obsession', b.info.pride], ['Ties', b.info.bond]].filter(([, v]) => text(v)).map(([k, v]) => `- **${k}:** ${text(v).replace(/\n+/g, '; ')}`)),
+    ...section('Personality', [['Creeds', creedText(b.info.creed)], ['Pride or obsession', b.info.pride], ['Ties', b.info.bond]].filter(([, v]) => text(v)).map(([k, v]) => `- **${k}:** ${text(v).replace(/\n+/g, '; ')}`)),
+    ...aboutNote({ type: 'pc', it: c }, '###'),
     ...(text(b.info.looks) ? ['### Looks', text(b.info.looks), ''] : []),
     ...(text(b.info.story) ? ['### Story', text(b.info.story), ''] : []),
   ].join('\n').replace(/\n{3,}/g, '\n\n');
