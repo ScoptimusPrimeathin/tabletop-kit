@@ -631,6 +631,11 @@ Scott asked for more depth, with an online character generator as inspiration fo
 - **▾ picks** from a line's list and locks it. "Child" and "teenager" can be picked but are never rolled; young people get no romance, facial hair or grey hair, and children no occupation.
 - Likes and dislikes share one list and are never the same.
 
+## v0.8.27 — Standing, views and health
+Eleven more generator lines, after seeing full results of the site Scott sent: first impression, birthday, social standing, education, money, feelings about the work,
+health, outlook, faith, how they are in a fight, favorite music. Stored like the others (per campaign, `about`). Lists global, added once (`settings.peopleLifeTables`).
+Opinions about race or gender, sexuality and percentages were left out on purpose.
+
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.
   Exceptional thresholds default to the 1/5 rule (50% → 1–10 / 91–100) unless the pasted chart gives explicit triplets.

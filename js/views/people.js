@@ -135,7 +135,7 @@ export function aboutLines(who) {
     const list = LABELED.has(name)
       ? some.map(([k, label]) => `<div><span class="muted">${esc(label)}:</span> ${esc(v[k])}</div>`).join('')
       : `<div>${some.map(([k]) => (k === 'origin' ? 'from ' : '') + esc(v[k])).join(' · ')}</div>`;
-    const folded = { Hooks: 'Hooks and secret', Life: 'Life', 'Likes and dislikes': 'Likes and dislikes' }[name];
+    const folded = { Hooks: 'Hooks and secret', Life: 'Life', Views: 'Views', 'Likes and dislikes': 'Likes and dislikes' }[name];
     return folded ? `<details class="help"><summary>${folded}</summary><div class="small">${list}</div></details>`
       : `<div class="about-part"><span class="muted small">${esc(name)}</span>${list}</div>`;
   };

@@ -1000,7 +1000,185 @@ const MORE = [
     someone who should have retired long ago
     blamed for something that was never proven`)],
 ];
+
+// Standing, views and more (v0.8.27)
+const LIFE = [
+  ['impression', 'First Impressions', rows(`
+    seems friendly right away
+    hard to read
+    seems in a hurry
+    gives off a feeling of calm
+    easy to overlook
+    fills the whole room
+    looks harmless, perhaps too harmless
+    a little intimidating
+    seems to know more than is said
+    looks like trouble
+    oddly familiar
+    warm, but tired
+    seems out of place
+    looks important, or wants to
+    seems about to laugh
+    makes people lower their voices`)],
+  ['standing', 'Social Standing', rows(`
+    born poor, still poor
+    born poor, and moved up
+    from a respected working family
+    from a family of merchants
+    from an old family without money
+    from a noble house, far down the line
+    a true noble, though it's rarely mentioned
+    an outsider here
+    part of a guild, with all its rules
+    cast out by a former circle
+    servant of someone important
+    well known in the neighborhood, unknown beyond it
+    somewhere in the middle, and happy there
+    lives outside of all ranks`)],
+  ['school', 'Education', rows(`
+    never went to school
+    taught at home by a parent
+    learned to read late, and is proud of it
+    can't read, and hides it
+    an apprentice's training, start to finish
+    an apprentice's training, never finished
+    a few years at a temple school
+    private tutors
+    a famous academy
+    thrown out of a famous academy
+    taught by an old soldier
+    learned everything on the street
+    taught by books alone
+    always the slowest in class, never gave up`)],
+  ['money', 'Money', rows(`
+    deep in debt
+    one bad week away from trouble
+    just enough
+    comfortable
+    rich, and shows it
+    rich, and hides it
+    poor, and hides it
+    never has any, always gives it away
+    saves every coin for something
+    earns well, spends faster
+    lives on someone else's money
+    trades favors instead
+    recently came into some
+    recently lost most of it`)],
+  ['jobfeel', 'Feelings About the Work', rows(`
+    loves it
+    loves it, but it doesn't pay
+    good at it, and bored by it
+    never chose it
+    hates every day of it
+    proud of it, and will tell you why
+    dreams of doing something else
+    does it for the family
+    does it only for the money
+    still learning, and nervous
+    too good for it, by all accounts
+    about to quit, for years now
+    couldn't imagine anything else
+    tired, but not done yet`)],
+  ['faith', 'Faith', rows(`
+    prays every morning
+    goes to the temple for the company
+    believes, but argues with the gods
+    stopped believing after a loss
+    never gave it much thought
+    believes in luck more than in gods
+    keeps small old customs, just in case
+    deeply devout, and quiet about it
+    deeply devout, and loud about it
+    doesn't trust priests
+    found faith late in life
+    follows a god nobody here knows
+    thinks the gods have better things to do
+    believes in what can be seen and touched`)],
+  ['outlook', 'Outlook on Life', rows(`
+    things will work out
+    things always get worse first
+    people are good, if you let them
+    trust nobody and you won't be hurt
+    enjoy today, tomorrow can wait
+    work hard and don't complain
+    everything happens for a reason
+    nothing happens for a reason, so be kind
+    the world belongs to the clever
+    rules are there to be followed
+    rules are there for other people
+    everyone gets one second chance
+    it was all better in the old days
+    the best is still to come
+    nothing is ever free
+    there are always two sides to it`)],
+  ['conflict', 'When It Comes to a Fight', rows(`
+    has never been in one
+    avoids it at any price
+    talks first, always
+    stands between the two sides
+    strikes first, thinks later
+    fights only for others
+    fights fair, and expects the same
+    fights dirty, and wins
+    enjoys it too much
+    used to fight, and wants to forget it
+    fetches help
+    brave with words only
+    runs, and isn't ashamed of it
+    never forgets who started it`)],
+  ['health', 'Health', rows(`
+    healthy as a horse
+    sleeps badly
+    a cough that comes back every winter
+    needs glasses, and won't admit it
+    sees badly in the dark
+    hard of hearing on one side
+    a knee that aches before rain
+    an old wound that never quite healed
+    gets seasick, even on a bridge
+    sneezes around animals
+    tires quickly
+    headaches when the weather turns
+    strong stomach, can eat anything
+    walks with a limp
+    deaf, and reads lips well
+    blind in one eye
+    a tremor in one hand
+    hardly ever ill, and unbearable when it happens`)],
+  ['music', 'Favorite Music', rows(`
+    old work songs
+    sad ballads
+    loud tavern songs
+    temple choirs
+    drums, the faster the better
+    a lone flute
+    fiddle music to dance to
+    lullabies
+    marches
+    songs with rude verses
+    harp music
+    songs from far away
+    sea shanties
+    anything, as long as someone sings along
+    none, prefers the quiet
+    one song, over and over`)],
+  ['born', 'Birthdays', rows(`
+    born on the first day of spring
+    born in late spring
+    born at midsummer
+    born in the heat of summer
+    born at harvest time
+    born in late autumn
+    born on the longest night
+    born in deep winter
+    born during a storm
+    born on a holiday, and never got enough presents
+    doesn't know the day
+    born on the road between two towns`)],
+];
 const MORE_TABLES = asTables(MORE);
+const LIFE_TABLES = asTables(LIFE);
 
 // What shows that someone is of this people. The column is the name of
 // the race. Only the looks, in our own words.
@@ -1106,4 +1284,4 @@ const SW_TABLES = [{
   notes: 'What shows that someone is of this race. Used by the character generator. Written for Tabletop Kit. Edit it as you like.',
 }];
 
-export { PEOPLE_TABLES, MORE_TABLES, SW_TABLES };
+export { PEOPLE_TABLES, MORE_TABLES, LIFE_TABLES, SW_TABLES };
