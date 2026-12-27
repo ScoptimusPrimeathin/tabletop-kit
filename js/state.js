@@ -37,6 +37,10 @@ const DEFAULT_SETTINGS = {
   obsidianFile: 'Solo/Session Log',
   exportStyle: 'callout',   // 'callout' | 'plain'
   games: {},                // game modules switched on, e.g. { apothecaria: true } (see games.js)
+  obsidian: false,          // show the Obsidian buttons and settings (off since v0.8.23: the app is the journal)
+  noIcons: {},              // kinds of log line shown without their emoji, e.g. { dice: true }
+  lastBackup: 0,            // when a full backup was last saved
+  backupLater: 0,           // when "Later" was tapped on the backup reminder
   generalTables: false,     // the app's own tables were copied into Tables → General (see general.js)
 };
 
@@ -293,6 +297,7 @@ export async function switchCampaign(id) {
   applyCampaignData(await store.get(campaignKey(id)));
   await store.set('campaigns', state.campaigns);
   ui.results = {};
+  ui.logSession = ui.logPick = null; // the Log opens at this campaign's current session
   emit();
 }
 
@@ -385,6 +390,7 @@ export async function importBackup(obj) {
   }
   await load();
   ui.results = {};
+  ui.logSession = ui.logPick = null;
 }
 
 export { isPlainObject };

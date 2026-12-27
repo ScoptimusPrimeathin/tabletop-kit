@@ -15,6 +15,7 @@ import { esc, toast, sheet, closeSheet, askConfirm, askText } from '../ui.js';
 import * as SW from '../swordworld.js';
 import * as B from '../swbuilder.js';
 import * as OB from '../obsidian.js';
+import { pcMenuChip } from './swpc.js';
 import { resultCard, doCheck, rollHit, rollDmg } from './swrolls.js';
 import * as L from '../swlibrary.js';
 import { entryBody } from './swlibrary.js';
@@ -56,11 +57,11 @@ function changed(c = SW.pc()) { B.touch(c); emit(); }
 // Which screen
 // =============================================================
 export function render() {
-  const p = SW.play();
   const c = SW.pc();
   return `<section class="card"><div class="chip-row">
-      ${p.pcs.map((x) => `<button class="chip ${x.id === c.id ? 'primary' : ''}" data-act="pickPc" data-id="${x.id}">${esc(x.name)}</button>`).join('')}
+      ${SW.party().map((x) => `<button class="chip ${x.id === c.id ? 'primary' : ''}" data-act="pickPc" data-id="${x.id}">${esc(x.name)}</button>`).join('')}
       ${B.book() ? '<button class="chip ghost" data-act="swbNew">＋ New character</button>' : ''}
+      ${pcMenuChip(c)}
     </div></section>
   ${!B.book() ? noBook() : !c.build ? noSheet(c) : c.build.done && !ui.swbEdit ? sheetPage(c) : c.build.done && ui.swbEdit === 'plan' ? planPage(c) : builder(c)}`;
 }
@@ -302,6 +303,7 @@ const featBody = (f) => `<p class="small">${para(f.text)}</p><p class="muted sma
 
 // ---------- 6. gear ----------
 function gearStep(c, b, d) {
+  B.splitWorn(b); // characters from before v0.8.23 could have a whole stack in one place
   const m = B.money(b);
   const worn = b.gear.filter((g) => ['weapon', 'armor', 'shield'].includes(B.itemOf(g).kind));
   const rest = b.gear.filter((g) => !worn.includes(g));
@@ -344,9 +346,10 @@ function gearRow(b, d, g) {
       ${item.kind === 'armor' && F.formOf(b)?.strip ? `<label class="toggle"><input type="checkbox" data-act="swbDenude" data-id="${g.uid}" ${g.denuded ? 'checked' : ''}> Denudation (+${G(F.denudePrice(item))}): comes off safely when you transform</label>` : ''}
       ${F.swapsGear(b) && battle ? `<label class="toggle"><input type="checkbox" data-act="swbGiant" data-id="${g.uid}" ${g.giant ? 'checked' : ''}> Prepared for ${esc(F.formOf(b).name)}</label>` : ''}
       ${flexToggle(b, g)}
+      ${item.kind === 'weapon' && g.qty > 1 ? `<button class="chip" data-act="swbSplit" data-id="${g.uid}">Separate one, to use it on its own</button>` : ''}
       ${g.sword ? '' : `<button class="chip danger" data-act="swbSell" data-id="${g.uid}">Remove${b.done ? ' or sell' : ''}</button>`}</details>
     ${battle ? `<div class="muted small">${esc(itemLine(item))}</div><label class="toggle"><input type="checkbox" data-act="swbEquip" data-id="${g.uid}" ${g.eq ? 'checked' : ''}> In use</label>` : ''}
-    ${!battle && slots.length ? `<label>Worn<select data-swb="slot" data-uid="${g.uid}">${option('', 'Not worn', !g.eq)}${slots.map((s) => option(s, s, g.eq === s)).join('')}</select></label>` : ''}
+    ${!battle && slots.length ? `<label>${g.qty > 1 ? `Wear one of the ${g.qty}` : 'Worn'}<select data-swb="slot" data-uid="${g.uid}">${option('', 'Not worn', !g.eq)}${slots.map((s) => option(s, s, g.eq === s)).join('')}</select></label>` : ''}
     ${shapes ? `<label>Form<select data-swb="as" data-uid="${g.uid}">${option('', 'Choose…', !g.as)}${shapes.map((x) => option(x.id, `${x.name} (${x.modes[0].cat}, rank ${x.rank}, Min. Str ${x.modes[0].min ?? 0})`, g.as === x.id)).join('')}</select></label>` : ''}
     ${picks ? `<label>Which ability<select data-swb="pick" data-uid="${g.uid}">${option('', 'Choose…', !g.pick)}${picks.map((k) => option(k, B.ABILITIES.find(([x]) => x === k)[1], g.pick === k)).join('')}</select></label>` : ''}
     ${why.length ? `<p class="${g.eq ? 'warn' : 'muted'} small">${esc(why.join('; '))}</p>` : ''}</div>`;
@@ -515,10 +518,9 @@ function sheetPage(c) {
   <section class="card"><div class="row spread"><h3>About</h3>${editChip('finish')}</div>
     <p class="small">${b.bg ? `Background: ${esc(b.bg.name)}<br>` : ''}${[...INFO, ...PERSONALITY].filter(([k]) => b.info[k]).map(([k, l]) => `${l}: ${esc(b.info[k])}<br>`).join('')}</p>
     ${b.info.looks ? `<p>${para(b.info.looks)}</p>` : ''}${b.info.story ? `<p>${para(b.info.story)}</p>` : ''}
-    <button class="wide" data-act="swbSend">📤 Send sheet to Obsidian${b.sentAt && !OB.needsSend(b) ? ' <span class="muted small">(up to date)</span>' : ''}</button>
-    <p class="muted small">Goes to ${esc(OB.characterPath(c))}, a note the app rewrites each time. Your own sheet notes are never touched.</p>
-    <button class="wide" data-act="swbRefill">↻ Refill Rolls from this sheet</button>
-    <button class="chip danger" data-act="swbDelete">Delete this sheet</button></section>`;
+    ${OB.obsidianOn() ? `<button class="wide" data-act="swbSend">📤 Send sheet to Obsidian${b.sentAt && !OB.needsSend(b) ? ' <span class="muted small">(up to date)</span>' : ''}</button>
+    <p class="muted small">Goes to ${esc(OB.characterPath(c))}, a note the app rewrites each time. Your own sheet notes are never touched.</p>` : ''}
+    <button class="wide" data-act="swbRefill">↻ Refill Rolls from this sheet</button></section>`;
 }
 
 /** The names in a "learned" box, one per line. */
@@ -649,7 +651,7 @@ export const actions = {
     const name = (await askText('Character name'))?.trim();
     if (!name) return;
     // The empty "My character" every campaign starts with is reused.
-    const spare = SW.play().pcs.find(B.untouched);
+    const spare = SW.party().find(B.untouched);
     const c = spare || SW.addPc(name);
     c.name = name;
     SW.play().active = c.id;
@@ -736,6 +738,7 @@ export const actions = {
     if (el.checked && kind !== 'weapon') b.gear.forEach((x) => { if (B.itemOf(x).kind === kind) x.eq = null; });
     g.eq = el.checked || null;
   }),
+  swbSplit: edit((b, el) => { B.splitOff(b, own(el)); }),
   swbRent: edit((b, el) => {
     const g = own(el);
     g.rented = el.checked;
@@ -760,14 +763,6 @@ export const actions = {
     const c = SW.pc();
     B.syncRolls(c, { reset: true });
     save('swPlay'); toast('Rolls refilled'); emit();
-  },
-  swbDelete: async () => {
-    const c = SW.pc();
-    if (!(await askConfirm(`Delete ${c.name}'s sheet? Their weapons and checks on the Rolls screen stay. This can't be undone.`, 'Delete sheet'))) return;
-    for (const x of [...c.weapons, ...c.checks]) delete x.from;
-    if (c.know) delete c.know.from;
-    delete c.build;
-    save('swPlay'); goTop(); emit();
   },
   swbSend: () => {
     const c = SW.pc();
@@ -800,7 +795,7 @@ const FIELDS = {
   qty: (b, el) => { own(el).qty = Math.max(1, num(el.value, 1)); },
   paid: (b, el) => { if (el.value === '') delete own(el).paid; else own(el).paid = Math.max(0, num(el.value)); },
   pick: (b, el) => { own(el).pick = el.value; },
-  slot: (b, el) => B.wear(b, own(el), el.value),
+  slot: (b, el) => { const g = own(el); B.wear(b, g, el.value); B.splitWorn(b); if (!el.value) B.restack(b, g); },
 };
 function langPick(b, el) {
   const list = b.langs[el.dataset.cls] ??= [];

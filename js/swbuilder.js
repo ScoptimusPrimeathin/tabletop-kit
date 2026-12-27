@@ -179,7 +179,7 @@ export function newBuild() {
   };
 }
 
-export const touch = (c) => { tidySlots(c.build); F.tidySword(c.build); c.build.updatedAt = Date.now(); if (c.build.done) syncRolls(c); save('swPlay'); };
+export const touch = (c) => { splitWorn(c.build); tidySlots(c.build); F.tidySword(c.build); c.build.updatedAt = Date.now(); if (c.build.done) syncRolls(c); save('swPlay'); };
 
 // ---------- dice ----------
 /** "2d+6" → { n: 2, plus: 6 }, "1d-2" → { n: 1, plus: -2 } */
@@ -531,6 +531,28 @@ export function wear(b, g, slot) {
     for (const x of b.gear) if (x !== g && typeof x.eq === 'string' && covers(x.eq).some((s) => covers(slot).includes(s))) x.eq = null;
   }
   g.eq = slot || null;
+}
+
+/** Take one off a stack, as an item of its own right after it. Returns the rest of the stack. */
+export function splitOff(b, g) {
+  const rest = { ...structuredClone(g), uid: uid(), qty: g.qty - 1, eq: null };
+  g.qty = 1;
+  b.gear.splice(b.gear.indexOf(g) + 1, 0, rest);
+  return rest;
+}
+/** You wear one of a stack; the others stay free for other places (several Fairy Tamer's Gems, say). */
+export function splitWorn(b) {
+  for (const g of [...b.gear]) if (typeof g.eq === 'string' && g.eq && g.qty > 1) splitOff(b, g);
+}
+/** Something you took off goes back on the stack of the same item. */
+export function restack(b, g) {
+  if (g.eq || itemOf(g).kind !== 'item') return;
+  if (JSON.stringify(b.now || {}).includes(g.uid)) return; // a form or fall will put this very one back on
+  const plain = (x) => JSON.stringify(Object.entries({ ...x, uid: 0, qty: 0, eq: 0 }).filter(([, v]) => v != null && v !== false).sort());
+  const stack = b.gear.find((x) => x !== g && !x.eq && plain(x) === plain(g));
+  if (!stack) return;
+  stack.qty = (stack.qty || 1) + (g.qty || 1);
+  b.gear = b.gear.filter((x) => x !== g);
 }
 
 /** Highest rank this character may use for a weapon or armor category. */
@@ -939,4 +961,4 @@ export function startBuild(c) {
   save('swPlay');
 }
 export const untouched = (c) => !c.build && !c.fails && !c.weapons.length && !c.checks.length;
-export const builtPcs = () => (state.swPlay ? play().pcs.filter((c) => c.build?.done) : []);
+export const builtPcs = () => (state.swPlay ? play().pcs.filter((c) => c.build?.done && !c.archived) : []);

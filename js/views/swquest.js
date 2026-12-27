@@ -67,7 +67,7 @@ function running(q) {
   return `<section class="card"><div class="row spread"><h3>${esc(q.title)}</h3>${btn('questEnd', 'Stop')}</div>
     <p class="muted small">AL ${q.al} · ${q.n} player character${q.n === 1 ? '' : 's'}</p>
     ${r ? `<details class="help"><summary>The request</summary>${requestText(r)}</details>` : q.own?.text ? `<p class="small">${esc(q.own.text)}</p>` : ''}
-    <div class="chip-row">${SW.play().pcs.map((x) => `<button class="chip ${x.id === c.id ? 'primary' : ''}" data-act="questPc" data-id="${x.id}">${esc(x.name)}</button>`).join('')}</div>
+    <div class="chip-row">${SW.party().map((x) => `<button class="chip ${x.id === c.id ? 'primary' : ''}" data-act="questPc" data-id="${x.id}">${esc(x.name)}</button>`).join('')}</div>
     <p class="muted small">Checks are rolled for the character you pick here.</p></section>
   ${q.steps.map((s, i) => step(q, s, i, at)).join('')}
   ${at >= 0 ? `<section class="card"><details class="help"><summary>Change the steps</summary>

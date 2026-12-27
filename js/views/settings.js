@@ -1,10 +1,12 @@
 // =============================================================
-// views/settings.js — Obsidian, appearance, backups
+// views/settings.js — game modules, log, Obsidian, appearance, backups
 // =============================================================
 
-import { state, ui, save, emit, exportBackup, importBackup, flush } from '../state.js';
+import { state, ui, save, emit, exportBackup, importBackup } from '../state.js';
 import { obsidianURI } from '../log.js';
-import { esc, toast, saveJSON, openJSON, askConfirm } from '../ui.js';
+import { obsidianOn } from '../obsidian.js';
+import { esc, toast, date, saveJSON, openJSON, askConfirm } from '../ui.js';
+import { openIcons } from './log.js';
 import { requestPersistence } from '../store.js';
 import { GAMES } from '../games.js';
 import { installGeneralTables } from '../general.js';
@@ -33,8 +35,15 @@ export function render() {
   </section>
 
   <section class="card">
+    <h3>Log</h3>
+    <button data-act="icons">🎲 Emojis on or off</button>
+  </section>
+
+  <section class="card">
     <h3>Obsidian</h3>
-    <p class="muted small"><b>Each campaign has its own vault and folders</b>: set them in the campaign menu (top bar). The values here are only the fallback.</p>
+    <label class="toggle"><input type="checkbox" data-act="toggleObsidian" ${obsidianOn() ? 'checked' : ''}>
+      <span>Show the Obsidian buttons<br><span class="muted small">Off: the app is your journal. Your vault settings and the notes already there are kept.</span></span></label>
+    ${obsidianOn() ? `<p class="muted small"><b>Each campaign has its own vault and folders</b>: set them in the campaign menu (top bar). The values here are only the fallback.</p>
     <p class="muted small">"→ Obsidian" appends log entries to a note through Obsidian's own link scheme. It works offline. Obsidian opens, adds the text, and you swipe back here.</p>
     <label>Vault name <span class="muted small">(leave blank to use the open vault)</span>
       <input type="text" data-setting="obsidianVault" value="${esc(s.obsidianVault)}" autocapitalize="off"></label>
@@ -50,7 +59,7 @@ export function render() {
         <option value="callout" ${s.exportStyle === 'callout' ? 'selected' : ''}>Callouts (boxed results)</option>
         <option value="plain" ${s.exportStyle === 'plain' ? 'selected' : ''}>Plain bullet list</option>
       </select></label>
-    <button data-act="testObsidian">Send a test line</button>
+    <button data-act="testObsidian">Send a test line</button>` : ''}
   </section>
 
   <section class="card">
@@ -63,7 +72,8 @@ export function render() {
 
   <section class="card">
     <h3>Backup</h3>
-    <p class="muted small">Everything is stored only on this device. iOS can clear web-app data that goes unused for a long time, so export a backup now and then. A backup holds <b>every campaign</b> and moves your setup between iPhone and iPad. (To share or archive one campaign, use the campaign menu in the top bar.)</p>
+    <p class="small"><b>Last backup: ${esc(lastBackupText())}</b></p>
+    <p class="muted small">Everything is stored only on this device. iOS can clear web-app data that goes unused for a long time, so export a backup after each session. Save it to the Files app, which works offline, and keep a copy off this device when you can. A backup holds <b>every campaign</b> and moves your setup between iPhone and iPad. (To share or archive one campaign, use the campaign menu in the top bar.)</p>
     <div class="row spread">
       <button data-act="exportBackup">⇪ Export backup</button>
       <button data-act="importBackup">⇩ Restore backup</button>
@@ -76,7 +86,29 @@ export function render() {
   </section>`;
 }
 
+/** "today", "3 days ago"… */
+export function lastBackupText() {
+  const at = state.settings.lastBackup;
+  if (!at) return 'none yet';
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 864e5);
+  return days <= 0 ? 'today' : days === 1 ? 'yesterday' : days < 14 ? `${days} days ago` : date(at);
+}
+
+/** Save a full backup file. Remembers when, unless you closed the share sheet. */
+export async function backupNow() {
+  const at = Date.now();
+  const file = await exportBackup();
+  file.data.settings = { ...file.data.settings, lastBackup: at }; // restoring it counts as backed up
+  if (!(await saveJSON(`tabletop-kit-backup-${new Date(at).toISOString().slice(0, 10)}.json`, file))) return;
+  state.settings.lastBackup = at;
+  save('settings');
+  toast('Backup saved');
+  emit();
+}
+
 export const actions = {
+  icons: () => openIcons(),
+  toggleObsidian: (el) => { state.settings.obsidian = el.checked; save('settings'); emit(); },
   toggleGame: (el) => {
     state.settings.games = { ...state.settings.games, [el.dataset.game]: el.checked };
     save('settings');
@@ -85,11 +117,7 @@ export const actions = {
   testObsidian: () => {
     window.location.href = obsidianURI(`> [!example] Tabletop Kit test: ${new Date().toLocaleString()}\n`);
   },
-  exportBackup: async () => {
-    await flush();
-    const d = new Date().toISOString().slice(0, 10);
-    saveJSON(`tabletop-kit-backup-${d}.json`, await exportBackup());
-  },
+  exportBackup: () => backupNow(),
   importBackup: async () => {
     try {
       const obj = await openJSON();

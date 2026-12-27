@@ -14,7 +14,7 @@ import { esc, toast } from '../ui.js';
 import { getReagent, curesFor, localeNames, TIERS } from '../apothecaria.js';
 import { visibleTables, rankLabel } from '../tables.js';
 import { addNpc, newNpc, getNpc } from '../npcs.js';
-import { replaceURI, go, vault, cleanPath } from '../obsidian.js';
+import { replaceURI, go, vault, cleanPath, obsidianOn } from '../obsidian.js';
 import * as G from '../apoplay.js';
 
 const {
@@ -79,7 +79,7 @@ function statusCard(p) {
     </div>
     <div class="row spread small muted">
       <span>Stock ${stockN} · Free ${freeReagents().size}${p.familiar?.skill ? ` · 🐾 ${esc(skillName(p.familiar.skill))}` : ''} · Witch: ${WITCH_STAGES[p.witchStage]} (${p.clues.length})</span>
-      <button class="chip" data-act="apoNote" title="Write the Apothecary note in Obsidian">↗ Obsidian note</button>
+      ${obsidianOn() ? '<button class="chip" data-act="apoNote" title="Write the Apothecary note in Obsidian">↗ Obsidian note</button>' : ''}
     </div>
   </section>`;
 }

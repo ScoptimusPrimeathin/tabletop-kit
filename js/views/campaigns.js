@@ -8,7 +8,7 @@ import {
   deleteCampaign, exportCampaign, importCampaign,
 } from '../state.js';
 import { VARIANTS } from '../mythic.js';
-import { vault, updateVault } from '../obsidian.js';
+import { vault, updateVault, obsidianOn } from '../obsidian.js';
 import { esc, toast, sheet, closeSheet, saveJSON, openJSON, askConfirm } from '../ui.js';
 
 // Suggestions for the "game" box; you can type anything.
@@ -43,7 +43,7 @@ export function openCampaigns() {
         <option value="" ${!o.variant ? 'selected' : ''}>Same as Mythic setup</option>
         ${Object.entries(VARIANTS).map(([k, l]) => `<option value="${k}" ${o.variant === k ? 'selected' : ''}>${l}</option>`).join('')}
       </select></label>
-    <h3>Obsidian vault for this campaign</h3>
+    ${obsidianOn() ? `<h3>Obsidian vault for this campaign</h3>
     <label>Vault name <span class="muted small">(exactly as Obsidian shows it)</span>
       <input type="text" id="ov-name" autocapitalize="off" value="${esc(vault().name)}" placeholder="e.g. Fabula Ultima"></label>
     <label>NPC folder <input type="text" id="ov-npc" autocapitalize="off" value="${esc(vault().npcFolder)}"></label>
@@ -54,7 +54,7 @@ export function openCampaigns() {
         <option value="daily" ${vault().logMode === 'daily' ? 'selected' : ''}>Today's daily note</option></select></label>
     <label>Log note <input type="text" id="ov-log" autocapitalize="off" value="${esc(vault().logNote)}"></label>
     <label>Overview note <input type="text" id="ov-over" autocapitalize="off" value="${esc(vault().overviewNote)}"></label>
-    <p class="muted small">Folders sit at the vault root; use / for sub-folders (e.g. The World/Factions).</p>
+    <p class="muted small">Folders sit at the vault root; use / for sub-folders (e.g. The World/Factions).</p>` : ''}
     <button class="primary wide" data-c="save">Save changes</button>
     <div class="row spread">
       <button data-c="export">⇪ Export campaign</button>
@@ -100,7 +100,7 @@ export function openCampaigns() {
             name: val('#cp-name').trim() || c.name, game: val('#cp-game').trim(), notes: val('#cp-notes'),
             overrides: { method: val('#cp-method'), variant: val('#cp-variant') },
           });
-          updateVault({ name: val('#ov-name').trim(), npcFolder: val('#ov-npc').trim() || 'NPC', factionFolder: val('#ov-fac').trim() || 'Factions', characterFolder: val('#ov-char').trim() || 'Characters',
+          if (obsidianOn()) updateVault({ name: val('#ov-name').trim(), npcFolder: val('#ov-npc').trim() || 'NPC', factionFolder: val('#ov-fac').trim() || 'Factions', characterFolder: val('#ov-char').trim() || 'Characters',
             logMode: val('#ov-logmode'), logNote: val('#ov-log').trim() || 'Sessions/Session Log', overviewNote: val('#ov-over').trim() || 'Campaign Overview' });
           closeSheet(); toast('Saved');
           break;

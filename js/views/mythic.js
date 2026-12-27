@@ -5,7 +5,7 @@
 
 import { state, ui, save, emit } from '../state.js';
 import * as M from '../mythic.js';
-import { addLog, startScene } from '../log.js';
+import { addLog, startScene, sceneNow } from '../log.js';
 import { folderPaths, visibleTables } from '../tables.js';
 import { syncCharacters, getNpc, attitudeName } from '../npcs.js';
 import { esc, toast, sheet, closeSheet, askConfirm } from '../ui.js';
@@ -84,7 +84,7 @@ function renderPlay() {
   </section>
 
   <section class="card">
-    <h3>Scenes <span class="muted small">· now on scene ${s().scene || '—'}</span></h3>
+    <h3>Scenes <span class="muted small">· now on scene ${sceneNow()?.n || '—'}</span></h3>
     <input type="text" placeholder="Expected scene" data-draft="sceneName" value="${esc(ui.drafts.sceneName || '')}" data-enter="testScene">
     <div class="row spread">
       <button class="primary" data-act="testScene">Test next scene</button>
@@ -110,8 +110,8 @@ function renderPlay() {
 /** Test the expected scene and open it in the scene log (also used by the Log). */
 export function testNewScene(name, goal = '') {
   const r = M.testScene();
-  show({ type: 'scene', name, ...r });
-  startScene({ n: r.scene, place: name, goal });
+  const scene = startScene({ place: name, goal });
+  show({ type: 'scene', name, ...r, scene: scene.n });
   let story = '';
   if (r.adjustments) story += '\n' + r.adjustments.map((a) => `Adjustment (${a.roll}): ${a.text}`).join('\n');
   if (r.event) story += `\n${M.eventText(r.event)}`;
@@ -454,7 +454,7 @@ export const actions = {
   endScene: (el) => {
     const { before, after } = M.endScene(+el.dataset.d);
     toast(after === before ? `Chaos stays at ${after}` : `Chaos ${before} → ${after}`);
-    addLog('mythic', `End of scene ${s().scene || ''}: Chaos ${before} → ${after}`);
+    addLog('mythic', `End of scene${sceneNow() ? ` ${sceneNow().n}` : ''}: Chaos ${before} → ${after}`);
   },
 
   event: () => {

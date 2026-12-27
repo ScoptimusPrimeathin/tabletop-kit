@@ -37,14 +37,14 @@ function graceButtons(r) {
   // Without a target number the app can't tell whether the check failed.
   if (r.check.asked) return `<button class="chip" data-act="graceKeep">It failed: keep Sword's Grace</button>`;
   if (r.check.graced || r.good === true) return '';
-  return SW.play().pcs.filter((x) => x.id !== r.check.pc && ST.graceReady(x)).map((x) => `<button class="chip" data-act="graceHelp" data-id="${esc(x.id)}">+${ST.GRACE_OTHER} from ${esc(x.name)}</button>`).join('');
+  return SW.party().filter((x) => x.id !== r.check.pc && ST.graceReady(x)).map((x) => `<button class="chip" data-act="graceHelp" data-id="${esc(x.id)}">+${ST.GRACE_OTHER} from ${esc(x.name)}</button>`).join('');
 }
 
 /** Healing goes to a character with one tap, once each. */
 function giveButtons(r) {
   if (!r.give) return '';
   const { n, what, done } = r.give;
-  const to = SW.play().pcs.filter((c) => c.build?.done && (what === 'HP' || P.vitals(c.build).mp != null)).map((c) => (done.includes(c.id)
+  const to = SW.party().filter((c) => c.build?.done && (what === 'HP' || P.vitals(c.build).mp != null)).map((c) => (done.includes(c.id)
     ? `<button class="chip" disabled>✓ ${esc(c.name)}</button>`
     : `<button class="chip" data-act="giveHeal" data-id="${esc(c.id)}">${esc(c.name)} +${n} ${what}</button>`)).join('');
   return `<div class="chip-row give-row">${to}</div>`;

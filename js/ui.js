@@ -18,13 +18,24 @@ export function richText(s) {
 }
 
 let toastTimer;
-/** Brief message at the bottom of the screen. */
-export function toast(msg) {
+/**
+ * Brief message at the bottom of the screen.
+ *   action: { label, run } adds a button, and the message stays longer
+ */
+export function toast(msg, action = null) {
   const el = document.getElementById('toast');
+  const hide = () => el.classList.remove('show', 'has-action');
   el.textContent = msg;
+  if (action) {
+    const b = document.createElement('button');
+    b.textContent = action.label;
+    b.addEventListener('click', () => { hide(); action.run(); });
+    el.append(b);
+  }
+  el.classList.toggle('has-action', !!action);
   el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+  toastTimer = setTimeout(hide, action ? 8000 : 1800);
 }
 
 /** Copy text to the clipboard (must be called from a tap). */
@@ -47,19 +58,21 @@ export async function copy(text) {
 /**
  * Save a JSON file. On iPhone/iPad the share sheet is the most
  * reliable way ("Save to Files", AirDrop…). Elsewhere, download.
+ * Returns false if the share sheet was closed without saving.
  */
 export async function saveJSON(filename, obj) {
   const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
   const file = new File([blob], filename, { type: 'application/json' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: filename }); return; }
-    catch (e) { if (e.name === 'AbortError') return; }
+    try { await navigator.share({ files: [file], title: filename }); return true; }
+    catch (e) { if (e.name === 'AbortError') return false; }
   }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = filename;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  return true;
 }
 
 /** Let the user pick a .json file; resolves to the parsed object. */
@@ -81,6 +94,11 @@ export function openJSON() {
 /** Format a timestamp as a short local time, e.g. "7:42 PM". */
 export function time(ts) {
   return new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+
+/** Format a timestamp as a short date, e.g. "Sat, Dec 27, 2026". */
+export function date(ts) {
+  return new Date(ts).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 /** Show a modal sheet. `html` is the body; returns the sheet element. */

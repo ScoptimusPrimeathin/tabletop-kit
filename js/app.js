@@ -98,12 +98,16 @@ function render() {
 /** Where the log on screen is scrolled to, and how many entries it shows. */
 function logPlace(container) {
   const list = container.querySelector('.log-entries');
-  return list && { top: list.scrollTop, count: list.querySelectorAll('.log-entry').length };
+  return list && { key: list.dataset.key, top: list.scrollTop, count: list.querySelectorAll('.log-entry').length };
 }
 /** Show the newest entry, or stay in the same place when nothing was added. */
 function placeLog(container, before) {
   const list = container.querySelector('.log-entries');
   if (!list) return;
+  if (before && before.key !== list.dataset.key) { // another session, or the list of them
+    list.scrollTop = list.dataset.key === 'now' ? list.scrollHeight : 0;
+    return;
+  }
   const added = !before || list.querySelectorAll('.log-entry').length > before.count;
   list.scrollTop = added ? list.scrollHeight : before.top;
 }

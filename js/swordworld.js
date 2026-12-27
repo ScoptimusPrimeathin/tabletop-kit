@@ -48,10 +48,14 @@ const newPc = (name) => ({ id: uid(), name, fails: 0, weapons: [], checks: [] })
 export function play() {
   if (!state.swPlay) state.swPlay = {};
   const p = state.swPlay;
-  if (!p.pcs?.length) p.pcs = [newPc(FIRST_NAME)];
-  if (!p.pcs.some((c) => c.id === p.active)) p.active = p.pcs[0].id;
+  p.pcs ??= [];
+  if (!p.pcs.some((c) => !c.archived)) p.pcs.push(newPc(FIRST_NAME));
+  if (!p.pcs.some((c) => c.id === p.active && !c.archived)) p.active = p.pcs.find((c) => !c.archived).id;
   return p;
 }
+
+/** The characters you're playing. Archived ones are only in the ⋯ menu. */
+export const party = () => play().pcs.filter((c) => !c.archived);
 
 /** The character whose weapons and checks are on screen. */
 export function pc() {
@@ -68,10 +72,39 @@ export function addPc(name) {
   return c;
 }
 
+/** Delete a character. Returns a function that puts it back. */
 export function removePc(id) {
   const p = play();
-  p.pcs = p.pcs.filter((c) => c.id !== id);
+  const at = p.pcs.findIndex((c) => c.id === id);
+  if (at < 0) return () => {};
+  const [gone] = p.pcs.splice(at, 1);
+  const fresh = p.pcs.some((c) => !c.archived) ? null : play().active; // a new, empty character took its place
   play(); // makes sure one character is left and selected
+  save('swPlay');
+  return () => {
+    if (state.swPlay !== p) return; // another campaign is open now
+    if (fresh) p.pcs = p.pcs.filter((c) => !(c.id === fresh && c.name === FIRST_NAME && !c.build && !c.weapons.length && !c.checks.length));
+    p.pcs.splice(at, 0, gone);
+    p.active = gone.archived ? p.active : gone.id;
+    play();
+    save('swPlay');
+  };
+}
+
+/** A second copy of a character, sheet and all. */
+export function copyPc(c) {
+  const p = play();
+  const twin = { ...structuredClone(c), id: uid(), name: `${c.name} (copy)` };
+  if (twin.build) delete twin.build.sentAt;
+  p.pcs.splice(p.pcs.indexOf(c) + 1, 0, twin);
+  p.active = twin.id;
+  save('swPlay');
+  return twin;
+}
+
+export function archivePc(c, on) {
+  if (on) c.archived = true; else { delete c.archived; play().active = c.id; }
+  play();
   save('swPlay');
 }
 
