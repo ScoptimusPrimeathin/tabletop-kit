@@ -20,6 +20,7 @@ import { STYLES, nameSettings, saveNameSettings, randomNames } from '../names.js
 import { visibleTables, folderPaths } from '../tables.js';
 import { addLog, addTableRoll } from '../log.js';
 import { rollGeneral, SAY_MOODS, moodForReaction, moodForAttitude } from '../general.js';
+import { openLook } from './looks.js';
 import { esc, toast, sheet, closeSheet, askConfirm } from '../ui.js';
 
 export const title = 'NPCs';
@@ -113,6 +114,7 @@ function renderCard(n) {
     </div>
     <div class="row spread">
       <button data-act="mythicToggle">${inMythic(n.id) ? '🌀 Remove from Mythic list' : '🌀 Add to Mythic Characters'}</button>
+      <button data-act="npcLook">${n.icon ? esc(n.icon) : '🎨'} Color and emoji</button>
     </div>
     ${OB.obsidianOn() ? `<div class="row spread">
       <button data-act="sendNpc">↗ ${OB.needsSend(n) ? 'Update' : 'Send'} note in Obsidian${OB.needsSend(n) && n.sentAt ? ' •' : ''}</button>
@@ -786,6 +788,8 @@ export const actions = {
     addLog('npc', text);
     show(n, `<div class="muted">${esc(x.demeanor)}</div><div class="answer">${esc(x.bearing.text)} · ${esc(x.focus.text)}</div><p class="small">${esc(text)}</p>`);
   },
+
+  npcLook: () => openLook({ who: `npc:${current().id}` }),
 
   // ----- What they say (general table) -----
   npcSay: () => sayOnCard(moodForAttitude(current().attitude)),

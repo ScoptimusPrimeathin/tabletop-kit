@@ -15,6 +15,7 @@ import { rollGeneral } from '../general.js';
 import { obsidianOn } from '../obsidian.js';
 import { testNewScene } from './mythic.js';
 import { openSendPicker } from './send.js';
+import { MODES, lineOf, players, npcPeople, person } from '../voices.js';
 import { esc, toast, sheet, closeSheet, copy } from '../ui.js';
 
 /** ＋ Scene: place and goal. The last scene's "Next" is offered as the goal. */
@@ -134,22 +135,50 @@ function sendScene(s) {
   openSendPicker(toMarkdown(entries, { onlyNew: fresh.length > 0 }), () => markEntriesSent(entries));
 }
 
-/** Fix any line: a note, or the text of a result. The dice are not rolled again. */
+/** Fix any line: what you typed, or the text of a result. The dice are not rolled again. */
 export function openLineSheet(entry) {
   if (!entry) return;
-  const note = entry.kind === 'note';
-  const el = sheet(note ? 'Edit note' : 'Edit line', `<textarea rows="${note ? 4 : 2}" id="line-text" aria-label="Line">${esc(entry.title)}</textarea>
+  // A typed line can also change its mode and speaker. A few old ones only make sense as they were typed.
+  const line = entry.kind === 'note' ? lineOf(entry) : null;
+  const typed = line && !line.raw;
+  const mode = typed && (line.kind === 'mythic' ? 'ask' : line.kind);
+  const text = typed ? line.text : entry.title;
+  const people = [...players(), ...npcPeople()];
+  const lost = typed && line.name && !people.some((p) => p.key === line.who); // deleted, archived, or never had a card
+  const el = sheet('Edit line', `
+    ${typed ? `<div class="row"><select id="line-mode" aria-label="Kind of line">${MODES.map(([id, name]) => `<option value="${id}" ${id === mode ? 'selected' : ''}>${name}</option>`).join('')}</select>
+      <select id="line-who" aria-label="Who">
+        <option value="">No name</option>
+        ${lost ? `<option value="keep" selected>${esc(line.name)}</option>` : ''}
+        ${people.map((p) => `<option value="${esc(p.key)}" ${!lost && p.key === line.who ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div>` : ''}
+    <textarea rows="${typed ? 4 : 2}" id="line-text" aria-label="Line">${esc(text)}</textarea>
     ${entry.body ? `<label>Details <textarea rows="4" id="line-body">${esc(entry.body)}</textarea></label>` : ''}
     ${/\*\*/.test(entry.title + entry.body) ? '<p class="muted small">**Stars** around a word make it bold.</p>' : ''}
     ${entry.sent && obsidianOn() ? '<p class="muted small">Obsidian already has this line, so change it there too.</p>' : ''}
     <div class="row spread"><button data-close>Cancel</button><button class="primary" data-save>Save</button></div>`);
   const ta = el.querySelector('#line-text');
+  const modeBox = el.querySelector('#line-mode'), whoBox = el.querySelector('#line-who');
+  const was = typed ? [mode, whoBox.value] : [];
+  const fit = () => { if (typed) whoBox.hidden = !['say', 'do'].includes(modeBox.value); };
+  modeBox?.addEventListener('change', () => {
+    fit();
+    if (modeBox.value === 'say' && !whoBox.value) whoBox.value = players()[0].key;
+  });
+  fit();
   ta.focus();
   el.querySelector('[data-save]').addEventListener('click', () => {
-    const text = ta.value.trim();
-    if (!text) return toast('Use ✕ in the log to delete a line');
+    const title = ta.value.trim();
+    if (!title) return toast('Use ✕ in the log to delete a line');
     const body = el.querySelector('#line-body')?.value.trim() ?? entry.body;
-    updateEntry(entry.id, { title: text, body, ...(entry.story && body !== entry.body ? { story: newStory(entry, body) } : {}) });
+    const changes = { body, ...(entry.story && body !== entry.body ? { story: newStory(entry, body) } : {}) };
+    // An untouched line stays exactly as it was typed.
+    if (!typed) changes.title = title;
+    else if (title !== text || modeBox.value !== was[0] || whoBox.value !== was[1]) {
+      const who = whoBox.hidden ? '' : whoBox.value;
+      Object.assign(changes, { title, mode: modeBox.value, who: who === 'keep' ? line.who || '' : who,
+        name: who === 'keep' ? line.name : person(who)?.name || '' });
+    }
+    updateEntry(entry.id, changes);
     closeSheet();
   });
 }
@@ -198,8 +227,8 @@ export function openSymbols() {
   const row = ([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`;
   sheet('Lonelog symbols', `
     <table class="symbols">${SYMBOLS.map(row).join('')}</table>
-    <p class="small">Type anything else as normal text: it's narration. You can also just type <b>Marta: "Hello"</b>
-      or <b>Me: "Hi"</b>, and the app writes it the Lonelog way.</p>
+    <p class="small">You don't need these: Do, Say, Ask, Story, Result and Note write them for you. If you type one yourself, it works in any mode,
+      and so does <b>Marta: "Hello"</b>.</p>
     <h3>Example</h3>
     <pre class="send-preview">${esc(`Old mill, night. The door is locked.
 @ Force the door

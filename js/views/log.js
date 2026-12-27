@@ -1,6 +1,6 @@
 // =============================================================
-// views/log.js — the session log (a tab on phone, a side panel
-// on iPad)
+// views/log.js — the session log: the Play tab, and on a wide
+// screen also the panel beside the other tabs
 // -------------------------------------------------------------
 // Three views, in ui.logSession:
 //   null   the current session, where new lines arrive
@@ -12,7 +12,7 @@
 
 import { state, ui, emit, save, activeCampaign } from '../state.js';
 import {
-  addLog, startSession, currentSession, sessions, renameSession, sessionTitle, insertNote, removeEntries,
+  startSession, currentSession, sessions, renameSession, sessionTitle, insertNote, removeEntries,
   sceneIds, canUndo, undoRemove, toMarkdown, backupDue, unsaved,
   sendUnsentToObsidian, markEntriesSent, pendingEntries, openScene, sceneById, sceneTitle, updateEntry,
 } from '../log.js';
@@ -20,26 +20,11 @@ import { obsidianOn } from '../obsidian.js';
 import { esc, richText, copy, time, date, toast, sheet, closeSheet, askText, askConfirm } from '../ui.js';
 import { openSendPicker } from './send.js';
 import { backupNow, lastBackupText } from './settings.js';
-import { openStartScene, openSceneSheet, openLineSheet, openSymbols, openComplications } from './scenes.js';
+import { openStartScene, openSceneSheet, openLineSheet, openSymbols } from './scenes.js';
+import { drawLine, openLooks } from './looks.js';
+import { renderComposer, renderHere, actions as composerActions } from './composer.js';
 
-export const title = 'Log';
-
-/** Kinds of log line: [kind, emoji, name]. Each emoji can be switched off (settings.noIcons, shared by all campaigns). */
-const KINDS = [
-  ['note', '✎', 'Your notes'], ['dice', '🎲', 'Dice'], ['card', '🃏', 'Playing cards'], ['tarot', '🔮', 'Tarot'],
-  ['table', '📜', 'Tables'], ['mythic', '🌀', 'Mythic'], ['npc', '👥', 'NPCs'], ['track', '📊', 'Counters and tracking'],
-  ['apo', '🌿', 'Apothecaria'],
-];
-const ICON = Object.fromEntries(KINDS.map(([kind, icon]) => [kind, icon]));
-const LEADING = /^(?:\p{Extended_Pictographic}[\uFE0F\u200D]*)+\s*/u;
-
-/** An entry's title with its emoji. Apothecaria lines bring their own. */
-function headline(e) {
-  const off = state.settings.noIcons?.[e.kind];
-  const own = e.kind === 'apo' && LEADING.test(e.title);
-  if (off) return richText(own ? e.title.replace(LEADING, '') : e.title);
-  return own ? richText(e.title) : `${ICON[e.kind] || '•'} ${richText(e.title)}`;
-}
+export const title = 'Play';
 
 /** The older session on screen, or null for the current one. */
 function openedSession() {
@@ -86,15 +71,9 @@ export function render() {
     ? `<button class="scene-now" data-act="editScene" data-id="${scene.id}">🎬 ${esc(sceneTitle(scene))}</button>
        <button class="primary" data-act="editScene" data-id="${scene.id}" data-end="1">End scene</button>`
     : '<button class="primary" data-act="newScene">＋ Scene</button>'}</div>
+  ${renderHere()}
   ${list}
-  <div class="row note-row">
-    <textarea rows="2" placeholder="${scene ? 'What happened? One line each' : 'Add a note…'}" data-draft="note">${esc(ui.drafts.note || '')}</textarea>
-    <button data-act="addNote">Add</button>
-  </div>
-  <div class="row spread">
-    <button class="link-btn small" data-act="symbols">@ ? -&gt; Lonelog symbols</button>
-    <button class="link-btn small" data-act="complication">🎲 Complication</button>
-  </div>`;
+  ${renderComposer()}`;
 }
 
 // ---------------------------------------------------------------
@@ -149,10 +128,11 @@ function renderEntry(e) {
     ${e.goal ? `<div class="scene-goal">${esc(e.goal)}</div>` : ''}`;
   if (e.kind === 'scene') return `<div class="log-scene">${esc(e.title)}</div>`;
   const vault = obsidianOn();
+  const look = drawLine(e);
   return `
-  <div class="log-entry ${vault && e.sent ? 'sent' : ''} ${e.skip ? 'skipped' : ''}" data-id="${e.id}">
+  <div class="log-entry ${look.cls} ${vault && e.sent ? 'sent' : ''} ${e.skip ? 'skipped' : ''}" style="${esc(look.style)}" data-id="${e.id}">
     <div class="log-head">
-      <button class="line-text" data-act="editLine" data-id="${e.id}">${headline(e)}</button>
+      <button class="line-text" data-act="editLine" data-id="${e.id}">${look.html}</button>
       <span class="log-meta">${time(e.ts)}
         ${e.scene && (vault || e.skip) ? `<button class="icon-btn small" data-act="skipEntry" data-id="${e.id}" aria-label="${e.skip ? 'Put back in the scene note' : 'Leave out of the scene note'}">${e.skip ? '↺' : '⊘'}</button>` : ''}
         <button class="icon-btn small" data-act="copyEntry" data-id="${e.id}" aria-label="Copy">⧉</button>
@@ -180,8 +160,9 @@ function pickBar(entries) {
 function renderPick(e) {
   if (e.kind === 'session') return `<div class="log-session">${esc(e.title)}</div>`;
   const on = ui.logPick.has(e.id);
-  const text = e.kind === 'scene' ? `<b>${esc(e.title)}</b>` : `${headline(e)}${e.body ? `<span class="log-body">${richText(e.body)}</span>` : ''}`;
-  return `<button class="log-entry log-pick ${on ? 'picked' : ''} ${e.scene ? 'in-scene' : ''}" data-act="pickEntry" data-id="${e.id}" aria-pressed="${on}">
+  const look = e.kind === 'scene' ? { cls: '', style: '', html: `<b>${esc(e.title)}</b>` } : drawLine(e);
+  const text = e.kind === 'scene' ? look.html : `<span class="line-text">${look.html}</span>${e.body ? `<span class="log-body">${richText(e.body)}</span>` : ''}`;
+  return `<button class="log-entry log-pick ${look.cls} ${on ? 'picked' : ''} ${e.scene ? 'in-scene' : ''}" style="${esc(look.style)}" data-act="pickEntry" data-id="${e.id}" aria-pressed="${on}">
     <span class="tick">${on ? '☑' : '☐'}</span><span class="pick-text">${text}</span></button>`;
 }
 
@@ -216,7 +197,8 @@ function openMenu() {
     ${canUndo() ? '<button class="wide" data-do="undo">↶ Undo the last delete</button>' : ''}
     <button class="wide" data-do="pick" ${count ? '' : 'disabled'}>☑ Select ${list ? 'sessions' : 'lines'} to delete</button>
     ${s ? '<button class="wide" data-do="rename">✎ Rename this session</button>' : ''}
-    <button class="wide" data-do="icons">🎲 Emojis on or off</button>
+    <button class="wide" data-do="looks">🎨 Colors and emojis</button>
+    <button class="wide" data-do="symbols">@ ? -&gt; Lonelog symbols</button>
     <button class="wide" data-do="backup">⇪ Back up everything <span class="muted small">(${esc(lastBackupText())})</span></button>
     ${s ? `<button class="wide danger" data-do="session">${old ? 'Delete this session' : 'Delete everything in this session'}</button>` : ''}
     <button class="wide danger" data-do="all" ${count ? '' : 'disabled'}>Delete the whole log…</button>`);
@@ -227,7 +209,8 @@ function openMenu() {
     if (act === 'undo') undo();
     if (act === 'pick') { ui.logPick = new Set(); emit(); }
     if (act === 'rename') rename(s.id);
-    if (act === 'icons') openIcons();
+    if (act === 'looks') openLooks();
+    if (act === 'symbols') openSymbols();
     if (act === 'backup') backupNow();
     if (act === 'session') {
       if (!(await askConfirm(`Delete ${old ? `"${s.title}"` : 'everything in this session'}? That's ${plural(linesIn(s), 'line')}.`, 'Delete'))) return;
@@ -252,19 +235,6 @@ function openDeleteAll() {
     closeSheet();
     ui.logSession = null;
     remove(state.log.map((x) => x.id), { fresh: true });
-  });
-}
-
-/** Which kinds of line show their emoji. */
-export function openIcons() {
-  const el = sheet('Emojis in the log', `
-    <p class="muted small">Switch one off to show those lines without it. Applies to every campaign.</p>
-    ${KINDS.map(([kind, icon, name]) => `<label class="toggle"><input type="checkbox" data-kind="${kind}" ${state.settings.noIcons?.[kind] ? '' : 'checked'}> ${icon} ${name}</label>`).join('')}`);
-  el.addEventListener('change', (e) => {
-    const { kind } = e.target.dataset;
-    if (!kind) return;
-    state.settings.noIcons = { ...state.settings.noIcons, [kind]: !e.target.checked };
-    save('settings'); emit();
   });
 }
 
@@ -302,6 +272,7 @@ const shown = () => openedSession()?.entries || currentSession();
 const go = (where) => { ui.logSession = where; ui.logPick = null; if (ui.tab === 'log') document.getElementById('main').scrollTop = 0; emit(); };
 
 export const actions = {
+  ...composerActions,
   logList: () => go('list'),
   logNow: () => go(null),
   openSession: (el) => go(el.dataset.id),
@@ -326,22 +297,9 @@ export const actions = {
     if (!n) toast('Nothing new to send');
   },
   newSession: () => openNewSession(),
-  addNote: () => {
-    const text = (ui.drafts.note || '').trim();
-    if (!text) return;
-    ui.drafts.note = '';
-    // In a scene every line is its own bullet; otherwise keep the note whole.
-    if (openScene()) text.split('\n').map((l) => l.trim()).filter(Boolean).forEach((l) => addLog('note', l));
-    else addLog('note', text);
-    document.querySelector('[data-draft="note"]')?.focus(); // keep the keyboard up for the next line
-    // Phone: the whole screen scrolls, so move down to the new line once it's drawn.
-    if (ui.tab === 'log') setTimeout(() => { const m = document.getElementById('main'); m.scrollTop = m.scrollHeight; }, 50);
-  },
   newScene: () => openStartScene(),
   editScene: (el) => openSceneSheet(el.dataset.id, !!el.dataset.end),
   editLine: (el) => openLineSheet(byId(el.dataset.id)),
-  symbols: () => openSymbols(),
-  complication: () => openComplications(),
   skipEntry: (el) => {
     const e = byId(el.dataset.id);
     updateEntry(e.id, { skip: !e.skip });

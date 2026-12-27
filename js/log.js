@@ -8,6 +8,7 @@
 //     title — one-line summary, e.g. "2d6+1 → 9"
 //     body  — Markdown details (can be empty)
 //     sent  — true once it has been sent to Obsidian
+// A line you typed is a 'note'; its mode, who and name are in voices.js.
 //
 // In a scene (v0.8.3) an entry also has:
 //     scene — id of the scene entry it belongs to
@@ -15,7 +16,8 @@
 //     skip  — true = left out of the scene note, still in the log
 //
 // A 'scene' entry is the heading of a scene. Scenes made since v0.8.3
-// also carry { n, place, goal, next, diary, open, nextSent, diarySent }.
+// also carry { n, place, goal, next, diary, open, nextSent, diarySent },
+// and since v0.8.24 here: keys of the people in the scene.
 // Older ones only have a title and stay plain dividers.
 //
 // A 'session' entry is a divider: "the current session" means
@@ -28,7 +30,8 @@
 import { state, save, emit, activeCampaign } from './state.js';
 import { logURI, go } from './obsidian.js';
 import { uid } from './rng.js';
-import { sceneHeading, lonelogBody } from './lonelog.js';
+import { sceneHeading, lonelogBody, modeLine } from './lonelog.js';
+import { voiceOf, parse, person, players, unquote } from './voices.js';
 
 /**
  * Add an entry to the log. Returns the entry. While a scene is open,
@@ -45,6 +48,19 @@ export function addLog(kind, title, body = '', story) {
   save('log');
   emit();
   return entry;
+}
+
+/**
+ * Add a line typed in one of the modes of the text box.
+ * Lonelog symbols win over the mode, so "=> …" is a result in any of them.
+ *   who: key of the speaker, or of the one who acts
+ */
+export function addTyped(mode, text, who = '') {
+  if (mode === 'story' || parse(text).kind !== 'story') return addLog('note', text);
+  const e = addLog('note', mode === 'say' ? unquote(text) : text);
+  e.mode = mode;
+  if (who) { e.who = who; e.name = person(who)?.name || ''; addHere(who); }
+  return e;
 }
 
 /**
@@ -124,8 +140,10 @@ const nextNumber = () => currentSession().reduce((n, e) => (isScene(e) ? Math.ma
 export function startScene({ place = '', goal = '' }) {
   endScene();
   const n = nextNumber();
+  // Your characters come along from the last scene. NPCs may not.
+  const here = (lastScene()?.here || []).filter((k) => !k.startsWith('npc:'));
   const s = addLog('scene', '');
-  Object.assign(s, { n, place: place.trim(), goal: goal.trim(), next: '', diary: '', open: true });
+  Object.assign(s, { n, place: place.trim(), goal: goal.trim(), next: '', diary: '', open: true, here });
   s.title = sceneTitle(s);
   return s;
 }
@@ -146,7 +164,20 @@ export function reopenScene(id) {
   save('log'); emit();
 }
 
-/** Change place, goal, next or diary. */
+/** Who is in the open scene. Whoever speaks or acts joins by themselves. */
+export const hereNow = () => (openScene()?.here || [])
+  // "Me" steps aside once you have a character with a name.
+  .filter((k) => person(k) && (k.startsWith('npc:') || k.startsWith('pc:') || players().some((p) => p.key === k)));
+export function addHere(key) {
+  const s = openScene();
+  if (s && !s.here?.includes(key)) updateScene(s.id, { here: [...(s.here || []), key] });
+}
+export function removeHere(key) {
+  const s = openScene();
+  if (s) updateScene(s.id, { here: (s.here || []).filter((k) => k !== key) });
+}
+
+/** Change place, goal, next, diary or who is here. */
 export function updateScene(id, changes) {
   const s = sceneById(id);
   if (!s) return;
@@ -276,7 +307,7 @@ function sceneMarkdown(scene, entries, onlyNew) {
   const continued = !hasHeading || (onlyNew && scene.sent);
   const out = [sceneHeading(scene, continued)];
   if (!continued && scene.goal) out[0] += `\n${scene.goal.includes('*') ? scene.goal : `*${scene.goal}*`}`;
-  const body = lonelogBody(entries.filter((e) => e !== scene && !e.skip), storyOf);
+  const body = lonelogBody(entries.filter((e) => e !== scene && !e.skip), storyOf, voiceOf);
   if (body) out.push(body);
   if (hasHeading) {
     if (scene.next && !(onlyNew && scene.next === scene.nextSent)) out.push(`**Next:** ${scene.next}`);
@@ -305,6 +336,10 @@ export function toMarkdown(entries, { onlyNew = false, single = false } = {}) {
     }
     if (e.kind === 'session') { out.push(`## ${e.title}`); continue; }
     if (e.kind === 'scene') { out.push(`### ${e.title}`); continue; }
+    if (e.kind === 'note' && e.mode) {
+      out.push(single ? Object.values(modeLine(e, voiceOf(e)))[0] : lonelogBody([e], storyOf, voiceOf));
+      continue;
+    }
     if (e.kind === 'note') { out.push(e.title + (e.body ? `\n${e.body}` : '')); continue; }
     if (style === 'callout') {
       const lines = [`> [!${CALLOUT[e.kind] || 'note'}] ${e.title}`];

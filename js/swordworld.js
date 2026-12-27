@@ -95,6 +95,7 @@ export function removePc(id) {
 export function copyPc(c) {
   const p = play();
   const twin = { ...structuredClone(c), id: uid(), name: `${c.name} (copy)` };
+  delete twin.auto; // a color of its own in the log
   if (twin.build) delete twin.build.sentAt;
   p.pcs.splice(p.pcs.indexOf(c) + 1, 0, twin);
   p.active = twin.id;

@@ -222,7 +222,6 @@ ul.list li span { flex: 1; }
 .log-body { color: var(--muted); margin-top: 4px; font-size: 0.85rem; }
 .log-session { font-weight: 700; color: var(--accent); margin: 14px 0 6px; }
 .log-scene { font-weight: 600; margin: 10px 0 4px; border-bottom: 1px solid var(--line); }
-.note-row { margin-top: 8px; }
 .scene-bar { display: flex; gap: 6px; margin-bottom: 8px; }
 .scene-bar button { flex: 1; min-width: 0; }
 .scene-bar .scene-now { flex: 2; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -248,6 +247,66 @@ ul.list li span { flex: 1; }
 .symbols td { padding: 5px 8px 5px 0; vertical-align: top; }
 .symbols td:first-child { white-space: nowrap; font-family: ui-monospace, monospace; color: var(--accent); }
 .sheet-body textarea { width: 100%; }
+
+/* The kind of a line: the shape of its bar. The color comes from voices.js (v0.8.24) */
+.log-entry { position: relative; padding-left: 18px; }
+.log-entry::before { content: ""; position: absolute; left: 6px; top: 7px; bottom: 7px; width: 5px; border-radius: 3px; color: var(--bar, var(--muted)); background: currentColor; }
+.log-entry .line-text { color: var(--ink, inherit); overflow-wrap: anywhere; }
+.log-entry .who { font-weight: 700; }
+.k-do::before { background: linear-gradient(90deg, currentColor 0 2px, transparent 2px 4px, currentColor 4px 6px); width: 6px; border-radius: 0; }
+.k-mythic::before { background: radial-gradient(circle at center, currentColor 2.2px, transparent 2.6px) center top / 5px 8px repeat-y; border-radius: 0; }
+.k-result::before { background: repeating-linear-gradient(135deg, currentColor 0 3px, transparent 3px 6px); border-radius: 0; }
+.k-note::before { width: 1px; left: 8px; }
+.k-dice::before { background: repeating-linear-gradient(currentColor 0 6px, transparent 6px 10px); width: 4px; border-radius: 0; }
+.k-table::before, .k-card::before, .k-tarot::before { background: repeating-linear-gradient(currentColor 0 12px, transparent 12px 15px, currentColor 15px 18px, transparent 18px 21px); width: 4px; border-radius: 0; }
+.k-npc::before, .k-track::before, .k-apo::before { width: 2px; left: 8px; }
+.log-entry.k-story { background: none; border-color: transparent; padding-left: 10px; }
+.k-story::before, .log-pick.k-story::before { display: none; }
+.log-entry.log-pick:not([class*="k-"])::before { display: none; }
+
+/* The text box: modes, who speaks, who is here (v0.8.24) */
+.composer { margin-top: 6px; }
+/* Text you write looks like text. At 16px iOS doesn't zoom in when you tap the box. */
+.composer textarea, #line-text { font: inherit; }
+.composer .row { margin: 6px 0 0; }
+.modes { display: flex; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 2px; }
+.modes button { flex: 1 1 auto; border: 0; background: none; min-height: 36px; padding: 0 4px; font-size: 0.88rem; border-radius: 8px; color: var(--muted); }
+.modes button.on { background: var(--panel-2); color: var(--text); font-weight: 600; box-shadow: inset 0 -2px var(--accent); }
+.here-row { display: flex; align-items: center; gap: 6px; overflow-x: auto; margin: 6px 0 0; scrollbar-width: none; }
+.here-row::-webkit-scrollbar { display: none; }
+.here-row > * { flex: none; }
+.scene-bar + .here-row { margin: 0 0 8px; }
+.who-chip { color: var(--ink, inherit); }
+.who-chip.on { border-color: var(--ink, var(--accent)); box-shadow: inset 0 0 0 1px var(--ink, var(--accent)); font-weight: 600; }
+.note-row .quick { font-size: 1.3rem; min-width: 40px; padding: 4px; }
+.odds-row .muted { white-space: nowrap; }
+.people-row { justify-content: space-between; }
+.people-row .who-chip { min-height: 42px; }
+.new-person { flex-wrap: wrap; }
+.new-person[hidden] { display: none; }
+.quick-weapon { margin: 4px 0; }
+#quick-result .log-entry { font-size: 1rem; margin-top: 8px; background: var(--panel-2); }
+
+/* Colors and emojis */
+.look-row { display: block; width: 100%; background: none; border: 0; padding: 2px 0; text-align: left; }
+.look-row .log-entry, .look-sample .log-entry { display: block; margin: 2px 0 4px; }
+.look-sample { position: sticky; top: -4px; background: var(--panel); padding: 8px 0 4px; z-index: 1; }
+.look-sample .log-entry { font-size: 1.05rem; background: var(--panel-2); }
+.swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.swatch { height: 42px; border: 3px solid transparent; }
+.swatch.on { border-color: var(--text); }
+input[type=color] { width: 56px; height: 42px; padding: 2px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
+input[type=color].on { border-color: var(--text); }
+
+/* Play over the full width of an iPad */
+@media (min-width: 900px) {
+  #app.full { grid-template-columns: 92px minmax(0, 1fr); grid-template-areas: "nav top" "nav main"; }
+  #app.full #side-log { display: none; }
+  #nav { overflow-y: auto; }
+  #main.log-main { padding: 12px max(20px, calc((100% - 1100px) / 2)) 12px; }
+  #main.log-main .log-entry { font-size: 1.05rem; }
+  #main.log-main .log-body { font-size: 0.92rem; }
+}
 
 /* sheets (pop-up panels) */
 .sheet-wrap {
@@ -415,12 +474,12 @@ ul.list li span { flex: 1; }
 
 .symbols + p, .symbols ~ .send-preview { max-height: none; }
 /* Phone: the note box stays in reach however long the log gets. */
-@media (max-width: 899px) { #main .note-row { position: sticky; bottom: 0; background: var(--bg); padding: 8px 0; z-index: 1; } }
-/* On a screen that is tall enough, only the entries scroll (v0.8.22) */
-@media (max-width: 899px) and (min-height: 600px) {
+@media (max-width: 899px) { #main .composer { position: sticky; bottom: 0; background: var(--bg); padding: 6px 0; z-index: 1; } }
+/* On a screen that is tall enough, only the entries scroll (v0.8.22). Wide screens always do that. */
+@media (min-height: 600px), (min-width: 900px) {
   #main.log-main { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 8px; }
   #main.log-main .log-entries { flex: 1; min-height: 0; overflow-y: auto; }
-  #main.log-main .note-row { margin-top: 0; }
+  #main.log-main .composer { padding-bottom: 0; }
 }
 
 /* ---------- Sword World character builder (v0.8.6) ---------- */

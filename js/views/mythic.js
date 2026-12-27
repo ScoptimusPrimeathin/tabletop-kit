@@ -46,8 +46,7 @@ function renderSetupNotice() {
 // ---------------------------------------------------------------
 function renderPlay() {
   const labels = M.oddsLabels();
-  const mid = labels.find((l) => /50/.test(l)) || labels[Math.floor(labels.length / 2)];
-  const odds = ui.drafts.odds && (labels.includes(ui.drafts.odds) || ui.drafts.odds === '%') ? ui.drafts.odds : (mid ?? '%');
+  const odds = pickedOdds(ui.drafts.odds);
   const kind = ui.drafts.fateKind || 'normal';
   const due = M.keyedDue();
   const opts = M.meaningOptions();
@@ -118,6 +117,60 @@ export function testNewScene(name, goal = '') {
   if (r.keyedHits.length) story += `\nKeyed scene due: ${r.keyedHits.map((k) => k.name).join(', ')}`;
   if (r.flashpoint) story += `\nFlashpoint: ${M.eventText(r.flashpoint)}`;
   addLog('mythic', `Scene test: **${r.result}**`, `d10 ${r.roll} vs Chaos ${r.chaos}${story}`, story);
+}
+
+/** The odds in the middle of the list, usually 50/50. */
+const middleOdds = (labels) => labels.find((l) => /50/.test(l)) || labels[Math.floor(labels.length / 2)];
+/** The odds you picked, or 50/50. '%' = your own chance. */
+export function pickedOdds(pick) {
+  const labels = M.oddsLabels();
+  return pick && (labels.includes(pick) || pick === '%') ? pick : (middleOdds(labels) ?? '%');
+}
+
+/** Ask a fate question and log it (also used by the Log's text box). Returns true if it was asked. */
+export function askQuestion(kind, question, oddsPick, customPct) {
+  if (kind === 'discovery') {
+    if (!M.activeTrack()) return void toast('Start a Thread Progress Track first (Thread tab)');
+    if (s().noDiscovery) return void toast('Dead end: no more Discovery Checks this scene');
+  }
+  const labels = M.oddsLabels();
+  const mid = middleOdds(labels);
+  let odds = pickedOdds(oddsPick);
+  // Discovery odds can't be worse than 50/50.
+  if (kind === 'discovery' && odds !== '%' && labels.indexOf(odds) > labels.indexOf(mid) && /50/.test(mid || '')) {
+    // Labels are listed best-first in most pastes; if the chosen one sits after 50/50, use 50/50.
+    odds = mid;
+  }
+  const pct = Math.max(1, Math.min(99, parseInt(customPct ?? 50, 10) || 50));
+  const r = M.askFate(odds === '%' ? null : odds, kind === 'discovery' ? Math.max(pct, 50) : pct);
+  const res = { type: 'fate', kind, question, ...r };
+
+  let extra = '';
+  if (kind === 'discovery') {
+    const rolls = r.answer === 'Exceptional Yes' ? 2 : r.answer === 'Yes' ? 1 : 0;
+    if (r.answer === 'Exceptional No') { s().noDiscovery = true; save('mythic'); }
+    if (rolls && !visibleTables().find((t) => t.id === s().discoveryTable)) toast('Set a Thread Discovery Check table in setup');
+    res.discovery = [];
+    for (let i = 0; i < rolls; i++) {
+      const d = M.discoveryRoll();
+      if (!d) break;
+      res.discovery.push(d);
+      const pts = M.discoveryPoints(d.text);
+      if (pts) {
+        const p = M.addProgress(pts, /flashpoint/i.test(d.text) ? 'flashpoint' : 'progress', true);
+        if (p?.flashpoint) res.event = p.flashpoint;
+      }
+    }
+    extra = res.discovery.map((d) => `\nDiscovery (d10 ${d.d10} + ${d.points} = ${d.total}): ${d.text}\n${M.meaningText(d.meaning)}`).join('');
+  }
+  show(res);
+  const label = kind === 'npc' ? 'NPC: ' : kind === 'discovery' ? 'Discovery: ' : '';
+  let body = M.fateDetail(r);
+  if (kind !== 'normal') body += `\n${M.INTERPRET[kind][r.answer]}`;
+  body += extra;
+  const event = res.event ? `\n**Random event**\n${M.eventText(res.event)}` : '';
+  addLog('mythic', `${label}${question ? question + ' ' : ''}**${r.answer}**`, body + event, extra + event);
+  return true;
 }
 
 // ---------------------------------------------------------------
@@ -400,50 +453,8 @@ export const actions = {
   fateKind: (el) => { ui.drafts.fateKind = el.dataset.kind; emit(); },
 
   ask: () => {
-    const kind = ui.drafts.fateKind || 'normal';
-    if (kind === 'discovery') {
-      if (!M.activeTrack()) return toast('Start a Thread Progress Track first (Thread tab)');
-      if (s().noDiscovery) return toast('Dead end: no more Discovery Checks this scene');
-    }
-    const labels = M.oddsLabels();
-    const mid = labels.find((l) => /50/.test(l)) || labels[Math.floor(labels.length / 2)];
-    let odds = ui.drafts.odds && (labels.includes(ui.drafts.odds) || ui.drafts.odds === '%') ? ui.drafts.odds : (mid ?? '%');
-    // Discovery odds can't be worse than 50/50.
-    if (kind === 'discovery' && odds !== '%' && labels.indexOf(odds) > labels.indexOf(mid) && /50/.test(mid || '')) {
-      // Labels are listed best-first in most pastes; if the chosen one sits after 50/50, use 50/50.
-      odds = mid;
-    }
-    const pct = Math.max(1, Math.min(99, parseInt(ui.drafts.customPct ?? 50, 10) || 50));
-    const r = M.askFate(odds === '%' ? null : odds, kind === 'discovery' ? Math.max(pct, 50) : pct);
-    const question = (ui.drafts.fateQ || '').trim();
-    const res = { type: 'fate', kind, question, ...r };
-
-    let extra = '';
-    if (kind === 'discovery') {
-      const rolls = r.answer === 'Exceptional Yes' ? 2 : r.answer === 'Yes' ? 1 : 0;
-      if (r.answer === 'Exceptional No') { s().noDiscovery = true; save('mythic'); }
-      if (rolls && !visibleTables().find((t) => t.id === s().discoveryTable)) toast('Set a Thread Discovery Check table in setup');
-      res.discovery = [];
-      for (let i = 0; i < rolls; i++) {
-        const d = M.discoveryRoll();
-        if (!d) break;
-        res.discovery.push(d);
-        const pts = M.discoveryPoints(d.text);
-        if (pts) {
-          const p = M.addProgress(pts, /flashpoint/i.test(d.text) ? 'flashpoint' : 'progress', true);
-          if (p?.flashpoint) res.event = p.flashpoint;
-        }
-      }
-      extra = res.discovery.map((d) => `\nDiscovery (d10 ${d.d10} + ${d.points} = ${d.total}): ${d.text}\n${M.meaningText(d.meaning)}`).join('');
-    }
-    show(res);
-    ui.drafts.fateQ = '';
-    const label = kind === 'npc' ? 'NPC: ' : kind === 'discovery' ? 'Discovery: ' : '';
-    let body = M.fateDetail(r);
-    if (kind !== 'normal') body += `\n${M.INTERPRET[kind][r.answer]}`;
-    body += extra;
-    const event = res.event ? `\n**Random event**\n${M.eventText(res.event)}` : '';
-    addLog('mythic', `${label}${question ? question + ' ' : ''}**${r.answer}**`, body + event, extra + event);
+    const asked = askQuestion(ui.drafts.fateKind || 'normal', (ui.drafts.fateQ || '').trim(), ui.drafts.odds, ui.drafts.customPct);
+    if (asked) ui.drafts.fateQ = '';
   },
 
   testScene: () => {

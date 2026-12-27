@@ -77,6 +77,9 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/mythic.js` | Mythic 2e procedures only. The book's tables are pasted in by the user |
 | `js/log.js` | Session log, sessions, scenes, deleting with Undo, backup reminder, Markdown export, what still needs sending |
 | `js/lonelog.js` | Log entries and typed lines → Lonelog notation for scene notes |
+| `js/voices.js` | Who speaks, what kind of line it is, colors and emojis |
+| `js/views/composer.js` | The log's text box: modes, speaker, who's here, quick rolls |
+| `js/views/looks.js` | Draws a log line; pop-ups for colors, emojis and choosing people |
 | `js/views/scenes.js` | Scene pop-ups: start, edit/end/send, edit a note, Lonelog symbol reminder |
 | `js/ui.js` | Helpers: escaping, toast, clipboard, file save/open, sheets |
 | `js/data/tarot.js` | 78 cards, original plain-English meanings, spreads, reading guide |
@@ -591,6 +594,21 @@ Scott chose to keep the whole journal in the app. First of five releases (next: 
 - **`SW.party()`** = characters that aren't archived. Use it for lists on screen; `play().pcs` has everyone, for lookups by id.
 - **Gear:** a worn item is always one of its stack (`splitWorn()`), so several Fairy Tamer's Gems can each have a place. Taking one off stacks it again.
   Weapons aren't split by themselves, because thrown weapons are used as a stack; "Separate one" does it by hand.
+
+## v0.8.24 — Writing in the log: modes, speakers, colors
+Second of the five journal releases. The log tab is now called **Play**; on an iPad it uses the full width, and beside other tabs the log is still a side panel.
+- **Data (per campaign):** `state.voice` = `{ mode, who, doer, cast }` (`cast` = characters you add in games without sheets); `color`, `icon` and `auto` on an NPC,
+  a Sword World character or a cast member; `here` on a scene (who is in it).
+- **Data (global):** `settings.looks` = `{ kind: { color, icon } }`. `noIcons` stays the switch that hides emojis; an old "Your notes" switch now also covers Do, Say, Story and Result.
+- **Typed lines** are still entries of kind `note`, with `mode`, `who` and `name` (see `js/voices.js`). Without a mode, `parse()` reads the Lonelog symbols, so nothing had to be converted
+  and older lines copy exactly as before. A Story line is saved without a mode. A typed symbol wins over the mode.
+- **Colors are never stored on a line.** `lineOf()` finds the speaker and `lookOf()` the color, so a change also recolors old lines, including typed ones like `Marta: "Hi"`.
+  `readable()` changes the shade until its contrast is 4.5 in the current theme. `auto` is the color someone gets until you choose one.
+- **Bars** show the kind by their shape (`.k-<kind>` in `app.css`), whatever the color.
+- **Ask** uses `askQuestion()` in `views/mythic.js`, the same as the Mythic screen. "Don't roll" only writes the question.
+- **Lonelog:** `@ …`, or `@(Fae) …` when someone is named; `PC: "…"` with one character and `PC (Fae): "…"` with several; `N (Marta): "…"`; `? …`; `=> …`; `(note: …)`.
+- **Who's here:** whoever speaks or acts joins the open scene. A new scene starts with your characters from the last one, without the NPCs.
+- **Quick rolls** (🎲) roll without target numbers, Evasion or Defense. The Rolls screen has those.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.
