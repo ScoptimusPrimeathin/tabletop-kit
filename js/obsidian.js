@@ -17,7 +17,7 @@
 
 import { state, save, emit, activeCampaign } from './state.js';
 import { attitudeName, relationshipOf, inMythic } from './npcs.js';
-import { hasAbout, read, groupsFor, summary } from './people.js';
+import { hasAbout, read, groupsFor, summary, LABELED } from './people.js';
 import { creedText } from './swstory.js';
 import { ensureKc, limits } from './keepingcontact.js';
 import { levelName } from './data/keepingcontact.js';
@@ -122,8 +122,8 @@ export const factionPath = (f) => `${cleanPath(vault().factionFolder) || 'Factio
 function aboutNote(who, level) {
   if (!hasAbout(who)) return [];
   const v = read(who);
-  const parts = groupsFor(who).slice(1).map(([name, lines]) => [name, lines.filter(([k]) => v[k]).map(([k]) => v[k]).join('; ')]).filter(([, t]) => t);
-  const basics = who.type === 'npc' ? [v.gender, v.age, v.species].filter(Boolean).join(', ') : '';
+  const parts = groupsFor(who).slice(1).map(([name, lines]) => [name, lines.filter(([k]) => v[k]).map(([k, label]) => (LABELED.has(name) ? `${label}: ${v[k]}` : v[k])).join('; ')]).filter(([, t]) => t);
+  const basics = who.type === 'npc' ? [v.gender, v.age, v.species, v.origin && `from ${v.origin}`].filter(Boolean).join(', ') : v.origin ? `from ${v.origin}` : '';
   return [`${level} Looks and personality`, summary(v), '', ...(basics ? [`- **Basics:** ${basics}`] : []), ...parts.map(([name, t]) => `- **${name}:** ${t}`), ''];
 }
 

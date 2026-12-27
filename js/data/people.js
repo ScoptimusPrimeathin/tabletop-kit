@@ -534,10 +534,473 @@ const EXTRA = {
   species: ' With Sword World switched on, your imported races are used instead.',
 };
 
-const PEOPLE_TABLES = TABLES.map(([key, name, entries]) => ({
+const asTables = (list) => list.map(([key, name, entries]) => ({
   id: `people-${key}`, name, folder: 'General/People', die: 'auto', campaign: null, entries,
   notes: `Used by the character generator.${EXTRA[key] || ''} Comes with Tabletop Kit. Edit it as you like.`,
 }));
+const PEOPLE_TABLES = asTables(TABLES);
+
+// The deeper lines (v0.8.26)
+const MORE = [
+  ['origin', 'Origins', rows(`
+    a fishing village on a cold coast
+    a farm half a day from anywhere
+    the poor quarter of a big city
+    a street of craftspeople
+    a mining town that has seen better days
+    a mountain pass with one inn
+    a river barge, never long in one place
+    a caravan
+    a village in the deep woods
+    a wealthy house in the city
+    a temple that takes in children
+    a garrison town near the border
+    a harbor full of foreign sailors
+    a village that no longer exists
+    an island with more sheep than people
+    the rooms above a tavern
+    a mill outside a small town
+    a country far away, rarely mentioned
+    the edge of old ruins
+    a town famous for one thing only`)],
+  ['clothes', 'Clothes', rows(`
+    plain work clothes, neatly mended
+    a long coat with too many pockets
+    bright colors that don't quite match
+    travel clothes, dusty up to the knees
+    good clothes that went out of fashion years ago
+    everything in black
+    an apron that never seems to come off
+    a uniform with the badges removed
+    layers of shawls and scarves
+    simple clothes of very good cloth
+    borrowed clothes, a size too large
+    old armor parts worn as everyday clothing
+    sturdy boots, and little care for the rest
+    embroidered sleeves, clearly handmade
+    a hooded cloak, even indoors
+    a fur collar in every season
+    spotless clothes, somehow, on any road
+    patches from other clothes, worn with pride
+    a wide hat and a faded vest
+    festival clothes on an ordinary day
+    a leather coat with burn marks
+    sleeves rolled up, always ready to work`)],
+  ['adorn', 'Tattoos, Piercings and Scars', rows(`
+    a small tattoo of a bird behind the ear
+    a tattoo of a ship on the forearm
+    a line of dots tattooed on the fingers
+    a tattoo in a language few can read
+    an old tattoo, badly covered by a new one
+    a guild sign tattooed on the wrist
+    several rings in one ear
+    a small stud in the nose
+    a single silver earring
+    a ring through the eyebrow
+    a bone pin through the earlobe
+    a thin scar through one eyebrow
+    a scar along the jaw
+    rope scars around the wrists
+    claw marks across one shoulder
+    an old burn on the neck
+    a bite scar on the forearm
+    a scar on the chin from a childhood fall
+    a dueling scar on the cheek
+    painted nails, slightly chipped
+    dark paint around the eyes
+    painted lips, never without them`)],
+  ['scent', 'Scents', rows(`
+    wood smoke
+    lavender
+    horses
+    fresh bread
+    old paper and ink
+    the sea
+    pipe tobacco
+    wet earth
+    soap
+    medicinal herbs
+    oil and metal
+    oranges
+    incense
+    leather
+    cheap wine
+    pine needles
+    cinnamon
+    nothing at all, strangely`)],
+  ['carry', 'Things They Always Carry', rows(`
+    a letter, folded and unfolded many times
+    a pocketknife from a grandparent
+    a set of dice with worn corners
+    a small sewing kit
+    a flask, not always filled with what it seems
+    a notebook full of sketches
+    a whistle on a string
+    dried fruit, happily shared
+    a key to a house that is gone
+    a lucky coin from abroad
+    a deck of cards with one missing
+    a tiny portrait
+    a walking stick with notches
+    a piece of chalk
+    a book, always the same one
+    candle stubs
+    a child's toy
+    a bundle of herbs against bad luck
+    a map with places crossed out
+    a spoon carved by hand
+    a length of good rope
+    a broken watch`)],
+  ['mood', 'Usual Moods', rows(`
+    cheerful, even in the rain
+    calm and hard to surprise
+    restless, always on the way to something
+    a little sad, but good at hiding it
+    grumpy until the first meal
+    dreamy and easily distracted
+    tense, as if waiting for bad news
+    content with small things
+    serious, with a rare and lovely laugh
+    curious about everything
+    tired, but friendly
+    playful, seldom quite serious
+    quietly angry about something old
+    hopeful against all evidence
+    bored, and looking for trouble
+    different every hour`)],
+  ['stress', 'Under Pressure', rows(`
+    goes very quiet
+    starts giving orders
+    makes jokes, worse and worse ones
+    gets angry at the nearest person
+    becomes strangely calm
+    looks for a way out first
+    takes care of everyone else
+    freezes, then acts too late
+    argues about details
+    does something reckless
+    prays, or something like it
+    blames only one person: the one in the mirror
+    sticks to the plan, whatever happens
+    asks others what to do
+    cleans, sorts or repairs something
+    pretends that nothing is wrong
+    fights harder than anyone expects
+    cries first, then gets it done`)],
+  ['stranger', 'With Strangers', rows(`
+    talks to anyone as if to an old friend
+    polite, and nothing more
+    asks a lot and tells little
+    suspicious until proven otherwise
+    shy at first, then hard to stop
+    tries to impress
+    offers a drink or a seat right away
+    stays near the door
+    judges by the state of the shoes
+    lets others do the talking
+    tests people with small lies
+    tries to sell something
+    helpful, but expects a favor in return
+    stares a moment too long
+    gives everyone a nickname
+    warms up as soon as music or food is involved`)],
+  ['value', 'What Matters Most', rows(`
+    family, before anything else
+    keeping a promise
+    freedom to come and go
+    being respected
+    a full table and a safe roof
+    the truth, even when it hurts
+    money, because it was missing once
+    old traditions
+    learning something new every day
+    doing the work well
+    loyalty to friends
+    the weak, who have nobody else
+    peace and quiet
+    faith
+    winning
+    beauty in everyday things
+    justice, or at least revenge
+    being remembered
+    the place called home
+    a good story`)],
+  ['hobby', 'Hobbies', rows(`
+    carving small animals out of wood
+    fishing, mostly without catching anything
+    collecting songs from every town
+    growing vegetables in odd places
+    playing cards for tiny stakes
+    writing bad poems
+    cooking for far too many people
+    collecting buttons
+    stargazing
+    dancing at every festival
+    keeping bees
+    repairing old tools
+    knitting on the road
+    telling ghost stories
+    drawing maps of familiar places
+    brewing beer, with mixed results
+    training a pet to do tricks
+    pressing flowers in a book
+    long walks before dawn
+    playing an instrument, loudly
+    betting on races
+    learning words of other languages
+    board games, taken very seriously
+    making candles
+    swimming in any weather
+    reading everything, even old bills`)],
+  ['thing', 'Likes and Dislikes', rows(`
+    thunderstorms
+    crowded markets
+    early mornings
+    small children
+    dogs
+    cats
+    horses
+    magic
+    priests and temples
+    the smell of the sea
+    snow
+    long speeches
+    surprises
+    being touched
+    singing in company
+    strong drink
+    sweet food
+    spicy food
+    fish
+    heights
+    deep water
+    silence
+    gossip
+    nobles
+    soldiers
+    gambling
+    strict rules
+    insects
+    birds
+    old ruins
+    compliments
+    bright colors
+    hot baths
+    sleeping outdoors
+    haggling
+    ghost stories
+    festivals
+    hard physical work
+    cold weather
+    summer heat`)],
+  ['food', 'Favorite Food and Drink', rows(`
+    honey cakes
+    strong black tea
+    grilled fish with lemon
+    onion soup with old bread
+    sour apples
+    smoked cheese
+    spiced wine
+    mutton stew
+    roasted chestnuts
+    pickled anything
+    fresh milk
+    dumplings from one particular stall
+    dark beer
+    berries straight from the bush
+    fried dough with sugar
+    porridge, to everyone's surprise
+    very hot peppers
+    a family recipe nobody else likes
+    eggs, in every form
+    mushrooms picked in the forest`)],
+  ['color', 'Favorite Colors', rows(`
+    deep red
+    sea green
+    sky blue
+    sunny yellow
+    violet
+    forest green
+    midnight blue
+    warm orange
+    pure white
+    black
+    silver grey
+    rust brown
+    pale pink
+    gold
+    turquoise
+    the color of old wine`)],
+  ['talent', 'Talents', rows(`
+    remembers every face
+    can cook with almost nothing
+    reads people well
+    good with animals
+    whistles like a bird
+    never gets lost
+    can sleep anywhere
+    throws with great aim
+    draws a good likeness
+    knows a remedy for most small pains
+    picks simple locks
+    imitates voices
+    sings beautifully
+    does sums faster than any merchant
+    climbs like a squirrel
+    repairs whatever is broken
+    knows when it will rain
+    tells stories that hold a whole room
+    knows old laws and customs
+    finds the best price in any town
+    stays on any horse
+    moves without a sound`)],
+  ['inept', 'Hopeless At', rows(`
+    keeping a secret
+    cooking
+    directions
+    telling a joke
+    lying
+    dancing
+    being on time
+    saving money
+    handwriting
+    staying awake on watch
+    singing, but does it anyway
+    remembering names
+    swimming
+    apologizing
+    sitting still
+    anything with animals
+    accepting help
+    packing light
+    saying goodbye
+    losing a game
+    noticing when someone is flirting
+    knots`)],
+  ['family', 'Family', rows(`
+    many brothers and sisters, all louder
+    an only child, much spoiled
+    raised by grandparents
+    one parent, never spoken about
+    a twin who chose another life
+    a famous relative, hard to live up to
+    no family left
+    a big family that writes too many letters
+    adopted, and proud of it
+    parents who still think it's just a phase
+    an older sibling who did everything first
+    a younger sibling to look after
+    family by choice, not by blood
+    a family feud, three generations old
+    an aunt who knows everybody
+    never knew either parent
+    a sibling on the wrong side of the law
+    a large house, and little warmth in it
+    parents who run a small business together
+    a relative who disappeared`)],
+  ['youth', 'Childhood', rows(`
+    happy, and over too soon
+    worked from an early age
+    moved from town to town
+    sick for years, and read a lot
+    always in trouble
+    strictly raised, with lessons every day
+    ran wild with the other children
+    lonely, with one imaginary friend
+    spent mostly in the kitchen
+    marked by a hungry winter
+    learned a trade in a workshop
+    hid a talent from everyone
+    raised on stories of heroes
+    looked after the animals
+    ran away once and came back
+    was the best at school, and disliked for it
+    grew up in a time of war
+    served in a noble house
+    lived among another people
+    nobody asks, and it's never explained`)],
+  ['event', 'Turning Points', rows(`
+    survived a shipwreck
+    was saved by a stranger
+    lost everything in a fire
+    found something in the woods better left alone
+    won a contest nobody expected
+    was accused of a crime, wrongly
+    was accused of a crime, rightly
+    left someone at the altar
+    saw a monster and wasn't believed
+    inherited a debt
+    broke a promise to a dying friend
+    met a hero and was disappointed
+    spent a year in prison
+    healed from an illness that kills most people
+    walked away from a comfortable life
+    let someone escape
+    was chosen for something, then forgotten
+    lost a close friend on the road
+    had a dream that came true
+    stood up to someone powerful
+    found out that a parent had lied
+    got lost for weeks, and came back changed`)],
+  ['love', 'Romance', rows(`
+    happily single
+    married, and glad of it
+    married, mostly by letter
+    in love with a friend, who has no idea
+    heartbroken, and claims to be over it
+    widowed
+    engaged, and not in a hurry
+    falls in love in every town
+    separated, but on good terms
+    separated, and never mention it
+    has a secret admirer
+    writes to someone far away
+    not interested, thank you
+    promised to someone by the family
+    in love with someone from the wrong side
+    too busy for that
+    newly in love and unbearable about it
+    waiting for someone to come back`)],
+  ['home', 'Homes', rows(`
+    a rented room above a shop
+    a small house, full of plants
+    a house shared with too many relatives
+    wherever the road ends that day
+    a boat that leaks a little
+    a room at the workplace
+    a fine house, half of it unused
+    a tent outside the walls
+    an attic with a good view
+    a cottage at the edge of the woods
+    a cellar that floods in spring
+    a corner of a friend's kitchen
+    a room in a temple
+    barracks, with a bed by the window
+    an old tower nobody else wanted
+    a tidy little house where nothing may be moved`)],
+  ['fame', 'Reputations', rows(`
+    always pays back a debt
+    never pays back a debt
+    the one to ask when something is lost
+    said to bring bad luck
+    well liked, though nobody knows why
+    a troublemaker
+    trusted by the children of the neighborhood
+    said to be richer than it looks
+    known for one embarrassing evening
+    a hero in one small village
+    hard, but fair
+    someone who knows the right people
+    thought to be a spy
+    the best in the trade, on a good day
+    hardly known at all
+    known under another name elsewhere
+    a gossip
+    honest to a fault
+    someone who should have retired long ago
+    blamed for something that was never proven`)],
+];
+const MORE_TABLES = asTables(MORE);
 
 // What shows that someone is of this people. The column is the name of
 // the race. Only the looks, in our own words.
@@ -643,4 +1106,4 @@ const SW_TABLES = [{
   notes: 'What shows that someone is of this race. Used by the character generator. Written for Tabletop Kit. Edit it as you like.',
 }];
 
-export { PEOPLE_TABLES, SW_TABLES };
+export { PEOPLE_TABLES, MORE_TABLES, SW_TABLES };

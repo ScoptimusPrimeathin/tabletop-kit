@@ -7,11 +7,13 @@
 // aboutCard: what was saved, for a card or a sheet.
 // =============================================================
 
-import { ui } from '../state.js';
-import { groupsFor, read, write, rollAll, rollLine, summary, hasAbout } from '../people.js';
+import { ui, state, save as store } from '../state.js';
+import { groupsFor, read, write, rollAll, rollLine, optionsFor, summary, hasAbout, LABELED } from '../people.js';
 import { esc, sheet, closeSheet, toast } from '../ui.js';
 
 const drafts = () => (ui.makers ??= {});
+/** In the short version: the lines to show anyway, because they're filled in. In the full one: null. */
+const short = (v) => (state.settings.makerShort ? new Set(Object.keys(v).filter((k) => v[k])) : null);
 const idOf = (who) => `${who.type}:${who.fresh ? 'new' : who.it.id}`;
 
 /**
@@ -24,7 +26,7 @@ export function openMaker(who, { title, save, saveLabel = 'Save' }) {
   let d = drafts()[id];
   if (!d) {
     const v = read(who);
-    if (who.fresh) d = { v: rollAll(who, v, new Set()), locked: new Set() };
+    if (who.fresh) d = { v: rollAll(who, v, new Set(), short(v)), locked: new Set() };
     // What you already have stays until you unlock it.
     else d = { v, locked: new Set(Object.keys(v).filter((k) => v[k])) };
     drafts()[id] = d;
@@ -36,6 +38,7 @@ export function openMaker(who, { title, save, saveLabel = 'Save' }) {
     return `<div class="maker-row">
       <button class="icon-btn" data-roll="${k}" aria-label="Roll ${esc(label)} again">🎲</button>
       <label><span class="small">${esc(label)}</span><textarea rows="1" data-line="${k}">${esc(d.v[k] || '')}</textarea></label>
+      ${k === 'name' ? '<span class="maker-pick"></span>' : `<span class="maker-pick">▾<select data-pick="${k}" aria-label="Pick ${esc(label)} from the list"><option value="">Pick from the list</option>${optionsFor(k, d.v).map((o) => `<option>${esc(o)}</option>`).join('')}</select></span>`}
       <button class="icon-btn lock ${on ? 'on' : ''}" data-lock="${k}" aria-pressed="${on}" aria-label="Keep ${esc(label)}">${on ? '🔒' : '🔓'}</button></div>`;
   };
   const grow = (t) => { t.style.height = 'auto'; t.style.height = `${t.scrollHeight + 2}px`; };
@@ -44,9 +47,10 @@ export function openMaker(who, { title, save, saveLabel = 'Save' }) {
     const top = body.scrollTop;
     body.innerHTML = `
       <div class="maker-top"><p class="interp" data-sum>${sum()}</p>
+        <div class="segmented"><button data-size="short" class="${state.settings.makerShort ? 'on' : ''}">Short</button><button data-size="full" class="${state.settings.makerShort ? '' : 'on'}">Full</button></div>
         <button class="wide" data-all>🎲 Roll everything that isn't locked</button></div>
-      ${groupsFor(who).map(([name, lines]) => `<h3>${esc(name)}</h3>${lines.map(row).join('')}`).join('')}
-      <p class="muted small">Typing in a line locks it. The lists are in Tables → General → People, and you can edit them.</p>
+      ${groupsFor(who, short(d.v)).map(([name, lines]) => `<details class="maker-group" data-group="${esc(name)}" ${d.closed?.has(name) ? '' : 'open'}><summary><b>${esc(name)}</b><button data-rollgroup="${esc(name)}" aria-label="Roll ${esc(name)} again">🎲 Roll these</button></summary>${lines.map(row).join('')}</details>`).join('')}
+      <p class="muted small">▾ picks from the list. For someone of a certain age, gender or species, pick that first and roll the rest. Picking or typing locks a line. The lists are in Tables → General → People, and you can edit them.</p>
       <div class="row spread maker-end"><button data-cancel>${who.fresh ? 'Discard' : 'Cancel'}</button><button class="primary" data-save>${esc(saveLabel)}</button></div>`;
     body.querySelectorAll('textarea').forEach(grow);
     body.scrollTop = top;
@@ -64,10 +68,39 @@ export function openMaker(who, { title, save, saveLabel = 'Save' }) {
       b.textContent = '🔒'; b.classList.add('on'); b.setAttribute('aria-pressed', 'true');
     }
   });
+  body.addEventListener('change', (e) => {
+    const k = e.target.dataset.pick;
+    if (!k || !e.target.value) return;
+    d.v[k] = e.target.value;
+    d.locked.add(k);
+    draw();
+  });
+  body.addEventListener('toggle', (e) => {
+    const g = e.target.dataset?.group;
+    if (g) (d.closed ??= new Set())[e.target.open ? 'delete' : 'add'](g);
+  }, true);
   body.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    const { roll, lock } = b.dataset;
+    const { roll, lock, size, rollgroup } = b.dataset;
+    if (size && (size === 'short') !== state.settings.makerShort) {
+      const before = groupsFor(who).flatMap(([, lines]) => lines.map(([k]) => k));
+      state.settings.makerShort = size === 'short';
+      store('settings');
+      const few = groupsFor(who, new Set()).flatMap(([, lines]) => lines.map(([k]) => k));
+      const extra = before.filter((k) => !few.includes(k));
+      // Short drops what was only rolled. Full rolls the new lines for someone new.
+      if (size === 'short') extra.forEach((k) => { if (!d.locked.has(k)) d.v[k] = ''; });
+      else if (who.fresh) d.v = rollAll(who, d.v, d.locked, null, extra);
+      draw();
+    }
+    if (rollgroup) {
+      e.preventDefault(); // it sits in the group's heading, which would fold
+      const lines = groupsFor(who, short(d.v)).find(([name]) => name === rollgroup)[1].map(([k]) => k);
+      if (lines.every((k) => d.locked.has(k))) toast('Every line here is locked');
+      d.v = rollAll(who, d.v, d.locked, short(d.v), lines);
+      draw();
+    }
     if (roll) {
       d.v[roll] = rollLine(roll, d.v, who, true);
       if (!d.v[roll]) toast(roll === 'trait' ? 'No list for this species. Type one if you like' : 'That list is empty');
@@ -75,9 +108,9 @@ export function openMaker(who, { title, save, saveLabel = 'Save' }) {
     }
     if (lock) { if (d.locked.has(lock)) d.locked.delete(lock); else d.locked.add(lock); draw(); }
     if ('all' in b.dataset) {
-      d.v = rollAll(who, d.v, d.locked);
+      d.v = rollAll(who, d.v, d.locked, short(d.v));
       draw();
-      if (groupsFor(who).every(([, lines]) => lines.every(([k]) => d.locked.has(k)))) toast('Every line is locked');
+      if (groupsFor(who, short(d.v)).every(([, lines]) => lines.every(([k]) => d.locked.has(k)))) toast('Every line is locked');
     }
     if ('cancel' in b.dataset) { delete drafts()[id]; closeSheet(); }
     if ('save' in b.dataset) {
@@ -89,7 +122,8 @@ export function openMaker(who, { title, save, saveLabel = 'Save' }) {
   });
 }
 
-/** The saved lines, by group, with a summary on top. Hooks stay folded, because they're spoilers. */
+/** The saved lines, by group, with a summary on top. Hooks stay folded, because they're
+ * spoilers, and so do the longer groups. */
 export function aboutLines(who) {
   if (!hasAbout(who)) return '';
   const v = read(who);
@@ -98,10 +132,11 @@ export function aboutLines(who) {
   const part = ([name, lines]) => {
     const some = lines.filter(([k]) => v[k] && !skip.includes(k));
     if (!some.length) return '';
-    const list = name === 'Hooks'
+    const list = LABELED.has(name)
       ? some.map(([k, label]) => `<div><span class="muted">${esc(label)}:</span> ${esc(v[k])}</div>`).join('')
-      : `<div>${some.map(([k]) => esc(v[k])).join(' · ')}</div>`;
-    return name === 'Hooks' ? `<details class="help"><summary>Hooks and secret</summary><div class="small">${list}</div></details>`
+      : `<div>${some.map(([k]) => (k === 'origin' ? 'from ' : '') + esc(v[k])).join(' · ')}</div>`;
+    const folded = { Hooks: 'Hooks and secret', Life: 'Life', 'Likes and dislikes': 'Likes and dislikes' }[name];
+    return folded ? `<details class="help"><summary>${folded}</summary><div class="small">${list}</div></details>`
       : `<div class="about-part"><span class="muted small">${esc(name)}</span>${list}</div>`;
   };
   return `<p class="interp">${esc(summary(v))}</p>${groupsFor(who).map(part).join('')}`;

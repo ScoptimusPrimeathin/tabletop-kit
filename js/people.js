@@ -15,7 +15,7 @@
 import { state } from './state.js';
 import { rollDie, pick } from './rng.js';
 import { visibleTables, columnTable, rollTable } from './tables.js';
-import { PEOPLE_TABLES, SW_TABLES } from './data/people.js';
+import { PEOPLE_TABLES, MORE_TABLES, SW_TABLES } from './data/people.js';
 import { randomName } from './names.js';
 import { gameOn } from './games.js';
 import { book, raceOf } from './swbuilder.js';
@@ -23,16 +23,26 @@ import * as ST from './swstory.js';
 
 /** Groups of lines: [name, [[key, label], …]]. A line rolls the table people-<key>, or the one in TABLE. */
 export const GROUPS = [
-  ['Basics', [['name', 'Name'], ['gender', 'Gender'], ['age', 'Age'], ['species', 'Species'], ['job', 'Occupation']]],
+  ['Basics', [['name', 'Name'], ['gender', 'Gender'], ['age', 'Age'], ['species', 'Species'], ['origin', 'Comes from'], ['job', 'Occupation']]],
   ['Face', [['trait', 'Species trait'], ['face', 'Face'], ['eyes', 'Eyes'], ['hair', 'Hair'], ['skin', 'Skin'], ['beard', 'Facial hair']]],
   ['Body', [['height', 'Height'], ['build', 'Build'], ['posture', 'Posture'], ['hands', 'Hands']]],
+  ['Style', [['clothes', 'Clothes'], ['adorn', 'Tattoo, piercing or scar'], ['scent', 'Smells of'], ['carry', 'Always carries']]],
   ['Noticeable features', [['mark', 'Feature'], ['mark2', 'Another one']]],
-  ['Personality', [['good', 'Strength'], ['good2', 'Another strength'], ['flaw', 'Flaw'], ['habit', 'Habit']]],
+  ['Personality', [['good', 'Strength'], ['good2', 'Another strength'], ['flaw', 'Flaw'], ['habit', 'Habit'], ['mood', 'Usual mood'], ['stress', 'Under pressure'], ['stranger', 'With strangers'], ['value', 'Cares most about']]],
   ['How they talk', [['voice', 'Voice'], ['pace', 'Pace'], ['verbal', 'Verbal habit']]],
+  ['Likes and dislikes', [['hobby', 'Hobby'], ['like', 'Likes'], ['dislike', 'Dislikes'], ['food', 'Favorite food or drink'], ['color', 'Favorite color']]],
+  ['Life', [['family', 'Family'], ['youth', 'Childhood'], ['event', 'Turning point'], ['love', 'Romance'], ['home', 'Lives in'], ['talent', 'Talent'], ['inept', 'Hopeless at'], ['fame', 'Reputation']]],
   ['Hooks', [['want', 'Wants now'], ['fear', 'Fears'], ['secret', 'Secret'], ['tie', 'Tie']]],
 ];
-const TABLE = { mark2: 'mark', good2: 'good', trait: 'sw-traits' };
-const TWINS = { mark: 'mark2', mark2: 'mark', good: 'good2', good2: 'good' };
+/** Only in the full version (v0.8.26). The short one leaves them out, unless they're filled in. */
+const FULL = new Set(['origin', 'clothes', 'adorn', 'scent', 'carry', 'mood', 'stress', 'stranger', 'value', 'hobby', 'like', 'dislike', 'food', 'color',
+  'family', 'youth', 'event', 'love', 'home', 'talent', 'inept', 'fame']);
+/** Groups whose lines need their label to make sense. */
+export const LABELED = new Set(['Style', 'Likes and dislikes', 'Life', 'Hooks']);
+const TABLE = { mark2: 'mark', good2: 'good', trait: 'sw-traits', like: 'thing', dislike: 'thing' };
+const TWINS = { mark: 'mark2', mark2: 'mark', good: 'good2', good2: 'good', like: 'dislike', dislike: 'like' };
+/** Ages you can pick but that are never rolled. */
+const YOUNG = ['child', 'teenager'];
 
 /** Lines a race's trait already covers, or that don't fit it. */
 const FUR = ['hair', 'skin', 'beard', 'hands', 'height'];
@@ -45,7 +55,7 @@ const LEAVE_OUT = {
 
 const tableFor = (key) => {
   const id = `people-${TABLE[key] || key}`;
-  return visibleTables().find((t) => t.id === id) || [...PEOPLE_TABLES, ...SW_TABLES].find((t) => t.id === id);
+  return visibleTables().find((t) => t.id === id) || [...PEOPLE_TABLES, ...MORE_TABLES, ...SW_TABLES].find((t) => t.id === id);
 };
 const races = () => (gameOn('swordworld') && book()?.races) || null;
 const traitColumn = (species) => (races() || species) && tableFor('trait').columns?.find((c) => c.name.toLowerCase() === String(species).toLowerCase())?.name;
@@ -56,10 +66,10 @@ const traitColumn = (species) => (races() || species) && tableFor('trait').colum
 // ---------------------------------------------------------------
 const aboutOf = ({ type, it }) => (type === 'pc' ? it.build : it).about || {};
 
-/** The lines this kind of character has, by group. */
-export function groupsFor(who) {
+/** The lines this kind of character has, by group. short: which lines to keep anyway, for the short version. */
+export function groupsFor(who, short = null) {
   const skip = who.type === 'pc' ? ['name', 'species', 'job'] : who.type === 'cast' ? ['name', 'job'] : [];
-  return GROUPS.map(([name, lines]) => [name, lines.filter(([k]) => !skip.includes(k))]);
+  return GROUPS.map(([name, lines]) => [name, lines.filter(([k]) => !skip.includes(k) && !(short && FULL.has(k) && !short.has(k)))]).filter(([, lines]) => lines.length);
 }
 
 export function read(who) {
@@ -114,6 +124,27 @@ function rollSpecies() {
 const known = (who) => [...state.npcs.filter((n) => !n.archived), ...(gameOn('swordworld') ? state.swPlay?.pcs || [] : []).filter((c) => c.build && !c.archived), ...state.voice.cast]
   .filter((x) => x !== who.it && x.name).map((x) => x.name);
 
+/** 'child' (under 13), 'teen' or '' for everyone else. An age can be a word or a number. */
+function youth(age) {
+  const n = /^\s*\d+/.test(age || '') ? parseInt(age, 10) : null;
+  if (n !== null) return n < 13 ? 'child' : n < 18 ? 'teen' : '';
+  return /\b(child|kid|baby|toddler)\b/i.test(age || '') ? 'child' : /\bteen/i.test(age || '') ? 'teen' : '';
+}
+
+/** Everything the list of a line offers, to pick from. */
+export function optionsFor(key, values) {
+  if (key === 'name') return [];
+  if (key === 'species' && races()) return races().map((r) => r.name);
+  let t = tableFor(key);
+  if (key === 'trait') {
+    const col = traitColumn(values.species);
+    if (!col) return [];
+    t = columnTable(t, col);
+  }
+  const list = (t?.columns?.length ? t.columns[0].entries : t?.entries || []).map((e) => e.text);
+  return [...new Set(key === 'age' ? [...YOUNG, ...list] : list)].filter(Boolean);
+}
+
 /**
  * Roll one line. values: the other lines, which it may depend on.
  *   asked: you tapped this line's own 🎲, so never leave it empty
@@ -129,12 +160,17 @@ export function rollLine(key, values, who, asked = false) {
     const sp = Object.keys(LEAVE_OUT).find((k) => k.toLowerCase() === String(values.species).toLowerCase());
     if (sp && LEAVE_OUT[sp].includes(key)) return '';
     if (key === 'beard' && !/^(man|male|m)$/i.test(values.gender) && !(values.gender === 'nonbinary' && rollDie(2) === 1)) return '';
+    const young = youth(values.age);
+    if (young && ['beard', 'love'].includes(key)) return '';
+    if (young === 'child' && ['job', 'adorn', 'fame'].includes(key)) return '';
+    if (key === 'adorn' && rollDie(2) === 1) return ''; // not everyone has one
     if (key === 'mark2' && rollDie(2) === 1) return ''; // one or two features
   }
   const t = tableFor(key);
   let text = rollTable(t).text;
   const twin = TWINS[key] && values[TWINS[key]];
   for (let i = 0; i < 20 && twin && text === twin; i++) text = rollTable(t).text;
+  for (let i = 0; i < 20 && key === 'hair' && youth(values.age) && /grey|gray|white|silver|thinning|bald/i.test(text); i++) text = rollTable(t).text;
   if (key === 'tie') {
     const names = known(who);
     if (names.length) { const name = pick(names); text = text.replace(/\bsomeone\b/i, () => name); }
@@ -142,12 +178,12 @@ export function rollLine(key, values, who, asked = false) {
   return text;
 }
 
-/** Roll every line that isn't locked. The order matters: names and looks follow species and gender. */
-export function rollAll(who, values, locked) {
+/** Roll every line that isn't locked. only: the lines of one group. The order matters: names and looks follow species and gender. */
+export function rollAll(who, values, locked, short = null, only = null) {
   const v = { ...values };
-  const keys = groupsFor(who).flatMap(([, lines]) => lines.map(([k]) => k));
+  const keys = groupsFor(who, short).flatMap(([, lines]) => lines.map(([k]) => k));
   const first = ['species', 'gender', 'age'];
-  const order = [...first, ...keys.filter((k) => !first.includes(k))].filter((k) => keys.includes(k) && !locked.has(k));
+  const order = [...first, ...keys.filter((k) => !first.includes(k))].filter((k) => keys.includes(k) && !locked.has(k) && (!only || only.includes(k)));
   order.forEach((k) => { v[k] = ''; });
   order.forEach((k) => { v[k] = rollLine(k, v, who); });
   return v;
