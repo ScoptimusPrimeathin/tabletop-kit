@@ -2,9 +2,10 @@
 // app.js — starts the app and wires the screens together
 // -------------------------------------------------------------
 // Layout:
-//   phone  → one screen at a time + bottom tab bar (Log is a tab)
+//   phone  → one screen at a time + bottom tab bar
 //   iPad   → sidebar tabs, the screen in the middle, and the log
-//            always visible on the right (wide screens only)
+//            on the right (wide screens only). The Play tab is the
+//            log over the full width.
 //
 // Taps: instead of attaching a listener to every button, we put
 // ONE listener on the page and look for the nearest element with
@@ -30,8 +31,9 @@ import { upgradeLibrary } from './apothecaria.js';
 import { EXAMPLES_PACK } from './data/examples.js';
 import { closeSheet } from './ui.js';
 
-// Tab order and icons. `phone: false` hides a tab from the bottom bar.
+// Tab order and icons. The log is 'Play' on screen. `phone: false` hides a tab from the bottom bar.
 const TABS = [
+  { id: 'log', icon: '📖', view: logView },
   { id: 'dice', icon: '🎲', view: dice },
   { id: 'cards', icon: '🔮', view: cards },
   { id: 'tables', icon: '📜', view: tables },
@@ -41,7 +43,6 @@ const TABS = [
   { id: 'apothecaria', icon: '🌿', view: apoView },
   { id: 'swordworld', icon: '⚔️', view: swView },
   { id: 'track', icon: '📊', view: track },
-  { id: 'log', icon: '📖', view: logView },
   { id: 'settings', icon: '⚙︎', view: settings, phone: false },
 ];
 const tabById = (id) => TABS.find((t) => t.id === id);
@@ -54,8 +55,6 @@ const wide = window.matchMedia('(min-width: 900px)');
 // Drawing
 // ---------------------------------------------------------------
 function render() {
-  // If the log tab is open when we switch to wide mode, show dice instead.
-  if (wide.matches && ui.tab === 'log') ui.tab = 'dice';
   // Switched to a campaign that doesn't use this game tab? Go to dice.
   if (!shownTabs().some((t) => t.id === ui.tab)) ui.tab = 'dice';
   const tab = tabById(ui.tab);
@@ -68,15 +67,19 @@ function render() {
   // Keep the scroll position and focused input across re-draws.
   const main = document.getElementById('main');
   const scroll = main.scrollTop;
-  const focused = document.activeElement?.dataset?.draft;
+  const active = document.activeElement;
+  const focused = active?.dataset?.draft;
+  const caret = active?.selectionStart;
 
   const side = document.getElementById('side-log');
-  const logBefore = logPlace(wide.matches ? side : main);
+  const panel = wide.matches && ui.tab !== 'log'; // the log beside another tab
+  const logBefore = logPlace(panel ? side : main);
   main.innerHTML = tab.view.render();
   main.scrollTop = scroll;
   main.classList.toggle('log-main', ui.tab === 'log');
 
-  if (wide.matches) {
+  document.getElementById('app').classList.toggle('full', !panel);
+  if (panel) {
     side.innerHTML = logView.render();
     placeLog(side, logBefore);
   } else {
@@ -85,13 +88,17 @@ function render() {
   }
 
   document.getElementById('nav').innerHTML = shownTabs()
-    .filter((t) => wide.matches ? t.id !== 'log' : t.phone !== false)
+    .filter((t) => wide.matches || t.phone !== false)
     .map((t) => `<button class="${t.id === ui.tab ? 'on' : ''}" data-tab="${t.id}">
       <span class="ico">${t.icon}</span><span class="lbl">${t.view.title}</span></button>`).join('');
 
   if (focused) {
     const el = document.querySelector(`[data-draft="${focused}"]`);
-    if (el) { el.focus(); const v = el.value; el.value = ''; el.value = v; } // caret to end
+    if (el) {
+      el.focus();
+      const v = el.value; el.value = ''; el.value = v; // caret to end
+      if (caret != null && caret < v.length) el.setSelectionRange(caret, caret); // or where it was
+    }
   }
 }
 

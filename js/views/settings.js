@@ -6,7 +6,7 @@ import { state, ui, save, emit, exportBackup, importBackup } from '../state.js';
 import { obsidianURI } from '../log.js';
 import { obsidianOn } from '../obsidian.js';
 import { esc, toast, date, saveJSON, openJSON, askConfirm } from '../ui.js';
-import { openIcons } from './log.js';
+import { openLooks } from './looks.js';
 import { requestPersistence } from '../store.js';
 import { GAMES } from '../games.js';
 import { installGeneralTables } from '../general.js';
@@ -36,7 +36,7 @@ export function render() {
 
   <section class="card">
     <h3>Log</h3>
-    <button data-act="icons">🎲 Emojis on or off</button>
+    <button data-act="looks">🎨 Colors and emojis</button>
   </section>
 
   <section class="card">
@@ -107,7 +107,7 @@ export async function backupNow() {
 }
 
 export const actions = {
-  icons: () => openIcons(),
+  looks: () => openLooks(),
   toggleObsidian: (el) => { state.settings.obsidian = el.checked; save('settings'); emit(); },
   toggleGame: (el) => {
     state.settings.games = { ...state.settings.games, [el.dataset.game]: el.checked };

@@ -39,6 +39,20 @@ export function typedLine(line) {
   return { text: line.trim() };
 }
 
+/**
+ * A line typed in a mode → { code } or { text } (see voices.js).
+ *   voice: { mine, name } of the speaker
+ */
+export function modeLine(e, { mine, name }) {
+  const t = indent(e.title);
+  if (e.mode === 'do') return { code: `@${name ? `(${name})` : ''} ${t}` };
+  if (e.mode === 'say') return { code: `${mine ? 'PC' : 'N'}${name ? ` (${name})` : ''}: ${/^\[.*\]|"/.test(t) ? t : `"${t}"`}` };
+  if (e.mode === 'ask') return { code: `? ${t}` };
+  if (e.mode === 'result') return { code: `=> ${t}` };
+  if (e.mode === 'note') return { code: `(note: ${t})` };
+  return { text: e.title.trim() };
+}
+
 /** "Focus (45): NPC action" → "  Focus -> NPC action"; anything else is just indented. */
 const detail = (l) => {
   const m = plain(l).match(/^([^:.!?"]{1,30}?)(?: \([^()]*\))?: (.+)$/);
@@ -80,9 +94,10 @@ function headline(e) {
 
 /**
  * Scene lines as Markdown: notation in ```lonelog blocks, narration
- * between them. storyOf(entry) = the body lines worth keeping.
+ * between them. storyOf(entry) = the body lines worth keeping;
+ * voiceOf(entry) = who speaks.
  */
-export function lonelogBody(entries, storyOf) {
+export function lonelogBody(entries, storyOf, voiceOf) {
   const parts = []; // { code: bool, lines: [] }
   const add = (code, text) => {
     const last = parts.at(-1);
@@ -90,6 +105,11 @@ export function lonelogBody(entries, storyOf) {
     else parts.push({ code, lines: [text] });
   };
   for (const e of entries) {
+    if (e.kind === 'note' && e.mode) {
+      const { code, text } = modeLine(e, voiceOf(e));
+      add(!!code, code || text);
+      continue;
+    }
     if (e.kind === 'note') {
       for (const l of e.title.split('\n')) {
         if (!l.trim()) continue;

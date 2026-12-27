@@ -39,6 +39,7 @@ const DEFAULT_SETTINGS = {
   games: {},                // game modules switched on, e.g. { apothecaria: true } (see games.js)
   obsidian: false,          // show the Obsidian buttons and settings (off since v0.8.23: the app is the journal)
   noIcons: {},              // kinds of log line shown without their emoji, e.g. { dice: true }
+  looks: {},                // your color and emoji per kind of line, e.g. { dice: { color, icon } } (see voices.js)
   lastBackup: 0,            // when a full backup was last saved
   backupLater: 0,           // when "Later" was tapped on the backup reminder
   generalTables: false,     // the app's own tables were copied into Tables → General (see general.js)
@@ -82,6 +83,9 @@ const DEFAULT_SOCIAL = {
   volatility: 3,         // Update relationships: d6 result that changes Attitude (3 normal, 4–5 more volatile)
 };
 
+// The log's text box, and your characters in games without sheets (see voices.js).
+const DEFAULT_VOICE = { mode: 'story', who: '', doer: '', cast: [] };
+
 // UNE setup is global: which pasted tables fill which slot.
 const DEFAULT_UNE = { slots: {}, folder: '' };
 // Apothecaria library (pasted from your own book), shared by all campaigns.
@@ -104,6 +108,7 @@ function emptyCampaignData() {
     dialogue: null,        // a Let's Talk conversation in progress
     apoPlay: null,         // Apothecaria game state (see apoplay.js); created on first use
     swPlay: null,          // Sword World characters, weapons, checks (see swordworld.js)
+    voice: structuredClone(DEFAULT_VOICE),
   };
 }
 
@@ -124,6 +129,7 @@ export const state = {
   dialogue: null,
   apoPlay: null,          // current campaign's Apothecaria game (reputation, silver, week, stock…)
   swPlay: null,           // current campaign's Sword World characters
+  voice: structuredClone(DEFAULT_VOICE),
   une: structuredClone(DEFAULT_UNE),      // global
   apo: structuredClone(DEFAULT_APO),      // global: Apothecaria reagents + ailments
   sw: structuredClone(DEFAULT_SW),        // global: Sword World Power rows + monsters
@@ -139,7 +145,7 @@ export const ui = {
 };
 
 const GLOBAL_KEYS = ['settings', 'tables', 'campaigns', 'une', 'apo', 'sw'];
-const CAMPAIGN_KEYS = ['log', 'decks', 'trackers', 'dice', 'npcs', 'relations', 'factions', 'social', 'dialogue', 'apoPlay', 'swPlay'];
+const CAMPAIGN_KEYS = ['log', 'decks', 'trackers', 'dice', 'npcs', 'relations', 'factions', 'social', 'dialogue', 'apoPlay', 'swPlay', 'voice'];
 const campaignKey = (id) => `c:${id}`;
 
 // ---------- change notification ----------
@@ -167,6 +173,7 @@ function applyCampaignData(data) {
   state.dialogue = d.dialogue || null;
   state.apoPlay = d.apoPlay || null;
   state.swPlay = d.swPlay || null;
+  state.voice = { ...structuredClone(DEFAULT_VOICE), ...d.voice };
   const setup = pick(state.mythic, SETUP_FIELDS);
   state.mythic = { ...structuredClone(MYTHIC_PLAY), ...d.play, ...setup };
 }
@@ -176,7 +183,7 @@ function currentCampaignData() {
   return {
     log: state.log, decks: state.decks, trackers: state.trackers, dice: state.dice,
     npcs: state.npcs, relations: state.relations, factions: state.factions,
-    social: state.social, dialogue: state.dialogue, apoPlay: state.apoPlay, swPlay: state.swPlay,
+    social: state.social, dialogue: state.dialogue, apoPlay: state.apoPlay, swPlay: state.swPlay, voice: state.voice,
     play: pick(state.mythic, PLAY_FIELDS),
   };
 }
@@ -185,6 +192,8 @@ function currentCampaignData() {
 export async function load() {
   const settings = await store.get('settings');
   state.settings = { ...structuredClone(DEFAULT_SETTINGS), ...(settings || {}) };
+  // Up to v0.8.23 every typed line was a "note", so its switch now also covers the other modes.
+  if (settings && !settings.looks && settings.noIcons?.note) for (const k of ['do', 'say', 'story', 'result']) state.settings.noIcons[k] = true;
   state.tables = (await store.get('tables')) || [];
   state.une = { ...structuredClone(DEFAULT_UNE), ...((await store.get('une')) || {}) };
   state.apo = { ...structuredClone(DEFAULT_APO), ...((await store.get('apo')) || {}) };

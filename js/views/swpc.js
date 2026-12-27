@@ -8,6 +8,7 @@
 
 import { ui, save, emit } from '../state.js';
 import * as SW from '../swordworld.js';
+import { openLook } from './looks.js';
 import { esc, sheet, closeSheet, toast, askText, askConfirm } from '../ui.js';
 
 export const pcMenuChip = (c) => `<button class="chip ghost" data-act="pcMenu" aria-label="${esc(c.name)}: rename, copy, archive or delete">⋯</button>`;
@@ -25,6 +26,7 @@ export function openPcMenu() {
   const away = SW.play().pcs.filter((x) => x.archived);
   const el = sheet(c.name, `
     <button class="wide" data-do="rename">✎ Rename</button>
+    <button class="wide" data-do="look">🎨 Color and emoji in the log</button>
     <button class="wide" data-do="copy">⧉ Make a copy</button>
     <button class="wide" data-do="archive">🗄 Archive <span class="muted small">(hide, keep everything)</span></button>
     ${c.build ? '<button class="wide danger" data-do="sheet">Delete only the sheet <span class="small">(typed weapons and checks stay)</span></button>' : ''}
@@ -38,6 +40,7 @@ export function openPcMenu() {
     if (!act) return;
     closeSheet();
     if (act === 'rename') rename(c);
+    if (act === 'look') openLook({ who: `pc:${c.id}` });
     if (act === 'copy') { SW.copyPc(c); moved(); toast('Copied. Rename it from the same menu'); }
     if (act === 'archive') {
       SW.archivePc(c, true); moved();
