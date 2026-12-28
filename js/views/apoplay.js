@@ -22,7 +22,8 @@ const {
   freeReagents, available, hasTool, hasUpgrade, hasItem, skills, namedVariants, curedCount, pointsPerMiss,
   TOOLS, UPGRADES, ITEMS, SKILLS, WITCH_STAGES, STARTING_LOCALES, localeKey, GOLEM_TASKS, VARIANT_SEASONS,
 } = G;
-import { sources as librarySources } from '../apothecaria.js';
+import * as K from '../apobooks.js';
+import { offHint } from './apobooks.js';
 import { getAilment } from '../apothecaria.js';
 
 /** "A", "1–4", "9–Q" for an ailment's card(s). */
@@ -92,17 +93,19 @@ function clueCard(p) {
 function idleScreen(p) {
   const tier = d().apoDrawTier || tierOf(p.rep);
   const maxTier = TIERS.indexOf(tierOf(p.rep));
-  const ails = state.apo.ailments.filter((a) => a.tier === tier).sort((a, b) => a.rank - b.rank);
+  const from = K.sources().filter((s) => K.on(s));
+  const picked = p.sources.filter((s) => from.includes(s)); // [] = all
+  const ails = K.ailments().filter((a) => a.tier === tier).sort((a, b) => a.rank - b.rank);
   const last = p.history.slice(-3).reverse();
   return `<section class="card">
     <h3>Next patient</h3>
     <label>Ailment level
       <select data-change="drawTier">${TIERS.map((t, i) => `<option value="${t}" ${t === tier ? 'selected' : ''} ${i > maxTier ? 'disabled' : ''}>${t}${i < maxTier ? ' (no Reputation)' : ''}</option>`).join('')}</select></label>
-    ${librarySources().length > 1 ? `<div class="small">Ailments from: <span class="chip-row">${librarySources().map((src) =>
-      `<button class="chip ${!p.sources.length || p.sources.includes(src) ? 'primary' : ''}" data-act="apoSource" data-src="${esc(src)}">${esc(src)}</button>`).join('')}</span></div>` : ''}
+    ${from.length > 1 ? `<div class="small">Ailments from: <span class="chip-row">${from.map((src) =>
+      `<button class="chip ${!picked.length || picked.includes(src) ? 'primary' : ''}" data-act="apoSource" data-src="${esc(src)}">${esc(src)}</button>`).join('')}</span></div>` : ''}${offHint()}
     <button class="primary wide" data-act="apoDraw">🂠 Draw a patient${hasUpgrade('ravenloft') ? ' (+ a far-away one)' : ''}</button>
     <details class="help"><summary>Pick the ailment yourself</summary>
-      <div class="chip-row">${ails.filter((a) => !p.sources.length || p.sources.includes(a.source)).map((a) => `<button class="chip" data-act="apoPick" data-id="${a.id}">${cardRange(a)} ${esc(a.name)}</button>`).join('') || '<span class="muted small">No ailments at this level.</span>'}</div>
+      <div class="chip-row">${ails.filter((a) => !picked.length || picked.includes(a.source)).map((a) => `<button class="chip" data-act="apoPick" data-id="${a.id}">${cardRange(a)} ${esc(a.name)}</button>`).join('') || '<span class="muted small">No ailments at this level.</span>'}</div>
     </details>
     <button class="wide" data-act="apoDowntime">☕ Downtime (6 steps, then a week passes)</button>
   </section>
@@ -189,10 +192,10 @@ function shoppingCard(pt, a) {
 }
 
 function forageCard(p, t) {
-  const locales = [...new Set([...localeNames(), 'Village'])];
   const here = t.locale;
+  const locales = [...new Set([...localeNames(), 'Village', ...(here ? [here] : [])])];
   const target = t.target ? getReagent(t.target) : null;
-  const list = here ? state.apo.reagents
+  const list = here ? K.reagents(t.target)
     .filter((r) => r.locales.some((l) => localeKey(l.name) === localeKey(here)))
     .map((r) => ({ r, v: valueNow(r, here) })).sort((a, b) => a.v - b.v) : [];
   const tv = target && here ? valueNow(target, here) : null;
@@ -220,7 +223,7 @@ function forageCard(p, t) {
       <details class="help" ${Object.keys(mods).length ? 'open' : ''}><summary>Event effects for the rest of this ${p.patient ? 'forage' : 'downtime'}${Object.keys(mods).length ? ` (${Object.entries(mods).map(([k, v]) => `${k === 'points' ? 'points/miss' : k} ${v > 0 ? '+' : ''}${v}`).join(', ')})` : ''}</summary>
         <div class="row small">Points per miss: <b>${pointsPerMiss(here)}</b>
           <button class="icon-btn small" data-act="apoMod" data-k="points" data-d="-1">−</button><button class="icon-btn small" data-act="apoMod" data-k="points" data-d="1">＋</button></div>
-        <div class="row small">Values of <select id="mod-type">${['all', ...new Set(state.apo.reagents.map((r) => r.type))].map((x) => opt(x, x === 'all' ? 'every reagent' : x)).join('')}</select>
+        <div class="row small">Values of <select id="mod-type">${['all', ...new Set(K.reagents().map((r) => r.type))].map((x) => opt(x, x === 'all' ? 'every reagent' : x)).join('')}</select>
           <button class="chip" data-act="apoModType" data-d="-1">−1</button><button class="chip" data-act="apoModType" data-d="1">＋1</button></div>
       </details>` : ''}
     ${ld ? `<div class="result-card draw-result">
@@ -232,7 +235,7 @@ function forageCard(p, t) {
     </div>` : ''}
     ${indep ? `<details class="help"><summary>🐾 Send your familiar somewhere else (once this ailment)</summary>
       <div class="row"><select id="indep-loc">${locales.filter((l) => localeOpen(l) && l !== here).map((l) => opt(l, l)).join('')}</select>
-      <select id="indep-r">${state.apo.reagents.map((r) => opt(r.id, r.name)).join('')}</select>
+      <select id="indep-r">${K.reagents().map((r) => opt(r.id, r.name)).join('')}</select>
       <button class="chip" data-act="apoIndependent">Send</button></div></details>` : ''}
   </section>`;
 }
@@ -252,14 +255,15 @@ function villageCard(p, t) {
     <div class="village-row"><b>Bits & Bobs</b> <span class="muted small">${timerNote}: draw 3 cards = values in stock; price 2 × highest value</span>
       <button class="chip" data-act="apoBits">Look</button></div>
     ${shop?.cards?.length ? `<div class="shop-cards">${shop.cards.map((c, i) => {
-      const opts = state.apo.reagents.filter((r) => r.locales.some((l) => l.value === c.rank)) // the book's printed values.sort((a, b) => a.name.localeCompare(b.name));
+      const opts = K.reagents().filter((r) => r.locales.some((l) => l.value === c.rank)) // the book's printed values
+        .sort((a, b) => a.name.localeCompare(b.name));
       return `<div class="row small"><b class="${c.red ? 'red' : ''}">${esc(c.short)}</b>
         ${c.sold ? `<span class="ok">bought ${esc(c.sold)}</span>` : opts.length ? `<select id="bits-${i}">${opts.map((r) => opt(r.id, `${r.name} — ${G.shopPrice(r)} silver`)).join('')}</select>
         <button class="chip" data-act="apoBitsBuy" data-i="${i}">Buy</button>` : '<span class="muted">nothing of that value</span>'}</div>`;
     }).join('')}</div>` : ''}
     <div class="village-row"><b>Ritual Circle</b> <span class="muted small">${hasTool('athame') ? `${timerNote}, once per ailment: sacrifice reagents worth at least the new one` : 'needs an Athame'}</span></div>
     ${hasTool('athame') && !(p.patient?.ritualUsed) ? `<div class="ritual">
-      <label>Make <select id="rit-target">${state.apo.reagents.filter((r) => bestValue(r) != null).sort((a, b) => a.name.localeCompare(b.name)).map((r) => opt(r.id, `${r.name} (${bestValue(r)})`)).join('')}</select></label>
+      <label>Make <select id="rit-target">${K.reagents().filter((r) => bestValue(r) != null).sort((a, b) => a.name.localeCompare(b.name)).map((r) => opt(r.id, `${r.name} (${bestValue(r)})`)).join('')}</select></label>
       <div class="chip-row">${stock.map((r) => `<label class="toggle small"><input type="checkbox" class="rit-sac" value="${r.id}"> ${esc(r.name)} (${bestValue(r) ?? '?'})</label>`).join('') || '<span class="muted small">Nothing in stock to sacrifice.</span>'}</div>
       <button class="chip" data-act="apoRitual">Perform the ritual</button></div>` : ''}
   </details></section>`;
@@ -329,7 +333,7 @@ function downtimeScreen(p) {
     </div>
     ${p.apprentices.length ? `<h4>Apprentices</h4>${p.apprentices.map((ap) => t.apprenticesDone.includes(ap.id)
       ? `<p class="small">✓ ${esc(ap.name)} already collected this downtime.</p>`
-      : `<div class="row small"><b>${esc(ap.name)}</b> collects <select id="ap-${ap.id}">${state.apo.reagents.sort((a, b) => a.name.localeCompare(b.name)).map((r) => opt(r.id, r.name)).join('')}</select>
+      : `<div class="row small"><b>${esc(ap.name)}</b> collects <select id="ap-${ap.id}">${K.reagents().sort((a, b) => a.name.localeCompare(b.name)).map((r) => opt(r.id, r.name)).join('')}</select>
         <button class="chip" data-act="apoApprentice" data-id="${ap.id}">Collect</button></div>`).join('')}` : ''}
     <button class="primary wide" data-act="apoEndDowntime">End downtime (a week passes)</button>
   </section>` + fishingCard(p) + forageCard(p, t) + villageCard(p, t);
@@ -410,14 +414,14 @@ function golemCard(p) {
   return `<section class="card"><h3>🗿 Golem's task this season</h3>
     <select data-change="golemTask">${opt('', '— no task —', g.task)}${Object.entries(GOLEM_TASKS).map(([k, v]) => opt(k, v, g.task)).join('')}</select>
     ${g.task === 'make' ? `<label>Build <select data-change="golemMake">${opt('', '— choose —', g.make)}${UPGRADES.map((u) => opt(u.id, u.name, g.make)).join('')}</select></label>` : ''}
-    ${g.task === 'search' ? `<div class="muted small">Shopping list (up to 10):</div>${list.map((id, i) => `<select data-change="golemSearch" data-i="${i}">${opt('', '—', id)}${state.apo.reagents.slice().sort((a, b) => a.name.localeCompare(b.name)).map((r) => opt(r.id, r.name, id)).join('')}</select>`).join('')}` : ''}
+    ${g.task === 'search' ? `<div class="muted small">Shopping list (up to 10):</div>${list.map((id, i) => `<select data-change="golemSearch" data-i="${i}">${opt('', '—', id)}${K.reagents(...(g.search || [])).sort((a, b) => a.name.localeCompare(b.name)).map((r) => opt(r.id, r.name, id)).join('')}</select>`).join('')}` : ''}
     <p class="muted small">Done automatically when the season ends.</p>
   </section>`;
 }
 
 /** Your own gear: expansion tools, upgrades, boons… with simple effects. */
 function customCard(p) {
-  const types = [...new Set(state.apo.reagents.map((r) => r.type))];
+  const types = [...new Set(K.reagents().map((r) => r.type))];
   return `<section class="card"><h3>🧩 Your own gear <span class="muted small">(expansion tools, upgrades, boons)</span></h3>
     ${p.custom.map((c) => `<div class="row spread tool-row"><label class="toggle"><input type="checkbox" data-act="apoCustomOn" data-id="${c.id}" ${c.on !== false ? 'checked' : ''}>
       <span><b>${esc(c.name)}</b><br><span class="muted small">${esc([c.note, c.points ? `${c.points > 0 ? '+' : ''}${c.points} points per miss` : '', c.type && c.delta ? `${c.type} values ${c.delta > 0 ? '+' : ''}${c.delta}` : '', c.timer ? `Timers ${c.timer > 0 ? '+' : ''}${c.timer}` : '', c.ease ? `${c.ease} need 1★ less` : '', c.freeA && c.freeB ? `free moves ${c.freeA} ↔ ${c.freeB}` : ''].filter(Boolean).join(' · '))}</span></span></label>
@@ -451,7 +455,7 @@ function shopsCard(p) {
 }
 
 function helperFields(who, h) {
-  const waysOpts = state.apo.reagents.filter((r) => Math.min(...r.locales.map((l) => l.value)) <= 7).sort((a, b) => a.name.localeCompare(b.name));
+  const waysOpts = K.reagents(h?.ways).filter((r) => Math.min(...r.locales.map((l) => l.value)) <= 7).sort((a, b) => a.name.localeCompare(b.name));
   return `
     <label>Skill <span class="muted small">${h?.skill ? esc(SKILLS.find((s) => s.id === h.skill)?.note || '') : ''}</span>
       <div class="row"><select data-change="helperSkill" data-who="${who}">${opt('', '— none —', h?.skill || '')}${SKILLS.map((s) => opt(s.id, `${rankLabel(s.rank)}${s.rank === 12 ? '/K' : ''} · ${s.name}`, h?.skill || '')).join('')}</select>
@@ -530,7 +534,7 @@ export function renderSetup() {
   const cardTables = visibleTables().filter((t) => t.die === 'card').sort((a, b) => (a.folder + a.name).localeCompare(b.folder + b.name));
   const opts = (sel) => `<option value="">— none —</option>${cardTables.map((t) =>
     `<option value="${t.id}" ${t.id === sel ? 'selected' : ''}>${esc(t.folder)} › ${esc(t.name)}</option>`).join('')}`;
-  const locales = [...new Set([...localeNames(), 'Village'])];
+  const locales = [...new Set([...localeNames(true), 'Village'])];
   const lt = state.apo.localeTables || {};
   const wt = state.apo.witchTables || [];
   const story = localeNames().filter((l) => !STARTING_LOCALES.includes(localeKey(l)) && !TOOLS.some((t) => t.unlocks && localeKey(l).startsWith(t.unlocks)));
@@ -681,8 +685,9 @@ export const playActions = {
   apoUnlock: (el) => G.toggleUnlock(el.dataset.locale),
   // v0.7.5
   apoSource: (el) => {
-    const p = play(), all = librarySources();
-    let on = p.sources.length ? [...p.sources] : [...all];
+    const p = play(), all = K.sources().filter((s) => K.on(s));
+    let on = p.sources.filter((s) => all.includes(s));
+    if (!on.length) on = [...all];
     on = on.includes(el.dataset.src) ? on.filter((x) => x !== el.dataset.src) : [...on, el.dataset.src];
     p.sources = on.length === all.length ? [] : on;
     save('apoPlay'); emit();

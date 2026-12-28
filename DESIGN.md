@@ -92,6 +92,7 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/swbag.js`, `js/views/swbag.js` | Inventory: party bag, purse, moving things between characters, everything by type |
 | `js/swloot.js`, `js/views/swloot.js` | Loot from fights: what waits, who took what, into the gear |
 | `js/views/swfavs.js` | Favorites of a Sword World character |
+| `js/apobooks.js`, `js/views/apobooks.js` | Which Apothecaria expansions a campaign uses: `reagents()` and `ailments()` for everything on offer, the switches |
 | `js/swbooks.js` | Which Sword World books a campaign uses: the list, the switches, `shown()` for everything on offer |
 | `js/views/swbooks.js` | Those switches: the Settings card, the New campaign form, the pop-up, the line under a filtered list |
 | `js/swline.js` | Daemon's Line: the half-day clock, places, Lords, events, camping, food, light, Fatigue, undo |
@@ -117,7 +118,7 @@ Every piece of data is either **global** or **per-campaign**. A new feature MUST
 | Global by default | tables (`campaign: null`). A table with `campaign: id` belongs to that campaign only | `tables` |
 | Per-campaign | Apothecaria game (`apoPlay`), Sword World characters with their sheets, weapons, checks and failures, and identified monsters (`swPlay`), log, decks, trackers (counters and lists, including Mythic Threads and Characters), dice favourites, Mythic play state (chaos, scene, tracks, keyed scenes), NPC cards, social options (Let's Talk + KC), the dialogue in progress, NPC↔NPC pairs and faction ties (`relations`), factions, the job board (`jobs`) | `c:<campaignId>` |
 | Per-campaign overrides | Mythic method, chaos variant (`campaign.overrides`, '' = use global) | in `campaigns` |
-| Per-campaign books | Sword World books switched on (`campaign.books`, missing = a campaign from before v0.8.33) | in `campaigns` |
+| Per-campaign books | Sword World books switched on (`campaign.books`, missing = a campaign from before v0.8.33), Apothecaria expansions (`campaign.apoBooks`, missing = before v0.8.49, all on) | in `campaigns` |
 | Per-campaign travel | Daemon's Line: day, place, Lords, supplies, quests, ★, debts, relics (`swPlay.line`), Fatigue on each character (`tired`, `awake`) | in `c:<id>` |
 | Per-campaign party bag | Sword World: shared things and purse, and its switch (`swPlay.bag`) | in `c:<id>` |
 | Per-campaign vault | `campaign.vault` = { name, npcFolder, factionFolder, logMode, logNote, overviewNote, pinned, recent } | in `campaigns` |
@@ -867,6 +868,14 @@ Planned as 0.8.40. 0.8.42 is another release, and 0.8.43 was never used.
 - **Switched off** games, the job board and books aren't searched. Archived NPCs are, marked as archived. Archived Sword World characters aren't.
 - **All campaigns** (off, not saved) adds what the others have of their own. `visiting()` in `js/state.js` puts a copy of another campaign in `state` for one function call that doesn't wait, then puts everything back. Going to a result there asks first.
 - The search in the Log, the library and the other screens is unchanged.
+
+## v0.8.49 — Apothecaria expansions per campaign
+- **Data (per campaign):** `campaign.apoBooks`, by the name of the source, like `books` for Sword World. New campaigns start with `{}` (base game only). Older campaigns have none and keep everything on.
+- An expansion is a **source in the library**. The base game is the source named "Base…", "Core…" or "Apothecaria", or else the one with the most in it.
+- **What is offered** comes from `K.reagents()` and `K.ailments()`; `getReagent()` and `getAilment()` see everything, so a running patient, a shopping list and what you have in stock keep working.
+  Locales follow the reagents. Setup still lists every locale, because event tables are shared by all campaigns.
+- Pasting or saving an entry switches its source on for the campaign you are in.
+- **Not covered:** event tables and Your own gear aren't tied to a book. Tables are linked by hand in Setup, gear is typed in per campaign.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

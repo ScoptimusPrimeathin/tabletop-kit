@@ -27,6 +27,7 @@
 // =============================================================
 
 import { state, save, emit } from './state.js';
+import { reagents, ailments, added } from './apobooks.js';
 import { uid } from './rng.js';
 import { rankNumber } from './tables.js';
 
@@ -389,7 +390,7 @@ export function replaceRecord(kind, id, rec) {
   const list = state.apo[kind];
   const i = list.findIndex((x) => x.id === id);
   if (i >= 0) list[i] = { ...rec, id }; else list.push({ ...rec, id: id || uid() });
-  save('apo'); emit();
+  save('apo'); added(rec.source); emit();
 }
 
 // ---------------------------------------------------------------
@@ -417,7 +418,7 @@ export function addReagents(list, source) {
     if (old) Object.assign(old, rec); else state.apo.reagents.push(rec);
     n++;
   }
-  save('apo'); emit();
+  save('apo'); added(source); emit();
   return n;
 }
 
@@ -434,7 +435,7 @@ export function addAilments(list, source) {
     if (old) Object.assign(old, rec); else state.apo.ailments.push(rec);
     n++;
   }
-  save('apo'); emit();
+  save('apo'); added(source); emit();
   return n;
 }
 
@@ -474,15 +475,13 @@ export function upgradeLibrary() {
   if (changed) save('apo');
 }
 
-export function sources() {
-  return [...new Set([...state.apo.reagents, ...state.apo.ailments].map((x) => x.source))].sort();
-}
+export { sources } from './apobooks.js';
 
-/** Every tag used anywhere, alphabetical. */
+/** Every tag this campaign offers, alphabetical. */
 export function allTags() {
   const set = new Set();
-  for (const r of state.apo.reagents) for (const p of r.parts) p.tags.forEach((t) => set.add(t));
-  for (const a of state.apo.ailments) a.tags.forEach((t) => set.add(t.tag));
+  for (const r of reagents()) for (const p of r.parts) p.tags.forEach((t) => set.add(t));
+  for (const a of ailments()) a.tags.forEach((t) => set.add(t.tag));
   return [...set].sort();
 }
 
@@ -517,13 +516,13 @@ export function bestLocale(r, season) {
  */
 export function curesFor(tag, minPot = 1, season = 'Spring') {
   tag = tag.toUpperCase();
-  return state.apo.reagents
+  return reagents()
     .map((reagent) => ({ reagent, parts: reagent.parts.filter((p) => p.tags.includes(tag) || p.tags.includes('ANY')) }))
     .filter((x) => x.parts.length && (x.reagent.pot == null || x.reagent.pot >= minPot))
     .sort((a, b) => (bestLocale(a.reagent, season)?.value ?? 99) - (bestLocale(b.reagent, season)?.value ?? 99));
 }
 
-/** Every locale name used by the reagents (Forest, Loch, …). */
-export function localeNames() {
-  return [...new Set(state.apo.reagents.flatMap((r) => r.locales.map((l) => l.name)))].sort();
+/** Every locale name used by the reagents (Forest, Loch, …). all: also of expansions that are off. */
+export function localeNames(all = false) {
+  return [...new Set((all ? state.apo.reagents : reagents()).flatMap((r) => r.locales.map((l) => l.name)))].sort();
 }

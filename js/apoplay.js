@@ -29,6 +29,7 @@
 // =============================================================
 
 import { state, save, emit } from './state.js';
+import * as K from './apobooks.js';
 import { draw as drawCards, playingCard } from './decks.js';
 import { addLog } from './log.js';
 import { getReagent, getAilment, TIERS, SEASONS, forageValue } from './apothecaria.js';
@@ -281,8 +282,8 @@ function newTrip(timer) {
 
 /** Ailments that fit a card (ranges like "1 - 4)", the campaign's sources). */
 export function ailmentsFor(tier, rank) {
-  const on = play().sources;
-  return state.apo.ailments.filter((a) => a.tier === tier && rank >= a.rank && rank <= (a.rankMax || a.rank)
+  const on = play().sources.filter((s) => K.on(s));
+  return K.ailments().filter((a) => a.tier === tier && rank >= a.rank && rank <= (a.rankMax || a.rank)
     && (!on.length || on.includes(a.source)));
 }
 
@@ -955,7 +956,7 @@ export function takeCatch(i) {
   if (rep) { const d = (rep[1].toLowerCase() === 'lose' ? -1 : 1) * +rep[2]; p.rep = Math.max(0, p.rep + d); notes.push(`${d > 0 ? '+' : ''}${d} Reputation`); }
   // The catch's name is the text before any "(…)".
   const name = text.split('(')[0].trim().toLowerCase();
-  const r = name && state.apo.reagents.find((x) => x.name.toLowerCase() === name);
+  const r = name && [...K.reagents(), ...state.apo.reagents].find((x) => x.name.toLowerCase() === name);
   if (r) { p.stock[r.id] = (p.stock[r.id] || 0) + 1; notes.push(`${r.name} added to stock`); }
   if (/End\s+Fishing/i.test(text)) { if (p.downtime) p.downtime.fishingOver = true; notes.push('fishing is over for now'); }
   if (p.fishing.bulb && r) notes.push('caught alive (Capture Bulb)');
@@ -1080,7 +1081,7 @@ export function upgradeChoices(type) {
   const u = UPGRADES.find((x) => x.id === type);
   if (!u?.hold) return [];
   const h = u.hold;
-  return state.apo.reagents.filter((r) => (!h.type || r.type === h.type)
+  return K.reagents(...play().upgrades.flatMap((x) => x.reagents || [])).filter((r) => (!h.type || r.type === h.type)
     && (!h.locale || r.locales.some((l) => key(l.name) === h.locale))
     && (!h.max || (Math.min(...r.locales.map((l) => l.value)) <= h.max)))
     .sort((a, b) => a.name.localeCompare(b.name));

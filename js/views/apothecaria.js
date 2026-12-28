@@ -22,6 +22,8 @@ import {
   getReagent, getAilment, deleteRecord, deleteSource, sources, allTags, curesFor, bestLocale,
   forageValue, localeNames, reagentToText, ailmentToText, replaceRecord,
 } from '../apothecaria.js';
+import { reagents, ailments, on } from '../apobooks.js';
+import { offHint, openBooks } from './apobooks.js';
 import { renderPlay, renderHome, renderSetup, playActions, onPlayChange } from './apoplay.js';
 import { play, calendar, setStock } from '../apoplay.js';
 import { rankLabel } from '../tables.js';
@@ -54,14 +56,14 @@ function renderLibrary() {
   return `
   <section class="card">
     <div class="row spread">
-      <div><b>Library</b> <span class="muted small">${lib.ailments.length} ailments · ${lib.reagents.length} reagents</span></div>
+      <div><b>Library</b> <span class="muted small">${ailments().length} ailments · ${reagents().length} reagents</span></div>
       <button class="primary" data-act="import">⧉ Paste pages</button>
     </div>
     <div class="row"><button data-act="newEntry" data-kind="reagents">＋ Reagent</button><button data-act="newEntry" data-kind="ailments">＋ Ailment</button></div>
     ${empty ? `<p class="muted small">Copy a reagent page or an ailment page from your Apothecaria PDF and paste it here.
       The app reads names, types, locales, seasons, Poison/Sweet, parts and tags. Nothing from the book is built into the app.</p>` : ''}
     ${sources().length ? `<div class="chip-row">${sources().map((s) =>
-      `<span class="chip fav"><button disabled>${esc(s)}</button><button class="x" data-act="deleteSource" data-source="${esc(s)}" aria-label="Delete ${esc(s)}">✕</button></span>`).join('')}</div>` : ''}
+      `<span class="chip fav"><button disabled>${esc(s)}${on(s) ? '' : ' (off)'}</button><button class="x" data-act="deleteSource" data-source="${esc(s)}" aria-label="Delete ${esc(s)}">✕</button></span>`).join('')}</div>` : ''}${offHint()}
     ${needsPotency() ? `<p class="warn small">⚠︎ ${needsPotency()} item${needsPotency() === 1 ? ' has' : 's have'} no ★ potency yet (the book's stars don't copy). Tick <b>Needs ★</b> below, open each one and tap its stars.</p>` : ''}
   </section>
   ${empty ? '' : `
@@ -73,8 +75,8 @@ function renderLibrary() {
 }
 
 function needsPotency() {
-  return state.apo.reagents.filter(reaNeeds).length
-    + state.apo.ailments.filter((a) => a.tags.some(tagNeeds)).length;
+  return reagents().filter(reaNeeds).length
+    + ailments().filter((a) => a.tags.some(tagNeeds)).length;
 }
 
 /** Season picker (affects foraging values shown). */
@@ -91,15 +93,15 @@ function seasonPicker() {
 // ---------------------------------------------------------------
 function renderAilments() {
   const only = d().apoNeedStars;
-  const tiers = [...new Set([...TIERS, ...state.apo.ailments.map((a) => a.tier)])];
+  const tiers = [...new Set([...TIERS, ...ailments().map((a) => a.tier)])];
   return tiers.map((tier) => {
-    let list = state.apo.ailments.filter((a) => a.tier === tier);
+    let list = ailments().filter((a) => a.tier === tier);
     if (only) list = list.filter((a) => a.tags.some(tagNeeds));
     if (!list.length) return '';
     list.sort((a, b) => a.rank - b.rank || a.source.localeCompare(b.source));
     return `<section class="card">
       <h3>${esc(tier)} <span class="muted small">(${list.length})</span></h3>
-      ${tier === tiers.find((t) => state.apo.ailments.some((a) => a.tier === t)) ? needStarsToggle() : ''}
+      ${tier === tiers.find((t) => ailments().some((a) => a.tier === t)) ? needStarsToggle() : ''}
       ${list.map(ailmentRow).join('')}
     </section>`;
   }).join('') || `<section class="card">${needStarsToggle()}<p class="muted">Nothing to show.</p></section>`;
@@ -150,7 +152,7 @@ function potButtons(kind, id, idx, current, guess) {
 function renderReagents() {
   const q = (d().apoSearch || '').trim().toLowerCase();
   const season = curSeason();
-  let list = state.apo.reagents.filter((r) => !q
+  let list = reagents().filter((r) => !q
     || r.name.toLowerCase().includes(q)
     || r.type.toLowerCase() === q
     || r.locales.some((l) => l.name.toLowerCase().includes(q))
@@ -163,7 +165,7 @@ function renderReagents() {
       ${seasonPicker()}
     </div>
     ${needStarsToggle()}
-    <p class="muted small">${list.length} of ${state.apo.reagents.length}. Numbers are foraging values in ${season} (draw that card or higher to find it).</p>
+    <p class="muted small">${list.length} of ${reagents().length}. Numbers are foraging values in ${season} (draw that card or higher to find it).</p>
     ${list.map((r) => reagentRow(r, season)).join('')}
   </section>`;
 }
@@ -203,7 +205,7 @@ function renderCures() {
   const aId = d().apoCureAilment || '';
   const a = aId ? getAilment(aId) : null;
   const picked = a ? a.tags : (d().apoCureTags || []).map((tag) => ({ tag, pot: 1 }));
-  const ails = [...state.apo.ailments].sort((x, y) => TIERS.indexOf(x.tier) - TIERS.indexOf(y.tier) || x.rank - y.rank);
+  const ails = [...ailments()].sort((x, y) => TIERS.indexOf(x.tier) - TIERS.indexOf(y.tier) || x.rank - y.rank);
   return `<section class="card">
     <label>Ailment
       <select data-draft="apoCureAilment" data-rerender>
@@ -345,6 +347,7 @@ export const actions = {
   editEntry: (el) => openEditor(el.dataset.kind, el.dataset.id),
   stock: (el) => setStock(el.dataset.id, (play().stock[el.dataset.id] || 0) + +el.dataset.d),
   import: () => openImport(),
+  apoBooks: () => openBooks(),
   tab: (el) => { d().apoTab = el.dataset.tabId; d().apoOpen = null; emit(); },
   open: (el) => { d().apoOpen = d().apoOpen === el.dataset.id ? null : el.dataset.id; emit(); },
   needStars: (el) => { d().apoNeedStars = el.checked; emit(); },

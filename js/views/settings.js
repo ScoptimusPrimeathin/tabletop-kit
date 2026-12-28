@@ -11,9 +11,11 @@ import { openLooks } from './looks.js';
 import { requestPersistence } from '../store.js';
 import { GAMES } from '../games.js';
 import { bookCard } from './swbooks.js';
+import { bookCard as expansionCard } from './apobooks.js';
 import { bagSwitch } from './swbag.js';
 import { setOn } from '../swbag.js';
 import { setBook } from '../swbooks.js';
+import { setBook as setExpansion } from '../apobooks.js';
 import { installGeneralTables } from '../general.js';
 import * as Jobs from '../jobs.js';
 
@@ -41,6 +43,7 @@ export function render() {
   </section>
 
   ${bookCard()}
+  ${expansionCard()}
   ${bagSwitch()}
 
   <section class="card">
@@ -134,6 +137,7 @@ export const actions = {
   bagSwitch: (el) => setOn(el.checked),
   toggleJobs: (el) => { Jobs.setOn(el.checked); installGeneralTables(); /* its lists */ },
   toggleBook: (el) => setBook(el.dataset.book, el.checked),
+  toggleExpansion: (el) => setExpansion(el.dataset.expansion, el.checked),
   testObsidian: () => {
     window.location.href = obsidianURI(`> [!example] Tabletop Kit test: ${new Date().toLocaleString()}\n`);
   },

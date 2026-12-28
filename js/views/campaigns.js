@@ -10,6 +10,7 @@ import {
 import { VARIANTS } from '../mythic.js';
 import { vault, updateVault, obsidianOn } from '../obsidian.js';
 import * as books from './swbooks.js';
+import * as expansions from './apobooks.js';
 import { esc, toast, sheet, closeSheet, saveJSON, openJSON, askConfirm } from '../ui.js';
 
 // Suggestions for the "game" box; you can type anything.
@@ -74,6 +75,7 @@ export function openCampaigns() {
       <label class="toggle"><input type="checkbox" id="nc-tables"> That campaign's own tables</label>
     </div>
     ${books.any() ? `<details class="help" id="nc-books"><summary>Sword World books (all off)</summary><p class="muted small">${books.about} You can change this later in Settings.</p>${books.switches('', () => false)}</details>` : ''}
+    ${expansions.any() ? `<details class="help" id="nc-expansions"><summary>Apothecaria expansions (all off)</summary><p class="muted small">${expansions.about} You can change this later in Settings.</p>${expansions.switches('', () => false)}</details>` : ''}
     <div class="row spread">
       <button class="primary" data-c="create">＋ Create and switch</button>
       <button data-c="import">⇩ Import campaign file</button>
@@ -86,10 +88,13 @@ export function openCampaigns() {
     el.querySelector('#nc-copy').style.display = e.target.value ? '' : 'none';
   });
 
-  const ticked = () => [...el.querySelectorAll('#nc-books [data-book]:checked')].map((x) => x.dataset.book);
-  el.querySelector('#nc-books')?.addEventListener('change', () => {
-    el.querySelector('#nc-books summary').textContent = `Sword World books (${ticked().length || 'all'} ${ticked().length ? 'on' : 'off'})`;
-  });
+  const ticked = (id, key) => [...el.querySelectorAll(`#${id} :checked`)].map((x) => x.dataset[key]);
+  for (const [id, key, name] of [['nc-books', 'book', 'Sword World books'], ['nc-expansions', 'expansion', 'Apothecaria expansions']]) {
+    el.querySelector(`#${id}`)?.addEventListener('change', () => {
+      const n = ticked(id, key).length;
+      el.querySelector(`#${id} summary`).textContent = `${name} (${n || 'all'} ${n ? 'on' : 'off'})`;
+    });
+  }
 
   el.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-c]');
@@ -133,10 +138,11 @@ export function openCampaigns() {
           const name = val('#nc-name').trim();
           if (!name) { toast('Name the new campaign'); break; }
           const from = val('#nc-from');
-          const on = Object.fromEntries(ticked().map((id) => [id, true]));
+          const on = (id, key) => Object.fromEntries(ticked(id, key).map((x) => [x, true]));
+          const chosen = { books: on('nc-books', 'book'), apoBooks: on('nc-expansions', 'expansion') };
           closeSheet();
           await createCampaign({ name, game: val('#nc-game').trim(), copyFrom: from || null,
-            copy: { lists: el.querySelector('#nc-lists').checked, tables: el.querySelector('#nc-tables').checked }, books: on });
+            copy: { lists: el.querySelector('#nc-lists').checked, tables: el.querySelector('#nc-tables').checked }, ...chosen });
           toast(`Created ${name}`);
           break;
         }
