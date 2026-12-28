@@ -677,6 +677,9 @@ The app does the arithmetic, the player decides what everyone does. There is no 
   copies have the short lines. Rounds from 0.8.29 have no `more` and show their old text.
 - The parts come from the sheet (`accParts`, `dmgParts`, `stats[].parts`). A number you typed over yourself shows as one part. With the "hide numbers" switch on, a monster that
   isn't identified shows only its total. `ui.fightSums` remembers what is open.
+- **Enemy range:** `attackReach()` reads it from the attack's name (bow, gun) and the library's skills. Without one the attack is melee, and a small button changes it by hand.
+- **Extra actions:** `token.did` (per campaign, in the fight) counts attacks, spells and other major actions of a turn. `tooMuch()` compares them with one major action plus what
+  feats, monster skills, Haste and body sections allow, and the screen asks "Do it anyway?". It never blocks. Minor actions (⏩) and things only written down don't count.
 - **Loot (per campaign):** `swPlay.loot`, shape at the top of `js/swloot.js`. A won fight adds to it, and "x 2d" is rolled there. The card shows at the end of a fight, on Rolls and
   above a character's gear while something waits. Giving it to a character makes an item with `sell`, so it sells for its full price. Material cards' kind ("Red A") is in its note.
   The first time, `loot()` reads the "Loot:" lines of fights already in the log. "Not over yet" takes a fight's loot back, also from the gear.

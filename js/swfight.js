@@ -14,7 +14,8 @@
 //     quest      started from a quest, which counts the monsters itself
 //     tokens     [{ id, side, name, area ('pc' | 'front' | 'foe'), pc | mon,
 //                   group, part, main, hp, maxHp, mp, maxMp, shards, dice,
-//                   began, acted, moved, prep, fled, out, fx }]
+//                   began, acted, moved, prep, fled, out, fx,
+//                   did: { attack, cast, other } major actions this turn }]
 //                A character's HP and MP stay on the sheet, nowhere else.
 //                Each section of a monster is a token; group ties them together.
 //     fx         [{ id, name, text, left, by, mod }]: a reminder. left = rounds
@@ -426,6 +427,7 @@ export function startTurn(id) {
     f.turn = id;
     if (t.began === f.round) return [];
     t.began = f.round;
+    t.did = {};
     if (t.prep) t.prep = 'ready'; // prepared last turn, so now they may leave
     return tick(t);
   });
@@ -499,6 +501,60 @@ const ORDER = { pc: 0, front: 1, foe: 2 };
 const inFront = (side) => alive(side).filter((t) => t.area === 'front').length;
 
 /** Why this token can't move there by the book ('' = it can). p. 125 and 139 */
+// ---------- how much fits in a turn (p. 124–127) ----------
+/** Count a major action. kind: 'attack' | 'cast' | 'other'; anything else (a minor action) is free. */
+function tally(t, kind) { if (['attack', 'cast', 'other'].includes(kind)) { t.did ??= {}; t.did[kind] = (t.did[kind] || 0) + 1; } }
+const WORDS = { two: 2, double: 2, twice: 2, three: 3, triple: 3, four: 4, five: 5 };
+const many = (text, re) => Math.max(1, ...[...text.matchAll(re)].map((m) => +m[1] || WORDS[m[1].toLowerCase()] || 1));
+/**
+ * What this one may do in a turn: { major, attack and cast (for one major action), both (an attack and a spell in one), kick }.
+ * Generous on purpose: anything that could allow more counts, so that a legal turn never gets a warning.
+ */
+function allowance(t) {
+  const f = fight();
+  const first = f.round === 1;
+  let a = { major: 1, attack: 1, cast: 1, both: false, kick: 0 };
+  if (t.pc) {
+    const d = B.derive(pcOf(t).build);
+    const knows = (id) => d.known.some((k) => k.id === id);
+    a = {
+      major: Math.max(1, d.sections.length) + (first && f.first === t.side && knows('fast-action') ? 1 : 0),
+      attack: (knows('dual-wielding') ? 2 : 1) * (knows('chain-attack') ? 2 : 1),
+      cast: knows('double-cast') ? 2 : 1, both: knows('multi-action'), kick: t.moved && knows('flying-kick') ? 1 : 0,
+    };
+  } else {
+    const text = skillsOf(t).map((k) => `${k.name}. ${k.text}`).join('\n');
+    a.major = Math.max(many(text, /\b(\d|two|three|four|double)\s+(?:major\s+)?actions?\b/gi), /additional major action/i.test(text) ? 2 : 1);
+    if (first && /fast action/i.test(text) && f.first === t.side) a.major = Math.max(2, a.major);
+    a.attack = Math.max(
+      many(text, /\b(\d|two|three|four|five|double|triple)\s+(?:[\w-]+\s+){0,2}attacks?\b/gi), many(text, /\battacks?\s+(twice|\d times)/gi),
+      /third attack|continuous attack ii/i.test(text) ? 3 : /second attack|additional (\w+ )?attack|continuous attack|chain attack|attack the same target again|twice/i.test(text) ? 2 : 1);
+    a.cast = many(text, /cast (two|three) spells/gi);
+    a.both = /multi-?\s*action/i.test(text);
+  }
+  if (t.fx.some((x) => /^haste|crash bear/i.test(x.name))) a.major += 1;
+  if (t.fx.some((x) => /giant crab/i.test(x.name))) a.attack = Math.max(2, a.attack);
+  return a;
+}
+/** A warning when this goes over what a turn allows, or ''. kind: see tally, or 'move' | 'full'. */
+export function tooMuch(t, kind) {
+  const did = t.did || {};
+  const before = (did.attack || 0) + (did.cast || 0) + (did.other || 0);
+  if (kind === 'move' || kind === 'full') {
+    if (t.moved) return `${t.name} has already moved this turn.`;
+    return before ? `${t.name} has already taken a major action, and moving comes before that.` : '';
+  }
+  if (!['attack', 'cast', 'other'].includes(kind)) return '';
+  if (t.full) return `${t.name} made a full move, which leaves no major action this turn.`;
+  if (!before) return '';
+  const a = allowance(t);
+  const n = { attack: 0, cast: 0, other: 0, ...did, [kind]: (did[kind] || 0) + 1 };
+  const hits = Math.ceil(Math.max(0, n.attack - a.kick) / a.attack);
+  // Double Cast and Multi-Action are declared once, for one of the major actions.
+  const spells = n.cast - (n.cast > 1 ? a.cast - 1 : 0);
+  const needs = n.other + hits + Math.max(0, spells) - (a.both && hits && spells ? 1 : 0);
+  return needs > a.major ? `${t.name} has already used ${a.major > 1 ? `${a.major} major actions` : 'the major action'} of this turn.` : '';
+}
 export function moveBlock(t, area) {
   if (t.area === area) return 'Already there';
   if (area === other(t.side)) return inFront(other(t.side)) ? 'The enemies in front are in the way' : '';
@@ -515,7 +571,7 @@ export function move(t, area, { full = false } = {}) {
 }
 export function prepare(t) {
   change(() => {
-    t.prep = 'now';
+    t.prep = 'now'; tally(t, 'other');
     addFx(t, { name: 'Withdrawing', text: 'May leave the front next turn', left: 1, by: t.id, mod: { eva: WITHDRAW } });
     note('prepares to withdraw (Evasion −4 until the next turn)');
   });
@@ -697,6 +753,7 @@ export function attack(t, w, r, target, o = {}) {
   if (o.mp && !(P.vitals(c.build).mp >= o.mp)) throw new Error('Not enough MP');
   return change(() => {
     pay(t, o.mp);
+    tally(t, 'attack');
     const aim = !o.safe && strays(t, target, r) ? strayTo(target.area) : target;
     const weak = weakBonus(aim, { magic: w.magic, type: o.type });
     const from = attackParts(c, w);
@@ -729,14 +786,14 @@ function attackParts(c, w) {
 /**
  * Something with a success value of its own against one or more targets: a
  * monster's attack, skill or spell.
- *   act: { name, sv, kind ('eva' | 'fort' | 'will' | ''), half, damage (see parseDamage), magic, mp, left, effect }
+ *   act: { name, sv, kind ('eva' | 'fort' | 'will' | ''), half, damage (see parseDamage), magic, mp, left, effect, does (see tally) }
  */
 export function strike(t, act, r, list, o = {}) {
   const parsed = parseDamage(act.damage);
   if (parsed?.power != null && !SW.powerRow(parsed.power)) throw new Error(`Add the numbers for Power ${parsed.power} first (Rolls, at the bottom).`);
   if (act.damage && !parsed) throw new Error('Write the damage like 2d+3 or Power 10+4');
   return change(() => {
-    pay(t, act.mp);
+    pay(t, act.mp); tally(t, act.does);
     const own = parsed?.power != null ? 'Magic Power' : act.name;
     const a = act.kind ? check(t, [[own, act.sv || 0], ...(act.kind === 'eva' ? fxParts(t, 'acc') : []), [BY_HAND, o.acc || 0]], o.dice ?? t.dice) : null;
     const hitBy = [];
@@ -788,6 +845,8 @@ export function spread(e) {
   return { area, max: area ? (n ? +n[1] : 99) : 1, many: !area, multi: !area && /\bX\s*$/.test(s) };
 }
 
+/** A spell marked ⏩ is a minor action (p. 127). */
+export const spellTakes = (e) => (/⏩/.test(e.mark || '') ? '' : 'cast');
 /** A character casts a spell. o: { acc, dmg, roll (index into rolls), mp, safe } */
 export function cast(t, e, r, list, o = {}) {
   const c = pcOf(t);
@@ -799,6 +858,7 @@ export function cast(t, e, r, list, o = {}) {
   if (x && !SW.powerRow(x.power)) throw new Error(`Add the numbers for Power ${x.power} first (Rolls, at the bottom).`);
   return change(() => {
     pay(t, o.mp);
+    tally(t, spellTakes(e));
     note(`casts ${e.name}${o.mp ? ` (${o.mp} MP)` : ''}`);
     const magic = partsFor(B.derive(c.build).stats[can.key]?.parts, can.power, 'Magic Power');
     const a = check(t, [...partsFor([...magic, ...(can.castParts || [])], can.cast, 'Magic Power'), [BY_HAND, o.acc || 0]]);
@@ -856,7 +916,7 @@ export function shootHeal(t, w, e, target, o = {}) {
   if (!SW.powerRow(x.power)) throw new Error(`Add the numbers for Power ${x.power} first (Rolls, at the bottom).`);
   if (o.mp && !(P.vitals(c.build).mp >= o.mp)) throw new Error('Not enough MP');
   return change(() => {
-    pay(t, o.mp);
+    pay(t, o.mp); tally(t, 'attack');
     return resolve(t, e.name, [target], (y) => {
       const roll = SW.damage({ row: SW.powerRow(x.power), crit: null, extra: w.extra, bonus: o.dmg || 0 });
       if (roll.fumble) { SW.changeFails(c, 1); return { text: 'double 1s: no healing', more: [noDamage(t).replace('Damage', 'Healing')] }; }
@@ -950,12 +1010,37 @@ export function skillsOf(t) {
     return {
       name: h[1], text: s.text,
       act: {
-        name: h[1], sv: +h[2], kind: { e: 'eva', f: 'fort', w: 'will' }[h[3][0].toLowerCase()], half: /half/i.test(h[4]),
+        name: h[1], does: /^[^\p{L}\d]*►/u.test(s.head) ? 'other' : '', sv: +h[2], kind: { e: 'eva', f: 'fort', w: 'will' }[h[3][0].toLowerCase()], half: /half/i.test(h[4]),
         damage: dmg ? dmg[1].replace(/\s/g, '') : '', magic: !/physical damage/i.test(s.text), ...(left ? { left: +left[1], effect: '' } : {}),
         range: s.text.match(/range[^:]*:\s*["“]?([^”"]+)/i)?.[1] || '',
       },
     };
   });
+}
+const SHOOTS = /\b(bow|crossbow|gun|cannon|battery|javelin)\b(?! for playing)/i;
+/**
+ * How far this section's normal attack goes, from the skills in the library:
+ * 0 = melee only, or the areas away. only: it can't be used in melee (a bow, a gun).
+ */
+export function attackReach(t) {
+  const name = partOf(t)?.attack || '';
+  const only = SHOOTS.test(name);
+  const word = name.toLowerCase().replace(/(es|s)$/, '');
+  let far = 0;
+  for (const k of skillsOf(t)) {
+    if (k.act || k.magic) continue;
+    const text = `${k.name}. ${k.text}`;
+    // Which sentence is about this attack? "The Machine Gun is …", "Tail attacks can …", "makes a Shooting Attack with a bow".
+    for (const line of text.split(/\.\s+(?=[A-Z])/)) {
+      const range = line.match(/range(?:\/area)?:?\s*["“”]?\s*([12])\s*\(/i);
+      if (!range || /\d+d\b/i.test(line)) continue;
+      const own = word && !/^(none|weapon)$/.test(word) && line.toLowerCase().includes(word) && (/attack|gun weapon/i.test(line));
+      const shot = /^weapon$/.test(word) && /(shooting|thrown|throwing) attack/i.test(line);
+      const any = name && !/^none$/i.test(name) && /\branged attack (with|using|on)\b|melee attacks? (with|that)\b|all attacks are/i.test(line);
+      if (own || shot || any) far = Math.max(far, +range[1]);
+    }
+  }
+  return { far: far || (only ? 2 : 0), only };
 }
 /** Classes behind "Truespeech Magic, Spiritualism Magic". */
 const castersOf = (text) => (B.book()?.classes || []).filter((c) => c.magic && text.toLowerCase().includes(c.magic.replace(/ magic$/i, '').toLowerCase())).map((c) => c.name);
@@ -964,7 +1049,7 @@ export function foeSpells({ cls, level, power }) {
   return (L.library()?.entries || []).filter((e) => e.kind === 'spell' && cls.includes(e.cls) && e.lvl <= level && !e.npc && e.rolls?.some((x) => critOf(x) != null) && !/bullet/i.test(e.tar || ''))
     .map((e) => {
       const x = e.rolls.find((y) => critOf(y) != null);
-      return { e, act: { name: e.name, sv: power, kind: resistOf(e), half: /half/i.test(e.res || ''), damage: `Power ${x.power}+${power}`, magic: true, mp: L.mpCost(e) || 0, range: e.range || '' } };
+      return { e, act: { name: e.name, sv: power, kind: resistOf(e), half: /half/i.test(e.res || ''), damage: `Power ${x.power}+${power}`, magic: true, mp: L.mpCost(e) || 0, range: e.range || '', does: spellTakes(e) } };
     }).sort((a, b) => a.e.lvl - b.e.lvl);
 }
 const resistOf = (e) => (/can.t|n\/a|optional/i.test(e.res || '') ? '' : /^fort/i.test(e.res || '') ? 'fort' : 'will');
