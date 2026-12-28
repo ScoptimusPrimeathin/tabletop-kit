@@ -740,7 +740,7 @@ only after it is rolled, and the scene is read in the book.
 - The step buttons ignore a second tap until the screen is redrawn, because the same button would act on the next step.
 - **Readings of the book:** 24 hours without rest cost a level, then one more every 12 hours. A failed Camping check costs one level in all, so it also restarts those 24 hours. Meria lose a level at
   daybreak and need no rest. A Lord on a path that joins itself further on stays in that loop. Where a square's text and the map disagree, both ways are offered and the button says so.
-- Not here yet: what cities offer (0.8.36), Combat Events and Guardian Fellows (0.8.37).
+- Not here yet: what cities offer (0.8.37), Combat Events and Guardian Fellows (0.8.38).
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.
