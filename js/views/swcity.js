@@ -13,6 +13,7 @@ import * as SW from '../swordworld.js';
 import * as B from '../swbuilder.js';
 import * as P from '../swplay.js';
 import * as T from '../swline.js';
+import { guardButton, pageButton } from './swswarm.js';
 import * as C from '../swcity.js';
 import { openShop } from './swbuilder.js';
 
@@ -136,7 +137,7 @@ export function questCard(t) {
       <button class="round" data-act="slStar" data-d="-1" aria-label="One star less">−</button><span class="cval">${C.stars()}</span><button class="round" data-act="slStar" data-d="1" aria-label="One star more">＋</button></div>
     ${list.map((q) => { const no = C.missing(q, t); return `<div class="sl-row"><div class="row spread"><b>${esc(q.n)}</b><button class="x" data-act="slQuest" ${id(q.id)} aria-label="${esc(q.n)}: more">⋯</button></div>
       ${hint([prize(q), q.own ? esc(q.where || 'from the book') : `report in ${q.at.map((x) => esc(T.placeName(x))).join(' or ')}`, no.length && `Shallow Abyss still open: ${no.map((n) => esc(T.area(n).n)).join(', ')}`].filter(Boolean).join(' · '))}</div>`; }).join('') || small('No quests taken.')}
-    <div class="chip-row">${btn('slOwn', '＋ Quest from a scene')}${btn('slRelics', `Relics ${relics.length}/${C.towns().relics.length}`)}</div>
+    <div class="chip-row">${btn('slOwn', '＋ Quest from a scene')}${pageButton()}${guardButton()}${btn('slRelics', `Relics ${relics.length}/${C.towns().relics.length}`)}</div>
     ${T.areaOf(t.at) && C.guild(t) ? `<h3>⚔️ Adventurers’ Guild here</h3>${guild(t)}` : ''}
     ${areas.length ? `<h4>Shallow Abysses</h4><div class="chip-row">${areas.map((n) => btn('slConquer', `${t.shallow[n] ? '✓ ' : ''}${esc(T.area(n).n)}`, `${id(n)} ${t.shallow[n] ? 'disabled' : ''}`)).join('')}</div>${small('Tap one when you have conquered it: +3★. Rewards for quests come at the Guild.')}` : ''}</section>`;
 }

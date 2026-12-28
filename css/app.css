@@ -745,3 +745,12 @@ button.primary .muted { color: inherit; opacity: .85; }
 .sl-tired i.on { background: var(--warn); border-color: var(--warn); }
 
 .swu-big { font-size: 1.15em; }
+
+/* ---------- Daemon's Line: Combat Events, Guardian Fellows (v0.8.47) ---------- */
+.sl-fight { margin-top: 8px; }
+.sf-turn > .chip-row:last-child { margin-top: 8px; }
+.ss-guard { border-top: 1px solid var(--line); padding: 8px 0; }
+.ss-guard h3 { margin: 0; }
+.ss-row { display: grid; grid-template-columns: 3em 1fr; gap: 8px; padding: 6px 4px; border-radius: 8px; }
+.ss-row.on { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.ss-act { display: block; overflow-wrap: anywhere; }

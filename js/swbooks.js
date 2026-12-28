@@ -34,7 +34,7 @@ export const BOOKS = [
   { id: 'relic', name: 'Arcane Relic', code: 'AR', what: 'Five races, rare species, gear, traps, bosses' },
   { id: 'saga', name: 'Barbarous Saga (preview)', what: 'Broken Drake', needs: ['rage'] },
   { id: 'crypts', name: "Tyrants' Crypts (preview)", what: 'Bibliomancer' },
-  { id: 'line', name: "Daemon's Line", what: 'Campaign: travel over the maps, events, camping and Fatigue. The book suggests Epic Treasury and the Character Building Book with it', late: true },
+  { id: 'line', name: "Daemon's Line", code: 'DL', what: 'Campaign: travel over the maps, events, cities, Combat Events, Guardian Fellows, monsters and items. The book suggests Epic Treasury and the Character Building Book with it', late: true },
 ];
 export const bookById = (id) => BOOKS.find((b) => b.id === id);
 

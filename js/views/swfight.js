@@ -27,6 +27,8 @@ import * as Feats from '../swdeclare.js';
 import * as U from '../swuse.js';
 import * as I from '../swbag.js';
 import { askPoints } from './swuse.js';
+import * as T from '../swline.js';
+import { guardSetup, swarmFacts, swarmPanel, guardChips, guardTurn, fleeButton, actions as lineActions } from './swswarm.js';
 
 const { signed, num } = SW;
 const LIST = 25; // monsters or spells shown at once
@@ -49,7 +51,7 @@ export function render() {
   return { setup, before, place: placement, on: battle, end: ending }[f.step]();
 }
 
-const steps = (n) => `<p class="muted small sf-steps">${['Who fights', 'Knowledge and initiative', 'Placement'].map((s, i) => (i === n ? `<b>${s}</b>` : s)).join(' › ')}</p>`;
+const steps = (n) => `<p class="muted small sf-steps">${['Who fights', F.swarmed() ? 'Initiative' : 'Knowledge and initiative', ...(F.swarmed() ? [] : ['Placement'])].map((s, i) => (i === n ? `<b>${s}</b>` : s)).join(' › ')}</p>`;
 const nav = (back, next, label, off = false) => `<div class="row spread">${back ? `<button data-act="sfStep" data-id="${back}">‹ Back</button>` : btn('sfCancel', 'Cancel')}
   <button class="primary" data-act="${next}" ${off ? 'disabled' : ''}>${label} ›</button></div>`;
 
@@ -62,18 +64,20 @@ function setup() {
   const level = (key, label) => `<label>${label}<input type="number" inputmode="numeric" min="1" data-draft="${key}" data-rerender value="${esc(ui.drafts[key] || '')}"></label>`;
   const found = M.search({ q, min: ui.drafts.sfMin ? num(ui.drafts.sfMin, null) : null, max: ui.drafts.sfMax ? num(ui.drafts.sfMax, null) : null });
   const count = F.sideOf('foe').length;
+  const event = F.swarmed() && M.byId(foes[0].mon);
   return `${steps(0)}
   <section class="card"><h3>Your side</h3>
     <div class="chip-row">${B.builtPcs().map((c) => { const on = inIt.some((t) => t.pc === c.id); return btn('sfPc', `${on ? '✓ ' : ''}${esc(c.name)}`, `data-id="${esc(c.id)}" aria-pressed="${on}"`, on ? 'primary' : ''); }).join('')}</div>
     <p class="muted small">Characters with a finished sheet. HP and MP are the ones on the sheet.</p>${bagRow(inIt)}</section>
-  <section class="card"><h3>Enemies <span class="muted small">${count} of ${F.MAX_SIDE}</span></h3>
+  ${guardSetup()}
+  ${event ? `<section class="card"><h3>${esc(event.name)} <span class="muted small">Combat Event, level ${event.level}</span></h3>${swarmFacts(event)}</section>` : `<section class="card"><h3>Enemies <span class="muted small">${count} of ${F.MAX_SIDE}</span></h3>
     ${foes.map((g) => { const m = M.byId(g.mon); const s = g.tokens.reduce((n, t) => n + t.shards, 0); return `<div class="sf-foe"><span><b>${esc(g.tokens[0].name.split(':')[0])}</b> <span class="muted small">level ${m?.level ?? '—'}${g.tokens.length > 1 ? ` · ${g.tokens.length} sections` : ''}</span></span>
       <span class="sf-step"><span class="muted small">Shards</span>${step('sfShard', s, `data-id="${g.id}"`)}<button class="icon-btn" data-act="sfDrop" data-id="${g.id}" aria-label="Remove">✕</button></span></div>`; }).join('') || '<p class="muted small">Tap a monster below to add it. Tap it again for another one.</p>'}
     <div class="row"><input type="search" placeholder="Search monsters" aria-label="Search monsters" data-draft="sfQ" data-live value="${esc(q)}"></div>
     <div class="sw-fields">${level('sfMin', 'Level from')}${level('sfMax', 'Level to')}</div>
     <div class="sf-list">${found.slice(0, LIST).map((m) => `<button class="mon-row" data-act="sfAdd" data-id="${esc(m.id)}" ${count + F.tokensFor(m) > F.MAX_SIDE ? 'disabled' : ''}><span class="mon-level">${m.level ?? '—'}</span><span class="grow"><b>${esc(m.name)}</b>${F.tokensFor(m) > 1 ? ` <span class="muted small">${F.tokensFor(m)} sections</span>` : ''}</span><span class="muted">＋</span></button>`).join('') || '<p class="muted small">Nothing matches.</p>'}</div>
     ${found.length > LIST ? `<p class="muted small">${found.length - LIST} more. Search or set a level.</p>` : ''}
-    <p class="muted small">Up to ${F.MAX_SIDE} on a side. Each section of a big monster counts as one.</p></section>
+    <p class="muted small">Up to ${F.MAX_SIDE} on a side. Each section of a big monster counts as one.</p></section>`}
   ${nav('', 'sfToBefore', 'Next', !inIt.length || !foes.length)}`;
 }
 /** Who has the party bag, when that can matter. */
@@ -89,11 +93,11 @@ function before() {
   const target = F.foeInitiative();
   const pcs = F.alive('pc');
   return `${steps(1)}
-  <section class="card"><h3>Monster Knowledge</h3>
+  ${F.swarmed() ? '<section class="card"><p class="small">A Combat Event needs no Monster Knowledge check and no placement: everyone is in the same place (p. 22).</p></section>' : `<section class="card"><h3>Monster Knowledge</h3>
     ${F.kinds().map((m) => { const k = M.known()[m.id]; const weak = k?.weak === M.sessionId(); return `<div class="sf-know"><div class="row spread"><b>${esc(m.name)}</b><span class="small ${weak ? 'sf-good' : 'muted'}">${weak ? `Weak Point: ${esc(m.weakPoint || 'none')}` : M.statsKnown(m) ? 'identified, Weak Point not found' : 'not identified'}</span></div>
       <div class="chip-row">${weak ? '' : pcs.map((t) => { const c = F.pcOf(t); const did = f.asked?.includes(`${t.id}:${m.id}`); return btn('sfKnow', `🎲 ${esc(t.name)} ${signed(c.know?.sv || 0)}`, `data-id="${t.id}" data-mon="${esc(m.id)}" ${did ? 'disabled' : ''}`); }).join('') + btn('sfReveal', 'I know it', `data-mon="${esc(m.id)}"`)}</div></div>`; }).join('')}
     <label class="toggle"><input type="checkbox" data-act="sfHide" ${state.settings.swHideStats ? 'checked' : ''}> The book's rule: hide all numbers of a monster you haven't identified</label>
-    <p class="muted small">Off is a house rule: a failed check only hides the Weak Point. This setting is for all campaigns.</p></section>
+    <p class="muted small">Off is a house rule: a failed check only hides the Weak Point. This setting is for all campaigns.</p></section>`}
   <section class="card"><h3>Initiative <span class="muted small">enemies ${target ?? 'have no number'}</span></h3>
     <div class="chip-row">${pcs.map((t) => `<span class="muted small">${esc(t.name)} ${signed(F.initiativeOf(F.pcOf(t)))}</span>`).join('')}</div>
     <button class="wide ${f.init ? '' : 'primary'}" data-act="sfInit" ${f.init ? 'disabled' : ''}>🎲 Roll initiative</button>
@@ -101,7 +105,7 @@ function before() {
     ${fateButton(F.fates().length, 'sfFate')}
     <div class="segmented">${[['pc', 'We go first'], ['foe', 'They go first']].map(([id, l]) => `<button class="${f.first === id ? 'on' : ''}" data-act="sfFirst" data-id="${id}" aria-pressed="${f.first === id}">${l}</button>`).join('')}</div>
     <p class="muted small">You can also just choose, for example after a surprise attack.</p></section>
-  ${nav('setup', 'sfToPlace', 'Next', !f.first)}`;
+  ${F.swarmed() ? nav('setup', 'sfBegin', 'Fight!', !f.first) : nav('setup', 'sfToPlace', 'Next', !f.first)}`;
 }
 
 function placement() {
@@ -165,16 +169,17 @@ function battle() {
       <span class="row"><button class="chip" data-act="sfUndo" ${F.canUndo() ? '' : 'disabled'}>↶ Undo</button>${beside() ? '' : `<button class="chip ${ui.sfWrite ? 'primary' : ''}" data-act="sfWrite" aria-label="Write in the log" aria-pressed="${!!ui.sfWrite}">💬</button>`}<button class="chip" data-act="sfMenu" aria-label="More">⋯</button></span></div>
   ${reminders()}
   <div class="sf-grid"><div>${field()}</div>
-  <div id="sf-panel">${won ? `<section class="card"><b>${won === 'pc' ? 'Every enemy is down.' : 'Your side is down.'}</b><button class="wide primary" data-act="sfEnd">Finish the fight ›</button></section>` : ''}
+  <div id="sf-panel">${won && !f.guards?.some((g) => g.die) ? `<section class="card"><b>${f.away ? 'You got away.' : won === 'pc' ? 'Every enemy is down.' : 'Your side is down.'}</b><button class="wide primary" data-act="sfEnd">Finish the fight ›</button></section>` : ''}
     ${ui.sfWrite && !beside() ? `<section class="card">${renderComposer()}<p class="muted small">This goes into the log right here, between the turns.</p></section>` : ''}
-    ${lastResult()}${acting ? turnPanel(acting) : nextPanel()}</div></div>`;
+    ${lastResult()}${acting ? (F.isSwarm(acting) ? swarmPanel(acting) : turnPanel(acting)) : won ? '' : guardTurn() || nextPanel()}</div></div>`;
 }
 
 function nextPanel() {
   const f = F.fight();
   const list = F.waiting();
   return `<section class="card"><h3>${f.side === 'pc' ? 'Who acts next?' : 'Which enemy acts next?'}</h3>
-    <div class="chip-row">${list.map((t, i) => btn('sfTurn', `${esc(faceOf(t))} ${esc(t.name)}`, `data-id="${t.id}"`, `sf-big ${i ? '' : 'primary'}`)).join('') || '<span class="muted">Nobody is left to act.</span>'}</div>
+    <div class="chip-row">${list.map((t, i) => btn('sfTurn', `${esc(faceOf(t))} ${esc(t.name)}`, `data-id="${t.id}"`, `sf-big ${i ? '' : 'primary'}`)).join('')}${guardChips()}${list.length || F.guardsLeft().length ? '' : '<span class="muted">Nobody is left to act.</span>'}</div>
+    ${fleeButton()}
     <button class="wide" data-act="sfPass">${f.side === 'pc' ? 'End our side' : 'End the enemy side'}</button></section>`;
 }
 
@@ -464,15 +469,15 @@ function ending() {
     <p><b>${o.xp} XP</b> for each character${o.shards ? ` and <b>${plural(o.shards, 'Sword Shard')}</b>` : ''}</p>
     <p class="muted small">${f.quest ? 'The quest already counts these monsters. Tap "We won" there.' : 'Monster levels and shards wait for you in End of session, on the character\'s sheet.'}</p>
 </section>
-  ${fateButton(F.fates().length, 'sfFate')}${o.how === 'won' ? lootCard({ always: true }) : ''}
-  <div class="row spread"><button data-act="sfUndo">↶ Not over yet</button><button class="primary" data-act="sfClose">${f.quest ? 'Back to the quest' : f.job ? 'Back to the job' : 'Close'} ›</button></div>`;
+  ${o.star ? `<section class="card"><p><b>${o.star}★</b> when you go back to Travel.</p></section>` : ''}${fateButton(F.fates().length, 'sfFate')}${o.how === 'won' ? lootCard({ always: true }) : ''}
+  <div class="row spread"><button data-act="sfUndo">↶ Not over yet</button><button class="primary" data-act="sfClose">${f.quest ? 'Back to the quest' : f.job ? 'Back to the job' : f.line ? 'Back to Travel' : 'Close'} ›</button></div>`;
 }
 
 function openEnd() {
-  const won = F.winner() === 'pc';
+  const won = F.winner() === 'pc'; const { away } = F.fight();
   const el = sheet('Finish the fight', `<p class="small">Defeated enemies count for XP however it ends.</p>
     <label>Bonus on loot rolls<input type="number" inputmode="numeric" id="sf-loot" placeholder="0"></label>
-    ${[['won', '🏆 We won'], ['fled', '🏃 We got away'], ['lost', '☠️ We lost'], ['other', 'It ended another way']].map(([id, l]) => `<button class="wide ${won && id === 'won' ? 'primary' : ''}" data-how="${id}">${l}</button>`).join('')}`);
+    ${[['won', '🏆 We won'], ['fled', '🏃 We got away'], ['lost', '☠️ We lost'], ['other', 'It ended another way']].map(([id, l]) => `<button class="wide ${(away ? id === 'fled' : won && id === 'won') ? 'primary' : ''}" data-how="${id}">${l}</button>`).join('')}`);
   el.addEventListener('click', (e) => {
     const how = e.target.closest('[data-how]')?.dataset.how;
     if (!how) return;
@@ -497,7 +502,7 @@ function openJoin() {
   el.addEventListener('input', draw);
   el.addEventListener('click', (e) => { const id = e.target.closest('[data-mon]')?.dataset.mon; if (!id) return; closeSheet(); if (!F.join(id)) toast(`No room: up to ${F.MAX_SIDE} on a side`); });
 }
-function leave() { const { job } = F.fight(); F.cancel(); ui.sf = ui.sfLast = null; ui.swTab = 'rolls'; if (job) backToJob(job.id); top(); emit(); }
+function leave() { const { job, line } = F.fight(); F.cancel(); ui.sf = ui.sfLast = null; ui.swTab = line ? 'quest' : 'rolls'; if (line) ui.questTab = 'line'; if (job) backToJob(job.id); top(); emit(); }
 
 // ---------- one token's pop-up ----------
 function openToken(id) {
@@ -576,7 +581,7 @@ function beginTurn(id) {
   ends(F.startTurn(id));
   ui.sf = null; ui.sfLast = null;
   if (t.pc) { state.voice.who = state.voice.doer = `pc:${t.pc}`; save('voice'); SW.play().active = t.pc; }
-  choose(t, 'attack');
+  if (!F.isSwarm(t)) choose(t, 'attack'); else emit();
   toPanel();
 }
 /** Pick an action, with the most likely choices filled in. */
@@ -638,6 +643,7 @@ async function rollIt() {
 
 export const actions = {
   ...composerActions,
+  ...lineActions((r) => show(r)),
   sfOpen: () => { ui.swTab = 'fight'; top(); emit(); },
   sfStart: () => { F.start(); ui.swTab = 'fight'; ui.sf = ui.sfLast = null; top(); emit(); },
   /** From a quest: its enemies are filled in. */
@@ -666,12 +672,12 @@ export const actions = {
   sfTurn: (el) => beginTurn(el.dataset.id),
   sfPass: () => { ends(F.endSide()); ui.sf = ui.sfLast = null; emit(); },
   sfDone: () => { ends(F.endTurn()); ui.sf = null; emit(); },
-  sfUndo: () => { F.undo(); ui.sf = ui.sfLast = null; emit(); },
+  sfUndo: () => { F.undo(); ui.sf = ui.sfLast = ui.sg = null; emit(); },
   sfField: () => { ui.sfField = !ui.sfField; }, // the browser opens/closes it; we just remember
   sfWrite: () => { ui.sfWrite = !ui.sfWrite; emit(); if (ui.sfWrite) toPanel(); },
   sfMenu: () => openMenu(),
   sfEnd: () => openEnd(),
-  sfClose: () => { const { quest, job, over } = F.fight(); F.cancel(); ui.sfLast = ui.sf = null; ui.swTab = quest ? 'quest' : 'rolls'; if (job) fightEnded(job, over?.how); top(); emit(); },
+  sfClose: () => { const { quest, job, line, over, away } = F.fight(); F.cancel(); ui.sfLast = ui.sf = ui.sg = null; ui.swTab = quest || line ? 'quest' : 'rolls'; if (line) { ui.questTab = 'line'; ui.slMap = null; T.fought(line, over, away); } if (job) fightEnded(job, over?.how); top(); emit(); },
 
   sfAct: (el) => { const t = now(); const s = pickState(t); if (s.act === el.dataset.id && !s.form) { s.act = ''; emit(); } else choose(t, el.dataset.id); },
   sfKey: (el) => { const t = now(); const s = pickState(t); Object.assign(s, { key: el.dataset.id, bullet: null, mp: null, roll: 0, stones: [], stoneMp: null }); suggest(t, s); emit(); },

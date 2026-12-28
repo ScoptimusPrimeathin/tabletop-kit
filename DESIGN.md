@@ -98,6 +98,7 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/views/swline.js` | Its Travel screen under Quests, and the Fatigue line on the HP card |
 | `js/swcity.js` | Daemon's Line: cities (inn, information, temple, trains), quests, ★ and growing, debts, relics |
 | `js/views/swcity.js` | The city part of the Travel screen, the Quests and ★ card, their pop-ups |
+| `js/swswarm.js`, `js/views/swswarm.js` | Daemon's Line in fights: Combat Events, the Escape Check, Guardian Fellows |
 | `js/people.js`, `js/views/people.js` | Character generator; its lists are in `js/data/people.js` |
 | `js/views/looks.js` | Draws a log line; pop-ups for colors, emojis and choosing people |
 | `js/views/scenes.js` | Scene pop-ups: start, edit/end/send, edit a note, Lonelog symbol reminder |
@@ -117,7 +118,6 @@ Every piece of data is either **global** or **per-campaign**. A new feature MUST
 | Per-campaign overrides | Mythic method, chaos variant (`campaign.overrides`, '' = use global) | in `campaigns` |
 | Per-campaign books | Sword World books switched on (`campaign.books`, missing = a campaign from before v0.8.33) | in `campaigns` |
 | Per-campaign travel | Daemon's Line: day, place, Lords, supplies, quests, ★, debts, relics (`swPlay.line`), Fatigue on each character (`tired`, `awake`) | in `c:<id>` |
-| Per-campaign travel | Daemon's Line: day, place, Lords, supplies (`swPlay.line`), Fatigue on each character (`tired`, `awake`) | in `c:<id>` |
 | Per-campaign party bag | Sword World: shared things and purse, and its switch (`swPlay.bag`) | in `c:<id>` |
 | Per-campaign vault | `campaign.vault` = { name, npcFolder, factionFolder, logMode, logNote, overviewNote, pinned, recent } | in `campaigns` |
 
@@ -767,7 +767,7 @@ only after it is rolled, and the scene is read in the book.
 - The step buttons ignore a second tap until the screen is redrawn, because the same button would act on the next step.
 - **Readings of the book:** 24 hours without rest cost a level, then one more every 12 hours. A failed Camping check costs one level in all, so it also restarts those 24 hours. Meria lose a level at
   daybreak and need no rest. A Lord on a path that joins itself further on stays in that loop. Where a square's text and the map disagree, both ways are offered and the button says so.
-- Cities came in 0.8.45. Not here yet: Combat Events and Guardian Fellows.
+- Cities came in 0.8.45. Combat Events and Guardian Fellows in 0.8.47.
 
 ## v0.8.39 — Job board
 Quests for any game: roll five notices, take one, play it over a few sessions. Not tied to Sword World. 0.8.36 to 0.8.38 are other releases, planned earlier.
@@ -841,6 +841,20 @@ Planned as 0.8.40. 0.8.42 is another release, and 0.8.43 was never used.
 - **Shop:** two switches, "Pay from the party purse" and "Put it in the party bag". The purse pays the whole price or nothing. Paid for a character, it is a ledger line with `purse`; into the bag it never touches
   a character, except for reputation, which is always someone's own.
 - Only things that are used up are on the Item tab. Weapons and armor in the bag are moved in the Inventory.
+
+## v0.8.47 — Daemon's Line: Combat Events, escaping, Guardian Fellows
+- **Data (shared):** `state.sw.line.swarms` and `.guards`, and `fight` on events; header of `js/swswarm.js`. The book's monsters and items are ordinary library entries (`src` "Daemon's Line", monsters "DL"),
+  so its switch hides them. An older private file only lacks the buttons.
+- **Data (per campaign):** `swPlay.line.from` (the place before this one), `.fought`, `.guard` (MP between fights); in the fight `line`, `guards`, `away`.
+- **A Combat Event is a monster** to the fight screen: `byId()` finds it, no list shows it. No knowledge check, no placement. Its HP are its Might for the number of characters in the setup.
+  Its turn is one button (`swarmTurn()`). Damage that hits a wide area is doubled after Defense (p. 22).
+- **From Travel and back:** an event offers its fight; a scene's is found by the page of its numbers, which gives nothing away. `fought()` in `js/swline.js` then does the rest as one step with Undo:
+  ★, the event over, the Lord defeated, or back to the place before.
+- **Escape Check (p. 23):** only at the start of the party's round, and for every fight while the book is on, except beside a Guardian Fellow, because nobody escapes in a Shallow Abyss.
+- **Guardian Fellows** are not tokens, since nobody can target them. They act once in the party's round: 1d, then one of the actions of that row. Only actions you know are shown.
+- **Readings of the book:** XP for a Combat Event is its level × 10, like one section. The party's level for ★ is the average, rounded up. Bad effects never stick to a Combat Event. Fleeing within an area
+  goes on with free activities, into another one it takes the half-day. One guardian with two or more characters, two with a single one (p. 20 rather than p. 26). Magic Power that the book leaves out is typed in.
+- **Changed from 0.8.35:** getting away from a Lord leads back to the place before, instead of staying on its square.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.
