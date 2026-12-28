@@ -21,6 +21,7 @@ import { state, save } from './state.js';
 import { uid } from './rng.js';
 import { play, rollCheck } from './swordworld.js';
 import { shown } from './swbooks.js';
+import { asMonster } from './swswarm.js';
 
 export const TYPES = ['Barbarous', 'Animal', 'Plant', 'Undead', 'Construct', 'Magitech', 'Mythical Beast', 'Fairy', 'Daemon', 'Humanoid', 'Other'];
 export const INTELLECTS = ['None', 'Animal', 'Low', 'Average', 'High', 'Servant'];
@@ -58,7 +59,8 @@ export function clean(m) {
 
 // ---------- library ----------
 export const monsters = () => state.sw.monsters || [];
-export const byId = (id) => monsters().find((m) => m.id === id) || null;
+/** A monster of the library, or a Combat Event of Daemon's Line in the shape of one. */
+export const byId = (id) => monsters().find((m) => m.id === id) || asMonster(id);
 
 /**
  * Add monsters from a file. Same id replaces the old copy, except the
@@ -123,7 +125,7 @@ export function sessionId() {
   return 'start';
 }
 
-export const statsKnown = (m) => !!m.custom || !!play().gmView || !!known()[m.id]?.stats;
+export const statsKnown = (m) => !!m.custom || !!m.swarm || !!play().gmView || !!known()[m.id]?.stats;
 export const weakKnown = (m) => !!play().gmView || known()[m.id]?.weak === sessionId();
 export const triedNow = (m) => known()[m.id]?.tried === sessionId();
 
