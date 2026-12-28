@@ -16,6 +16,7 @@ import * as P from '../swplay.js';
 import * as M from '../swmonsters.js';
 import * as F from '../swfight.js';
 import * as T from '../swline.js';
+import { toFight, eventButton } from './swswarm.js';
 import { fateButton, askFate } from './swfate.js';
 import { btn, wide, small, page, dice, cityCard, questCard, wipedCard, atSea, actions as cityActions } from './swcity.js';
 
@@ -104,6 +105,7 @@ function told(t) {
   const line = !e ? '' : e.none ? `<p class="small">Event: nothing happens <span class="muted">(${dice(e.dice)})</span></p>`
     : `<div class="sl-event"><span class="muted small">Event${e.dice.length ? ` · ${dice(e.dice)}${T.dayMod(t.day) && e.dice.length > 1 && e.total > e.dice[0] + e.dice[1] ? ` + ${T.dayMod(t.day)}` : ''}` : ''}</span><br><b>${esc(e.n)}</b>${e.p ? `<br>Read ${page(e.p)}` : ''}
       ${e.why ? `<br><span class="small">${esc(e.why)}</span>` : ''}${(e.moves || []).map((x) => `<br><span class="small">${moved(x)}</span>`).join('')}
+      ${eventButton(t)}
       ${t.house ? '<br><span class="small">You have a roof here: +2 to the camping check.</span>' : ''}</div>`;
   return `${l && !e?.moves ? `<p class="small">${moved(l)}</p>` : ''}${line}`;
 }
@@ -113,10 +115,11 @@ function meeting(t) {
   const m = l.id && M.byId(l.id);
   return `<h3>👑 The Lord of the ${esc(T.area(n).n)} is here</h3>
     <p><b>${esc(l.n)}</b> <span class="muted small">${page(l.p)}${l.level ? `, level ${l.level}, enhanced with ${l.level} Sword Shards` : ''}</span></p>
-    ${t.plus ? `<p class="warn">In this fight it has +${t.plus} to all its checks.</p>` : ''}
+    ${t.plus ? `<p class="warn">In this fight it has +${t.plus} to all its checks. The fight screen counts it.</p>` : ''}
     ${t.night && T.blind(t) ? small('You have no light: −2 to your checks in this fight.') : ''}
     ${F.fight() ? wide('sfOpen', '⚔️ Back to the fight', '', 'primary') : m && B.builtPcs().length ? wide('slFight', '⚔️ Play it on the fight screen', '', 'primary') : ''}
-    <div class="row"><button class="grow" data-act="slLord" data-id="won">We won</button><button class="grow" data-act="slLord" data-id="away">We got away</button></div>`;
+    <div class="row"><button class="grow" data-act="slLord" data-id="won">We won</button><button class="grow" data-act="slLord" data-id="away">We got away</button></div>
+    ${small('Getting away leads back to where you came from (p. 23). The fight screen rolls the Escape Check.')}`;
 }
 
 const label = (w) => `${w.at.includes('.') ? '' : '🏠 '}${esc(T.placeName(w.at))}`;
@@ -291,11 +294,10 @@ export const actions = {
   slStay: then(() => T.stay()),
   slJump: () => openJump(),
   slLight: () => T.lightUp(),
-  slLord: then((el) => T.lordDone(el.dataset.id)),
+  slLord: then((el) => (el.dataset.id === 'won' ? T.lordDone('won') : T.lordFled())),
   slFight: () => {
     const l = T.lordOf(T.areaOf(T.trip().at));
-    if (F.start([{ id: l.id, n: 1, shards: l.level }]).length) toast('No room for it');
-    ui.swTab = 'fight'; ui.sf = ui.sfLast = null; document.getElementById('main').scrollTop = 0; emit();
+    toFight([{ id: l.id, n: 1, shards: l.level }], { lord: true, plus: T.trip().plus || 0 });
   },
   slEvent: then(() => T.rollEvent()),
   slSkip: then(() => T.skipEvent()),

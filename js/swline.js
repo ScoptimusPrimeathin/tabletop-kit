@@ -18,7 +18,7 @@
 //              { own } (read the page) | { unsaid }; `until` ('area' or
 //              'done') = can be over
 //     event  = { n (name), p, if ('shallow' | 'lord'), do ('lord' |
-//              'threat' | 'house'), times, plus }
+//              'threat' | 'house'), times, plus, fight (id of a Combat Event) }
 //     lord   = { at, n, id, level, stars, p, move, path, loop }
 //              move = one entry per die: 0, 1 or -1 (along the path) or
 //              [square, else]
@@ -30,7 +30,9 @@
 //                house, lord, event, camp, plus, rested, bath,
 //                fed (day with a meal from elsewhere), stars, seen:
 //                { city }, city (the last one), kills: { area: Lords
-//                defeated }, hist } and what swcity.js adds
+//                defeated }, from (the place before this one), fought (how
+//                the Combat Event of this half-day ended), guard (see
+//                swswarm.js), hist } and what swcity.js adds
 //              on a character: tired (Fatigue Level), awake (half-days
 //                since the last rest)
 //
@@ -107,7 +109,7 @@ export const tired = (c) => c.tired || 0;
 export const FATIGUE = ['No effect', 'No effect', '−1 to checks', '−2 to checks', 'Unconscious at 0 HP, −2 to Death Checks', 'Dead'];
 
 /** Change someone's Fatigue. At 4 they fall to 0 HP, at 5 they die. */
-export function tire(c, n, why = '') {
+export function tire(c, n, why = '', quiet = false) {
   const was = tired(c);
   c.tired = Math.max(0, Math.min(TOP, was + n));
   if (c.tired === was) return;
@@ -116,7 +118,7 @@ export function tire(c, n, why = '') {
     if (c.tired >= 4 && was < 4) { now.hurt = Math.max(now.hurt || 0, P.vitals(c.build).maxHp); now.out = true; }
     if (c.tired >= TOP) now.dead = true;
   }
-  note(`${c.name}: Fatigue ${was} to ${c.tired}`, [why, FATIGUE[c.tired]].filter(Boolean).join('. '));
+  if (!quiet) note(`${c.name}: Fatigue ${was} to ${c.tired}`, [why, FATIGUE[c.tired]].filter(Boolean).join('. '));
   touch(c);
 }
 
@@ -182,7 +184,7 @@ export function note(title, body = '') { if (!hush) addLog('track', title, body)
 
 // ---------- a new half-day ----------
 /** Everything that only counts for one half-day. */
-function clear(t) { for (const k of ['met', 'fresh', 'house', 'lord', 'event', 'camp', 'plus', 'rested', 'bath', 'stay', 'asked', 'prayed']) delete t[k]; }
+function clear(t) { for (const k of ['met', 'fresh', 'house', 'lord', 'event', 'camp', 'plus', 'fought', 'rested', 'bath', 'stay', 'asked', 'prayed']) delete t[k]; }
 
 /** Time passes: the meal at the end of the night, then what a new half-day brings (p. 14-17). */
 function lapse(t) {
@@ -224,6 +226,7 @@ function arrive(t, from = '') {
   const now = areaOf(t.at);
   if (now !== areaOf(from)) for (const [k, v] of Object.entries(t.over)) if (v === 'area' && areaOf(k) !== now) delete t.over[k];
   delete t.sea;
+  if (!from) delete t.from; else if (from !== t.at) t.from = from; // where an escape leads back to
   if (now) t.known[now] = true;
   else if (book().cities[t.at]) { t.city = t.at; firstVisit(t); }
 }
@@ -337,6 +340,37 @@ export const lordDone = (how) => step((t) => {
   if (t.step === 'lord') { delete t.stay; lordTurn(t); }
 });
 
+// ---------- after a fight (p. 23) ----------
+/** Back to the place before this one. Into another area or a city it takes the rest of the half-day. */
+function goBack(t, lord = false) {
+  const { at, from } = t;
+  t.met = false; delete t.plus; delete t.stay; delete t.event;
+  if (!from || from === at || !known(from)) { if (t.step === 'lord') t.step = 'free'; return; }
+  if (areaOf(from) !== areaOf(at)) lapse(t); else if (areaOf(from)) t.step = 'free';
+  t.at = from; t.fresh = false;
+  arrive(t, at);
+  t.met = !lord && here(t);
+  note(`Back in ${placeName(from)}`);
+}
+/** Got away from the Lord. */
+export const lordFled = () => step((t) => { note(`Got away from the Lord of the ${area(areaOf(t.at)).n}`); goBack(t, true); });
+/**
+ * A fight that began on the Travel screen is over. line: see swfight.js,
+ * over: { how, star }, away: 'escape' | the action that got everyone out.
+ */
+export function fought(line, over, away) {
+  if (!trip() || !over) return;
+  if (line.lord && over.how === 'won') { lordDone('won'); return; }
+  if (line.lord && over.how === 'fled') { lordFled(); return; }
+  if (line.lord) return;
+  step((t) => {
+    if (line.event) t.fought = over.how;
+    if (over.how === 'won' && over.star) star(t, over.star, line.name || 'Combat Event');
+    if (over.how === 'won' && line.event && areaOf(t.at) && square(t.at).ev?.until && square(t.at).ev?.fix) t.over[t.at] = square(t.at).ev.until === 'area' ? 'area' : 'done';
+    if (over.how === 'fled' && (!away || away === 'escape') && areaOf(t.at)) goBack(t);
+  });
+}
+
 // ---------- events (p. 15-16) ----------
 /** Why an event can't happen, or ''. */
 export function blocked(e, t = trip()) {
@@ -358,7 +392,7 @@ export function phase(t = trip()) {
 function happen(t, e, dice, total) {
   const n = areaOf(t.at);
   const why = blocked(e, t);
-  const out = { n: e.n, p: e.p, dice, total, ...(why ? { why } : {}) };
+  const out = { n: e.n, p: e.p, dice, total, ...(why ? { why } : e.fight ? { fight: e.fight } : {}) };
   note(`Event: ${e.n}`, [`${when(t)}, ${placeName(t.at)}`, dice.length ? `Rolled ${dice.join(' + ')}${total > dice.reduce((a, x) => a + x, 0) ? ` + ${dayMod(t.day)} = ${total}` : ''}` : '', e.p ? `p. ${e.p}` : '', why].filter(Boolean).join('\n'));
   t.event = out;
   if (why) return;
