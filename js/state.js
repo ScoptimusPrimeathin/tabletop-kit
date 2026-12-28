@@ -52,6 +52,7 @@ const DEFAULT_SETTINGS = {
   readAsk: true,            // oracle answers in the log's reading view
   makerShort: false,        // the generator shows only the most important lines
   peopleSwTables: false,    // and for its Sword World list, added when that game is switched on
+  jobTables: false,         // the lists of the job board, added when it is first switched on
   generalTables: false,     // the app's own tables were copied into Tables → General (see general.js)
 };
 
@@ -119,6 +120,7 @@ function emptyCampaignData() {
     dialogue: null,        // a Let's Talk conversation in progress
     apoPlay: null,         // Apothecaria game state (see apoplay.js); created on first use
     swPlay: null,          // Sword World characters, weapons, checks (see swordworld.js)
+    jobs: null,            // the job board, its jobs and loose ends (see jobs.js); created on first use
     voice: structuredClone(DEFAULT_VOICE),
   };
 }
@@ -140,6 +142,7 @@ export const state = {
   dialogue: null,
   apoPlay: null,          // current campaign's Apothecaria game (reputation, silver, week, stock…)
   swPlay: null,           // current campaign's Sword World characters
+  jobs: null,             // current campaign's job board
   voice: structuredClone(DEFAULT_VOICE),
   une: structuredClone(DEFAULT_UNE),      // global
   apo: structuredClone(DEFAULT_APO),      // global: Apothecaria reagents + ailments
@@ -156,7 +159,7 @@ export const ui = {
 };
 
 const GLOBAL_KEYS = ['settings', 'tables', 'campaigns', 'une', 'apo', 'sw'];
-const CAMPAIGN_KEYS = ['log', 'decks', 'trackers', 'dice', 'npcs', 'relations', 'factions', 'social', 'dialogue', 'apoPlay', 'swPlay', 'voice'];
+const CAMPAIGN_KEYS = ['log', 'decks', 'trackers', 'dice', 'npcs', 'relations', 'factions', 'social', 'dialogue', 'apoPlay', 'swPlay', 'jobs', 'voice'];
 const campaignKey = (id) => `c:${id}`;
 
 // ---------- change notification ----------
@@ -184,6 +187,7 @@ function applyCampaignData(data) {
   state.dialogue = d.dialogue || null;
   state.apoPlay = d.apoPlay || null;
   state.swPlay = d.swPlay || null;
+  state.jobs = d.jobs || null;
   state.voice = { ...structuredClone(DEFAULT_VOICE), ...d.voice };
   const setup = pick(state.mythic, SETUP_FIELDS);
   state.mythic = { ...structuredClone(MYTHIC_PLAY), ...d.play, ...setup };
@@ -194,7 +198,7 @@ function currentCampaignData() {
   return {
     log: state.log, decks: state.decks, trackers: state.trackers, dice: state.dice,
     npcs: state.npcs, relations: state.relations, factions: state.factions,
-    social: state.social, dialogue: state.dialogue, apoPlay: state.apoPlay, swPlay: state.swPlay, voice: state.voice,
+    social: state.social, dialogue: state.dialogue, apoPlay: state.apoPlay, swPlay: state.swPlay, jobs: state.jobs, voice: state.voice,
     play: pick(state.mythic, PLAY_FIELDS),
   };
 }

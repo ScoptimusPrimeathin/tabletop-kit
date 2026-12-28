@@ -20,6 +20,7 @@ import * as dice from './views/dice.js';
 import * as cards from './views/cards.js';
 import * as tables from './views/tables.js';
 import * as mythic from './views/mythic.js';
+import * as jobsView from './views/jobs.js';
 import * as track from './views/track.js';
 import * as npcsView from './views/npcs.js';
 import * as apoView from './views/apothecaria.js';
@@ -35,6 +36,7 @@ import { closeSheet } from './ui.js';
 // Tabs and their icons. The log is 'Play' on screen.
 const TABS = [
   { id: 'log', icon: '📖', view: logView },
+  { id: 'jobs', icon: '📌', view: jobsView }, // when the campaign uses the job board
   { id: 'dice', icon: '🎲', view: dice },
   { id: 'cards', icon: '🔮', view: cards },
   { id: 'tables', icon: '📜', view: tables },
@@ -52,7 +54,7 @@ const TABS = [
  * for every tab, under the group's name.
  */
 const GROUPS = [
-  { name: 'Play', tabs: ['log'] },
+  { name: 'Play', icon: '📖', tabs: ['log', 'jobs'] },
   { name: 'People', tabs: ['npcs'] },
   { name: 'Game', tabs: ['apothecaria', 'swordworld'] },
   { name: 'Tools', icon: '🧰', tabs: ['dice', 'cards', 'tables', 'mythic', 'track'] },
