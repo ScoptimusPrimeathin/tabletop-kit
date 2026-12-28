@@ -21,6 +21,8 @@ import * as F from '../swfight.js';
 import { fieldCards } from './swfield.js';
 import { favorites } from './swfavs.js';
 import { renderComposer, actions as composerActions } from './composer.js';
+import { fateButton, askFate } from './swfate.js';
+import * as Feats from '../swdeclare.js';
 
 const { signed, num } = SW;
 const LIST = 25; // monsters or spells shown at once
@@ -89,6 +91,7 @@ function before() {
     <div class="chip-row">${pcs.map((t) => `<span class="muted small">${esc(t.name)} ${signed(F.initiativeOf(F.pcOf(t)))}</span>`).join('')}</div>
     <button class="wide ${f.init ? '' : 'primary'}" data-act="sfInit" ${f.init ? 'disabled' : ''}>🎲 Roll initiative</button>
     ${f.init ? `<p class="small">${esc(f.init)}</p>` : ''}
+    ${fateButton(F.fates().length, 'sfFate')}
     <div class="segmented">${[['pc', 'We go first'], ['foe', 'They go first']].map(([id, l]) => `<button class="${f.first === id ? 'on' : ''}" data-act="sfFirst" data-id="${id}" aria-pressed="${f.first === id}">${l}</button>`).join('')}</div>
     <p class="muted small">You can also just choose, for example after a surprise attack.</p></section>
   ${nav('setup', 'sfToPlace', 'Next', !f.first)}`;
@@ -140,7 +143,7 @@ function reminders() {
 function lastResult() {
   const r = ui.sfLast;
   if (!r || r.fight !== F.fight().id) return '';
-  return `<section class="card sf-result" aria-live="polite"><b>${esc(r.who)}: ${esc(r.name)}</b>${r.lines.map((l, i) => fightLine(l, r.more?.[i], `last:${i}`)).join('')}</section>`;
+  return `<section class="card sf-result" aria-live="polite"><b>${esc(r.who)}: ${esc(r.name)}</b>${r.lines.map((l, i) => fightLine(l, r.more?.[i], `last:${i}`)).join('')}${fateButton(F.fates().length, 'sfFate')}</section>`;
 }
 
 /** On a wide screen the log and its text box are beside the fight already. */
@@ -175,7 +178,7 @@ function pickState(t) {
   return ui.sf;
 }
 const stepper = (key, label, value) => `<span class="sf-step"><span class="muted small">${label}</span><button class="round" data-act="sfNum" data-k="${key}" data-d="-1" aria-label="${label} less">−</button><b class="sf-n">${key === 'mp' ? value : signed(value)}</b><button class="round" data-act="sfNum" data-k="${key}" data-d="1" aria-label="${label} more">＋</button></span>`;
-const fxLine = (t) => t.fx.map((x) => `<p class="sf-note">⏳ <b>${esc(t.name)}: ${esc(x.name)}</b>${x.text ? `, ${esc(x.text)}` : ''} <span class="muted">(${x.left == null ? 'whole fight' : plural(x.left, 'round')}${Object.entries(x.mod || {}).map(([k, n]) => `, ${F.MODS[k]} ${signed(n)}, counted`).join('')})</span></p>`).join('');
+const fxLine = (t) => t.fx.map((x) => `<p class="sf-note">⏳ <b>${esc(t.name)}: ${esc(x.name)}</b>${x.text ? `, ${esc(x.text)}` : ''} <span class="muted">(${x.left == null ? 'whole fight' : plural(x.left, 'round')}${Object.entries(x.mod || {}).map(([k, n]) => `, ${F.MOD_NAMES[k]} ${signed(n)}, counted`).join('')})</span></p>`).join('');
 
 const weapons = (t) => F.pcOf(t).weapons;
 /** Range of a weapon: from the sheet; one you typed yourself is taken as melee. */
@@ -195,8 +198,28 @@ function spellsOf(c) {
   return all.map((e) => ({ e, fav: fav.has(e.id) })).sort((a, b) => b.fav - a.fav);
 }
 
-/** Everything about the chosen action: { name, r (reach), max, area, mp, act … }, or null. */
+/** Everything about the chosen action: { name, r (reach), max, area, mp, act, feats … }, or null. */
 function chosen(t, s) {
+  const x = plain(t, s);
+  if (!x || !t.pc || x.heals) return x;
+  x.feats = x.w ? F.attackFeats(t, x.w, x.r.n === 0) : F.spellFeats(t, x.e, !!x.area);
+  x.chosen = (s.feats || []).filter((id) => x.feats.some((f) => f.id === id) && !(Feats.FEATS[id].crowd && F.crowded(t)));
+  const f = x.sum = F.featsFor(t, x.chosen);
+  if (x.w && f.targets > 1) Object.assign(x, { max: f.targets, multi: true });
+  if (x.e) {
+    if (f.alone) Object.assign(x, { area: false, max: 1, many: true });
+    if (f.many) x.multi = true;
+    if (f.far) x.r = { ...x.r, n: x.r.n + 1 };
+  }
+  return x;
+}
+/** The MP it takes now, unless you set them yourself. */
+function mpFor(s, x, n) {
+  if (s.mp != null) return s.mp;
+  const all = (x.mp || 0) * (x.many ? Math.max(1, n) : 1) * (x.sum?.mp || 1);
+  return x.sum?.half ? Math.ceil(all / 2) : all;
+}
+function plain(t, s) {
   if (s.act === 'attack' && t.pc) {
     const c = F.pcOf(t); const w = weapons(t).find((x) => x.id === s.key);
     if (!w) return null;
@@ -236,10 +259,11 @@ function turnPanel(t) {
   const c = t.pc && F.pcOf(t);
   const skills = t.pc ? [] : F.skillsOf(t);
   const qi = t.pc ? fieldCards(c) : '';
+  const feats = t.pc ? F.turnFeats(t) : [];
   return `<section class="card sf-turn"><div class="row spread"><h3>${esc(faceOf(t))} ${esc(t.name)}'s turn</h3><button class="chip primary" data-act="sfDone">End turn</button></div>
     ${fxLine(t)}${t.moved && !t.full ? `<p class="sf-note muted">${F.fight().round === 1 && !s.went ? 'Placed in front, which counts as a normal move' : 'Moved'}: no shooting or spells this turn unless a feat allows it.</p>` : ''}${t.full ? '<p class="sf-note muted">Full move: no major action this turn.</p>' : ''}
-    <div class="chip-row">${tab('attack', '⚔️ Attack')}${(t.pc ? B.derive(c.build).magic.some((m) => m.cls) : skills.some((x) => x.magic)) ? tab('spell', '✨ Spell') : ''}${t.pc ? '' : tab('skill', '🔥 Skill')}${tab('move', '👣 Move')}${tab('effect', '⏳ Reminder')}${tab('other', '✎ Other')}</div>
-    ${s.act ? { attack: attackPanel, spell: spellPanel, skill: skillPanel, move: movePanel, effect: effectPanel, other: otherPanel }[s.act](t, s) : ''}
+    <div class="chip-row">${tab('attack', '⚔️ Attack')}${(t.pc ? B.derive(c.build).magic.some((m) => m.cls) : skills.some((x) => x.magic)) ? tab('spell', '✨ Spell') : ''}${t.pc ? '' : tab('skill', '🔥 Skill')}${tab('move', '👣 Move')}${tab('effect', '⏳ Reminder')}${feats.length ? tab('feat', '🎖️ Feat') : ''}${tab('other', '✎ Other')}</div>
+    ${s.act ? { attack: attackPanel, spell: spellPanel, skill: skillPanel, move: movePanel, effect: effectPanel, feat: featPanel, other: otherPanel }[s.act](t, s) : ''}
     ${qi ? `<details class="help" ${ui.sfField ? 'open' : ''}><summary data-act="sfField">Qi and Edge</summary>${qi}</details>` : ''}</section>`;
 }
 
@@ -249,6 +273,7 @@ function reachable(t, s, x) {
   return F.targets(t, x.r, s.all).filter((y) => s.all || helps || y.side !== t.side);
 }
 
+const second = (t, x) => (x.e && t.pc && F.isSecond(t, x.e) ? '<p class="sf-note"><b>Second spell of Double Cast:</b> Magic Power −10, counted. It can be up to half the level of your best spell.</p>' : '');
 /** The targets as buttons, what counts for them, the bonuses and the roll. */
 function aim(t, s, x) {
   const list = x.max === 0 ? [] : reachable(t, s, x);
@@ -259,8 +284,8 @@ function aim(t, s, x) {
   const weak = !t.pc ? '' : picked.map((y) => { const w = F.weakness(F.monOf(y)); if (!w) return ''; const b = F.weakBonus(y, { magic: !!x.magic, type: x.type }); return `<p class="sf-note sf-good">Weak Point of ${esc(y.name)}: ${esc(w.text)}${b.acc || b.dmg ? ' (counted)' : ' (not counted, add it below if it applies)'}</p>`; }).join('');
   const stray = picked.some((y) => (x.act || x.w || /shot/i.test(x.r.form)) && x.act?.kind !== 'fort' && F.strays(t, y, x.r)) && picked.length === 1;
   const hurts = t.pc ? !x.e || x.e.rolls || x.e.table : true;
-  const mp = s.mp ?? (x.mp == null ? 0 : x.mp * (x.many ? Math.max(1, picked.length) : 1));
-  return `${x.max === 0 ? '<p class="small">On the caster.</p>' : `<div class="row spread"><span class="small">${x.area ? `Who is in the area?${x.max < 99 ? ` Up to ${x.max}.` : ''}` : 'Target'}</span>${!t.pc && !x.area ? btn('sfRandom', '🎲 Someone else') : ''}</div>
+  const mp = mpFor(s, x, picked.length);
+  return `${featChips(t, s, x)}${second(t, x)}${x.max === 0 ? '<p class="small">On the caster.</p>' : `<div class="row spread"><span class="small">${x.area ? `Who is in the area?${x.max < 99 ? ` Up to ${x.max}.` : ''}` : x.w && x.max > 1 ? `Targets, up to ${x.max}` : 'Target'}</span>${!t.pc && !x.area ? btn('sfRandom', '🎲 Someone else') : ''}</div>
     <div class="chip-row">${list.map((y) => btn('sfPick', `${esc(faceOf(y))} ${esc(y.name)}${eva(y)}`, `data-id="${y.id}" aria-pressed="${picked.includes(y)}"`, `sf-big ${picked.includes(y) ? 'primary' : ''}`)).join('') || '<span class="muted small">Nobody is in reach from here.</span>'}</div>
     ${x.many && !x.multi ? `<label class="toggle small"><input type="checkbox" data-act="sfMulti" ${s.multi ? 'checked' : ''}> More than one target <span class="muted">(Metamagic, pays the MP again for each)</span></label>` : ''}
     ${hidden || s.all ? `<label class="toggle small"><input type="checkbox" data-act="sfAll" ${s.all ? 'checked' : ''}> Show everyone, also friends and who is out of reach</label>` : ''}`}
@@ -270,7 +295,7 @@ function aim(t, s, x) {
     ${x.e && x.mp == null && s.mp == null ? `<p class="warn small">Set the MP: the book says ${esc(x.e.cost || 'it varies')}.</p>` : ''}
     ${x.e?.rolls?.length > 1 && t.pc ? `<div class="chip-row">${x.e.rolls.map((y, i) => btn('sfRollNo', `${y.label ? `${esc(y.label)}, ` : ''}Power ${y.power}`, `data-i="${i}"`, (s.roll || 0) === i ? 'primary' : '')).join('')}</div>` : ''}
     ${!t.pc || foe ? `<label class="toggle small"><input type="checkbox" data-act="sfDice" ${(t.pc ? s.dice ?? picked.some((y) => y.dice) : s.dice ?? t.dice) ? 'checked' : ''}> ${t.pc ? 'Roll dice for the enemy too' : 'Roll dice'} instead of the fixed number</label>` : ''}
-    <button class="wide primary" data-act="sfRoll" ${picked.length ? '' : 'disabled'}>🎲 ${esc(x.name)}${picked.length && x.max ? ` on ${esc(picked.length > 2 ? plural(picked.length, 'target') : picked.map((y) => y.name).join(' and '))}` : ''}</button>`;
+    <button class="wide primary" data-act="sfRoll" ${picked.length ? '' : 'disabled'}>🎲 ${esc([x.name, ...(x.sum?.names || [])].join(', '))}${picked.length && x.max ? ` on ${esc(picked.length > 2 ? plural(picked.length, 'target') : picked.map((y) => y.name).join(' and '))}` : ''}</button>`;
 }
 
 function attackPanel(t, s) {
@@ -335,6 +360,36 @@ function effectPanel(t, s) {
   return `<p class="small">On whom?</p><div class="chip-row">${all.map((y) => btn('sfPick', esc(y.name), `data-id="${y.id}" data-many="1" aria-pressed="${s.pick.includes(y.id)}"`, s.pick.includes(y.id) ? 'primary' : '')).join('')}</div>
     ${btn('sfFx', '⏳ Write the reminder', s.pick.length ? '' : 'disabled', 'primary')}<p class="muted small">Its rounds count down when ${esc(t.name)}'s turn starts. Spells with a duration set their own reminder.</p>`;
 }
+// ---------- declared feats ----------
+const featName = (id) => B.featById(id)?.name || id;
+/** The feats that fit this attack or spell, as buttons. Tap one to declare it with the roll. */
+function featChips(t, s, x) {
+  const list = t.pc && !x.heals && x.feats ? x.feats : [];
+  if (!list.length) return '';
+  const on = x.chosen;
+  const old = F.declared(t);
+  const over = on.length ? F.tooManyFeats(t, on) : '';
+  const off = (f) => (Feats.FEATS[f.id].crowd && F.crowded(t) ? 'needs more of your side than enemies in front' : '');
+  return `<div class="small">Declare a feat${old.length ? ` <span class="muted">(this turn: ${esc(old.map(featName).join(', '))})</span>` : ''}</div>
+    <div class="chip-row">${list.map((f) => btn('sfFeat', esc(f.name), `data-id="${f.id}" aria-pressed="${on.includes(f.id)}" ${off(f) ? 'disabled' : ''}`, on.includes(f.id) ? 'primary' : '')).join('')}</div>
+    ${list.filter((f) => on.includes(f.id) || off(f)).map((f) => `<p class="sf-note ${off(f) ? 'muted' : ''}"><b>${esc(f.name)}:</b> ${esc(off(f) || Feats.describe(f))}</p>`).join('')}
+    ${over ? `<p class="sf-note warn">${esc(over)}</p>` : ''}`;
+}
+/** Feats for the whole turn, and those the app only writes down. */
+function featPanel(t, s) {
+  const friends = F.alive('pc').filter((y) => y !== t && y.area === t.area);
+  const foes = F.alive('foe');
+  const go = (f, label, data = '') => btn('sfDeclare', label, `data-id="${f.id}" ${data}`, 'primary');
+  return F.turnFeats(t).map((f) => {
+    const x = Feats.FEATS[f.id] || {};
+    const pickOn = (list, none) => list.map((y) => go(f, esc(y.name), `data-on="${y.id}"`)).join('') || `<span class="muted small">${none}</span>`;
+    const words = x.turn ? `Roll one failed Evasion again${x.turn.reroll ? ` with +${x.turn.reroll}` : ''}, until your next turn. For more damage, choose it with an attack.` : Feats.describe(f);
+    return `<div class="sf-feat"><b>${esc(f.name)}</b><br><span class="small">${esc(words)}</span>
+      <div class="chip-row">${x.stance ? Object.entries(F.RESIST).map(([k, l]) => go(f, `${l} +4`, `data-stat="${k}"`)).join('') : x.cover ? pickOn(friends, 'No friend in the same area.') : x.aims ? pickOn(foes, 'No enemy left.') : go(f, 'Declare')}</div>
+      ${f.text ? `<details class="help"><summary>The full text</summary><p class="small">${richText(f.text)}</p></details>` : ''}</div>`;
+  }).join('');
+}
+
 function otherPanel() {
   return `<div class="row"><input type="text" data-draft="sfOther" data-enter="sfNote" placeholder="Drinks a potion" aria-label="What happens" value="${esc(ui.drafts.sfOther || '')}"><button data-act="sfNote">Write</button></div>
     <p class="muted small">For items, feats and anything the app doesn't work out. Tap someone on the field to change HP or MP by hand.</p>`;
@@ -348,7 +403,7 @@ function ending() {
     <p><b>${o.xp} XP</b> for each character${o.shards ? ` and <b>${plural(o.shards, 'Sword Shard')}</b>` : ''}</p>
     <p class="muted small">${f.quest ? 'The quest already counts these monsters. Tap "We won" there.' : 'Monster levels and shards wait for you in End of session, on the character\'s sheet.'}</p>
 </section>
-  ${o.how === 'won' ? lootCard({ always: true }) : ''}
+  ${fateButton(F.fates().length, 'sfFate')}${o.how === 'won' ? lootCard({ always: true }) : ''}
   <div class="row spread"><button data-act="sfUndo">↶ Not over yet</button><button class="primary" data-act="sfClose">${f.quest ? 'Back to the quest' : 'Close'} ›</button></div>`;
 }
 
@@ -466,7 +521,7 @@ function beginTurn(id) {
 /** Pick an action, with the most likely choices filled in. */
 function choose(t, act) {
   const s = pickState(t);
-  Object.assign(s, { act, pick: [], key: '', form: null, acc: 0, dmg: 0, mp: null, roll: 0, dice: undefined, safe: false, multi: false, all: false });
+  Object.assign(s, { act, pick: [], key: '', form: null, acc: 0, dmg: 0, mp: null, roll: 0, dice: undefined, safe: false, multi: false, all: false, feats: [] });
   if (act === 'attack' && t.pc) s.key = weapons(t)[0]?.id || '';
   if (act === 'spell' && !t.pc) s.skill = F.skillsOf(t).findIndex((x) => x.magic);
   suggest(t, s);
@@ -497,14 +552,17 @@ async function rollIt() {
   const t = now(); const s = pickState(t); const x = chosen(t, s);
   const list = x.max === 0 ? [t] : s.pick.map(F.byId).filter((y) => reachable(t, s, x).includes(y));
   if (x.max && list.length > x.max && !x.many) { toast(`Up to ${plural(x.max, 'target')}`); return; }
-  const mp = s.mp ?? (x.mp || 0) * (x.many ? list.length : 1);
-  const o = { acc: s.acc, dmg: s.dmg, safe: s.safe, mp };
+  const mp = mpFor(s, x, list.length);
+  const feats = x.chosen || [];
+  const o = { acc: s.acc, dmg: s.dmg, safe: s.safe, mp, feats };
+  const over = feats.length ? F.tooManyFeats(t, feats) : '';
+  if (over && !await askConfirm(`${over} If your own ruling allows it, go ahead.`, 'Do it anyway')) return;
   if (!await goAhead(t, x.w ? 'attack' : t.pc ? F.spellTakes(x.e) : x.act.does)) return;
   const r = attempt(() => {
     if (t.pc && x.w) {
       if (x.heals) return F.shootHeal(t, x.w, x.bullet, list[0], o);
       const crit = num(x.bullet?.rolls[0].crit.replace('±', ''), 0);
-      return F.attack(t, x.w, x.r, list[0], { ...o, power: x.power, name: x.bullet ? `${x.w.name}, ${x.bullet.name}` : x.w.name, type: x.type, crit: Math.abs(crit) < 5 ? crit : 0, theirDice: s.dice });
+      return F.attack(t, x.w, x.r, list, { ...o, power: x.power, name: x.bullet ? `${x.w.name}, ${x.bullet.name}` : x.w.name, type: x.type, crit: Math.abs(crit) < 5 ? crit : 0, theirDice: s.dice });
     }
     if (t.pc) return F.cast(t, x.e, x.r, list, { ...o, roll: s.roll, theirDice: s.dice });
     const act = s.form ? { ...x.act, sv: num(s.form.sv), mp: num(s.form.mp) } : { ...x.act, mp: x.many ? (x.act.mp || 0) * list.length : x.act.mp };
@@ -565,6 +623,30 @@ export const actions = {
     s.mp = s.mp != null && x?.many ? null : s.mp;
     emit();
   },
+  sfFeat: (el) => {
+    const t = now(); const s = pickState(t); const { id } = el.dataset;
+    const have = chosen(t, s).chosen;
+    if (have.includes(id)) s.feats = have.filter((y) => y !== id);
+    else {
+      const keep = have.filter((y) => !Feats.clash(y, id));
+      s.feats = keep.length && F.tooManyFeats(t, [...keep, id]) ? [id] : [...keep, id];
+    }
+    s.mp = null;
+    const x = chosen(t, s);
+    if (!x.area && !several(s, x)) s.pick = s.pick.slice(0, 1); else if (x.max) s.pick = s.pick.slice(0, x.many ? undefined : x.max);
+    if (!s.pick.length) suggest(t, s);
+    emit();
+  },
+  sfDeclare: async (el) => {
+    const t = now(); const { id, on, stat } = el.dataset;
+    const major = B.featById(id).kind === 'major';
+    if (major && !await goAhead(t, 'other')) return;
+    const why = major ? '' : F.tooManyFeats(t, [id]);
+    if (why && !await askConfirm(`${why} If your own ruling allows it, go ahead.`, 'Do it anyway')) return;
+    F.declareTurn(t.id, id, { on, stat }); ui.sf.act = ''; emit();
+    toast(`${featName(id)} declared`);
+  },
+  sfFate: () => askFate(F.fates(), (x) => { const r = F.changeFate(x); if (r?.lines && F.fight().step === 'on') show(r); else emit(); }),
   sfRandom: () => { const t = now(); const s = pickState(t); const y = F.randomTarget(t, chosen(t, s).r); if (y) s.pick = [y.id]; emit(); },
   sfAll: (el) => { ui.sf.all = el.checked; emit(); },
   sfArea: (el) => { const s = ui.sf; s.form.area = el.checked; if (!el.checked) s.pick = s.pick.slice(0, 1); emit(); },
@@ -573,7 +655,7 @@ export const actions = {
   sfDice: (el) => { ui.sf.dice = el.checked; emit(); },
   sfNum: (el) => {
     const s = ui.sf; const { k } = el.dataset;
-    if (k === 'mp') { const x = chosen(now(), s); s.mp = Math.max(0, (s.mp ?? (x.mp || 0) * (x.many ? Math.max(1, s.pick.length) : 1)) + +el.dataset.d); } else s[k] += +el.dataset.d;
+    if (k === 'mp') { const x = chosen(now(), s); s.mp = Math.max(0, mpFor(s, x, s.pick.length) + +el.dataset.d); } else s[k] += +el.dataset.d;
     emit();
   },
   sfRollNo: (el) => { const s = ui.sf; s.roll = +el.dataset.i; const x = chosen(now(), s).e.rolls[s.roll]; if (x.mp) s.mp = x.mp; emit(); },

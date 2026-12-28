@@ -181,9 +181,9 @@ export function judge(dice, { sv = 0, mod = 0, target = null, kind = 'check' }) 
   return { dice, value, auto: null, success };
 }
 
-/** Roll a check for a character; an Automatic Failure earns 50 XP. */
+/** Roll a check for a character; an Automatic Failure earns 50 XP. opts.dice: already rolled. */
 export function rollCheck(c, opts) {
-  const r = judge(twoDice(), opts);
+  const r = judge(opts.dice || twoDice(), opts);
   if (r.auto === 'failure') changeFails(c, 1);
   return r;
 }
@@ -207,14 +207,16 @@ export const weaponCrit = (w, mod = 0) => finalCrit(w.crit, (w.fencer ? -1 : 0) 
  *   bonus   other damage increases (feats, spells, a Weak Point…)
  *   defense the target's Defense; `magic` damage ignores it
  *   lethal  Lethal Strike I: rolls of 3–11 count as 1 higher (p. 259)
- *   roll    function giving two dice (swapped out by the tests)
- * Returns { rolls: [{ dice, sum, value, crit }], fumble, table, total, applied }
+ *   roll    function giving two dice for roll number i (swapped out by the tests)
+ *   turned  what Change Fate adds to roll number i, up to 12 (Core II p. 37)
+ *   most    stop after this many rolls, whatever they show
+ * Returns { rolls: [{ dice, sum, value, crit, turned }], fumble, table, total, applied }
  */
-export function damage({ row, crit, extra = 0, bonus = 0, defense = 0, magic = false, lethal = false, roll = twoDice }) {
+export function damage({ row, crit, extra = 0, bonus = 0, defense = 0, magic = false, lethal = false, roll = twoDice, turned = () => 0, most = Infinity }) {
   const rolls = [];
   let table = 0;
   for (;;) {
-    const dice = roll();
+    const dice = roll(rolls.length);
     let sum = dice[0] + dice[1];
     if (sum === 2) {
       rolls.push({ dice, sum, value: 0, crit: false });
@@ -223,11 +225,13 @@ export function damage({ row, crit, extra = 0, bonus = 0, defense = 0, magic = f
       if (rolls.length === 1) return { rolls, fumble: true, table: 0, total: 0, applied: 0 };
       break;
     }
+    const more = Math.min(12 - sum, turned(rolls.length));
+    sum += more;
     if (lethal && sum <= 11) sum += 1;
     const isCrit = crit != null && sum >= crit;
-    rolls.push({ dice, sum, value: row[sum - 3], crit: isCrit });
+    rolls.push({ dice, sum, value: row[sum - 3], crit: isCrit, ...(more ? { turned: more } : {}) });
     table += row[sum - 3];
-    if (!isCrit) break;
+    if (!isCrit || rolls.length >= most) break;
   }
   const total = table + extra + bonus;
   const applied = Math.max(0, total - (magic ? 0 : defense));
@@ -236,10 +240,10 @@ export function damage({ row, crit, extra = 0, bonus = 0, defense = 0, magic = f
 
 /** Roll a weapon's damage for a character. Double 1s earn 50 XP. */
 /** `power` is only needed for guns, whose Power comes from the bullet. */
-export function rollDamage(c, w, { bonus = 0, defense = 0, critMod = 0, lethal = false, power = w.power } = {}) {
+export function rollDamage(c, w, { bonus = 0, defense = 0, critMod = 0, lethal = false, power = w.power, ...rest } = {}) {
   const row = powerRow(power);
   if (!row) throw new Error(`Add the numbers for Power ${power} first.`);
-  const r = damage({ row, crit: weaponCrit(w, critMod), extra: w.extra, bonus, defense, magic: w.magic, lethal });
+  const r = damage({ row, crit: weaponCrit(w, critMod), extra: w.extra, bonus, defense, magic: w.magic, lethal, ...rest });
   if (r.fumble) changeFails(c, 1);
   return r;
 }
