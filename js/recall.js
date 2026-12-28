@@ -15,7 +15,7 @@ const fold = (s) => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLo
 const isScene = (e) => e.kind === 'scene' && e.n !== undefined;
 
 /** Everything an entry says, in one text. */
-function textOf(e) {
+export function textOf(e) {
   if (e.kind === 'session') return e.title;
   if (e.kind === 'scene') return [e.title, e.goal, e.next, e.diary].filter(Boolean).join('\n');
   const line = lineOf(e);

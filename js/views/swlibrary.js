@@ -278,6 +278,13 @@ export function openRow(sec, id) {
   // Once it is drawn, scroll past the filters to the row itself.
   requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector(`#main summary[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'start' })));
 }
+/** Open the page of a class or race (used by the search). */
+export function openPage(type, id) {
+  clear();
+  ui.swTab = 'library';
+  Object.assign(lib(), { sec: type === 'race' ? 'races' : 'classes', page: { type, id }, back: [], shown: PAGE, open: new Set() });
+  goTop(); emit();
+}
 function clear() { for (const k of DRAFTS) ui.drafts[k] = ''; }
 
 // ---------- taps ----------

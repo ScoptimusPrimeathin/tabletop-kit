@@ -754,3 +754,19 @@ button.primary .muted { color: inherit; opacity: .85; }
 .ss-row { display: grid; grid-template-columns: 3em 1fr; gap: 8px; padding: 6px 4px; border-radius: 8px; }
 .ss-row.on { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .ss-act { display: block; overflow-wrap: anywhere; }
+
+/* search everything: on top, so the keyboard doesn't cover it, and always the same height */
+#search-btn { margin-left: 4px; }
+.find-wrap { align-items: flex-start; }
+.find-sheet { height: 100dvh; max-height: none; border-radius: 0; padding-top: env(safe-area-inset-top); }
+@media (min-width: 700px) { .find-sheet { height: 80dvh; margin-top: calc(env(safe-area-inset-top) + 16px); padding-top: 0; border-radius: 16px; } }
+.find-sheet .sheet-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding: 10px 14px 0; }
+.find-sheet .sheet-body > * { flex: none; }
+.find-sheet .find-list { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: 24px; }
+.find-groups { flex-wrap: nowrap; overflow-x: auto; }
+.find-groups .chip { flex: none; min-height: 38px; }
+.find-row { min-height: 48px; align-items: flex-start; overflow-wrap: anywhere; }
+.find-row .grow > b, .find-row .grow > span { display: block; }
+.find-row b { font-weight: 600; }
+.find-line b { font-weight: normal; }
+.find-row mark { background: none; color: inherit; text-decoration: underline 2px var(--accent); text-underline-offset: 3px; }

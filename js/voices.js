@@ -57,6 +57,8 @@ export const KINDS = [
   { id: 'apo', icon: '🌿', name: 'Apothecaria', sample: 'Set out to the Bog' },
 ];
 const kindById = (id) => KINDS.find((k) => k.id === id);
+/** The emoji of a kind of line, or '' when it is switched off. */
+export const kindIcon = (id) => (state.settings.noIcons?.[id] ? '' : state.settings.looks?.[id]?.icon || kindById(id)?.icon || '•');
 export const kindLook = (id) => ({ ...(state.settings.looks?.[id] || {}) });
 
 export function setKindLook(id, changes) {
