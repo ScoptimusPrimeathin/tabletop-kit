@@ -341,7 +341,30 @@ input[data-draft="logFind"] { margin-bottom: 8px; }
 .maker-group > summary button { position: absolute; right: 0; top: 4px; min-height: 36px; padding: 4px 10px; font-size: 0.85rem; }
 .maker-row .lock:not(.on) { opacity: 0.45; }
 .maker-end { position: sticky; bottom: -18px; background: var(--panel); padding: 8px 0 14px; margin-bottom: -18px; }
-.about-part { margin: 8px 0; }
+/* Someone at a glance: a label in front of each line (v0.8.31) */
+.about-line { margin: 0 0 8px; }
+.facts { display: grid; grid-template-columns: minmax(84px, max-content) minmax(0, 1fr); gap: 7px 14px; margin: 6px 0 10px; line-height: 1.4; }
+.facts dt { color: var(--muted); font-size: 0.85rem; max-width: 30vw; padding-top: 0.1em; }
+.facts dd { margin: 0; }
+.fold > summary { padding: 11px 0; margin: 0; }
+.about-fold { border-top: 1px solid var(--line); }
+.about-fold > summary { color: var(--text); font-size: 0.95rem; }
+.about-fold > .facts { padding-left: 4px; }
+
+/* The NPC card (v0.8.31) */
+.card textarea { font: inherit; }
+.npc-title { margin: 0; font-size: 1.3rem; }
+.npc-role { margin: 2px 0 10px; }
+.big-act { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; margin-top: 8px; padding: 8px 14px; text-align: left; }
+.big-act .ico { font-size: 1.4rem; }
+.big-act b, .big-act .small { display: block; }
+.big-act .small { opacity: 0.8; }
+.npc-result { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 10px; }
+.more-tools { margin: 0 0 12px; }
+.more-tools > summary { padding: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; color: var(--text); font-size: 1rem; }
+.more-tools[open] > summary { margin-bottom: 12px; }
+.say-box { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 4px; }
+.say-box .note-row { align-items: stretch; }
 
 /* Play over the full width of an iPad */
 @media (min-width: 900px) {
