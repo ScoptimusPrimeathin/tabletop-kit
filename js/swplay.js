@@ -13,6 +13,7 @@
 //              shallow, enh: see swabyss.js
 //     ledger = [{ id, ts, what, xp, g, rep, shards, growths, rank,
 //                workXp, workUp, to, job, tie, stage (see swextras.js) }]
+//              purse: what it put in the party purse (see swbag.js);
 //              everything gained or paid since creation. Totals are
 //              added up each time, so deleting a line undoes it.
 //     used   = { g, rep }  what used-up or sold items had cost
@@ -22,7 +23,7 @@
 // =============================================================
 
 import { rollDie, uid } from './rng.js';
-import { num, rollCheck, XP_PER_FAIL } from './swordworld.js';
+import { num, play, rollCheck, XP_PER_FAIL } from './swordworld.js';
 import * as B from './swbuilder.js';
 import { forgetCrit } from './swarcane.js';
 
@@ -175,9 +176,13 @@ export function post(b, entry) {
   (b.ledger ??= []).push(line);
   return line;
 }
-export const unpost = (b, id) => { b.ledger = (b.ledger || []).filter((l) => l.id !== id); };
+export function unpost(b, id) {
+  const l = (b.ledger || []).find((x) => x.id === id);
+  if (l?.purse && play().bag) play().bag.g -= l.purse; // money that went in or out of the party purse goes back
+  b.ledger = (b.ledger || []).filter((x) => x.id !== id);
+}
 /** Why a line can't be removed on its own ('' = it can). */
-export const unpostBlock = (l) => (l.workUp ? `Lower ${l.workUp} on the sheet instead` : '');
+export const unpostBlock = (l) => (l.workUp ? `Lower ${l.workUp} on the sheet instead` : l.purse > (play().bag?.g || 0) ? 'That money is no longer in the party purse' : '');
 
 /**
  * Close a session (p. 188–192, 361, 384).

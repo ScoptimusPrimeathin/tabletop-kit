@@ -11,6 +11,8 @@ import { openLooks } from './looks.js';
 import { requestPersistence } from '../store.js';
 import { GAMES } from '../games.js';
 import { bookCard } from './swbooks.js';
+import { bagSwitch } from './swbag.js';
+import { setOn } from '../swbag.js';
 import { setBook } from '../swbooks.js';
 import { installGeneralTables } from '../general.js';
 import * as Jobs from '../jobs.js';
@@ -39,6 +41,7 @@ export function render() {
   </section>
 
   ${bookCard()}
+  ${bagSwitch()}
 
   <section class="card">
     <h3>Job board</h3>
@@ -128,6 +131,7 @@ export const actions = {
     save('settings');
     emit();
   },
+  bagSwitch: (el) => setOn(el.checked),
   toggleJobs: (el) => { Jobs.setOn(el.checked); installGeneralTables(); /* its lists */ },
   toggleBook: (el) => setBook(el.dataset.book, el.checked),
   testObsidian: () => {
