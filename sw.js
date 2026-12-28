@@ -12,7 +12,7 @@
 // (Your saved data is in IndexedDB, not this cache, so it's safe.)
 // =============================================================
 
-const VERSION = 'tk-v0.8.35';
+const VERSION = 'tk-v0.8.39';
 
 const FILES = [
   './',
@@ -28,6 +28,7 @@ const FILES = [
   './js/decks.js',
   './js/tables.js',
   './js/general.js',
+  './js/jobs.js',
   './js/log.js',
   './js/lonelog.js',
   './js/voices.js',
@@ -108,11 +109,13 @@ const FILES = [
   './js/data/tarot.js',
   './js/data/examples.js',
   './js/data/general.js',
+  './js/data/jobs.js',
   './js/views/dice.js',
   './js/views/cards.js',
   './js/views/tables.js',
   './js/views/mythic.js',
   './js/views/track.js',
+  './js/views/jobs.js',
   './js/views/log.js',
   './js/views/settings.js',
   './js/views/campaigns.js',

@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.34 (Change Fate, and declared feats in fights)
+**Version:** 0.8.39 (job board)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -78,6 +78,8 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/mythic.js` | Mythic 2e procedures only. The book's tables are pasted in by the user |
 | `js/log.js` | Session log, sessions, scenes, deleting with Undo, backup reminder, Markdown export, what still needs sending |
 | `js/lonelog.js` | Log entries and typed lines → Lonelog notation for scene notes |
+| `js/jobs.js`, `js/views/jobs.js` | Job board: notices, jobs played in parts, loose ends that lead to the next job |
+| `js/data/jobs.js` | What the board rolls from, original to this app |
 | `js/voices.js` | Who speaks, what kind of line it is, colors and emojis |
 | `js/views/composer.js` | The log's text box: modes, speaker, who's here, quick rolls |
 | `js/recall.js`, `js/views/recall.js` | Search, stars, reading view, Story so far, NPC history |
@@ -106,7 +108,7 @@ Every piece of data is either **global** or **per-campaign**. A new feature MUST
 |---|---|---|
 | Global | settings, Mythic setup (rules, odds data, table choices), UNE setup (slot → table), campaign list, Apothecaria library (reagents, ailments), Sword World Power rows, monsters and character builder data | `settings`, `mythic`, `une`, `campaigns`, `apo`, `sw` |
 | Global by default | tables (`campaign: null`). A table with `campaign: id` belongs to that campaign only | `tables` |
-| Per-campaign | Apothecaria game (`apoPlay`), Sword World characters with their sheets, weapons, checks and failures, and identified monsters (`swPlay`), log, decks, trackers (counters and lists, including Mythic Threads and Characters), dice favourites, Mythic play state (chaos, scene, tracks, keyed scenes), NPC cards, social options (Let's Talk + KC), the dialogue in progress, NPC↔NPC pairs and faction ties (`relations`), factions | `c:<campaignId>` |
+| Per-campaign | Apothecaria game (`apoPlay`), Sword World characters with their sheets, weapons, checks and failures, and identified monsters (`swPlay`), log, decks, trackers (counters and lists, including Mythic Threads and Characters), dice favourites, Mythic play state (chaos, scene, tracks, keyed scenes), NPC cards, social options (Let's Talk + KC), the dialogue in progress, NPC↔NPC pairs and faction ties (`relations`), factions, the job board (`jobs`) | `c:<campaignId>` |
 | Per-campaign overrides | Mythic method, chaos variant (`campaign.overrides`, '' = use global) | in `campaigns` |
 | Per-campaign books | Sword World books switched on (`campaign.books`, missing = a campaign from before v0.8.33) | in `campaigns` |
 | Per-campaign travel | Daemon's Line: day, place, Lords, supplies (`swPlay.line`), Fatigue on each character (`tired`, `awake`) | in `c:<id>` |
@@ -759,6 +761,20 @@ only after it is rolled, and the scene is read in the book.
 - **Readings of the book:** 24 hours without rest cost a level, then one more every 12 hours. A failed Camping check costs one level in all, so it also restarts those 24 hours. Meria lose a level at
   daybreak and need no rest. A Lord on a path that joins itself further on stays in that loop. Where a square's text and the map disagree, both ways are offered and the button says so.
 - Not here yet: what cities offer (0.8.37), Combat Events and Guardian Fellows (0.8.38).
+
+## v0.8.39 — Job board
+Quests for any game: roll five notices, take one, play it over a few sessions. Not tied to Sword World. 0.8.36 to 0.8.38 are other releases, planned earlier.
+- **Data (per campaign):** `jobs = { on, board, list, loose }`, shape at the top of `js/jobs.js`. `null` until the board is switched on in Settings. `on: false` only hides it.
+- **Data (shared):** ten lists in Tables → General/Job Board (`js/data/jobs.js`), added once when a campaign first uses the board (`settings.jobTables` remembers that). The board rolls your copy,
+  or the original if you deleted or emptied it. `{client}`, `{place}`, `{faction}` and `{foe}` are filled in by the board, not by the table engine.
+- **A new board:** at most one notice from an open loose end (🔗), up to two from NPCs, the rest from strangers. NPCs who post are neutral or friendlier, not archived, not traveling with you, and
+  without a job in progress. An unfriendly NPC can be part of a catch (one in three, if there is one).
+- **Why they post it:** one of the NPC's UNE motivations, or else "Wants now", or else the list. Nothing is rolled in UNE.
+- **Mythic:** taking a job can add a line to Threads and the client to Characters. A word pair uses `rollMeaning()`. The board never changes chaos and never tests a scene.
+- **Playing:** parts are Find out, Trouble, The heart of it. A prompt is rolled when a part starts, and the catch opens with the first part that isn't Find out.
+- **Log:** kind `job` (its color and emoji can be changed like the others). Another prompt changes the part's line, unless you edited it.
+- **Loose ends:** the columns of Job Loose Ends and Linked Jobs belong together. A loose end is used up when its job is taken, not when it shows on a board.
+- Next (0.8.40): Sword World enemies and rewards, Raxia Life and Shallow Abyss notices, and someone behind several linked jobs.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

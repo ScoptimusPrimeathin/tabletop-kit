@@ -259,7 +259,7 @@ ul.list li span { flex: 1; }
 .k-note::before { width: 1px; left: 8px; }
 .k-dice::before { background: repeating-linear-gradient(currentColor 0 6px, transparent 6px 10px); width: 4px; border-radius: 0; }
 .k-table::before, .k-card::before, .k-tarot::before { background: repeating-linear-gradient(currentColor 0 12px, transparent 12px 15px, currentColor 15px 18px, transparent 18px 21px); width: 4px; border-radius: 0; }
-.k-npc::before, .k-track::before, .k-apo::before { width: 2px; left: 8px; }
+.k-npc::before, .k-job::before, .k-track::before, .k-apo::before { width: 2px; left: 8px; }
 .log-entry.k-story { background: none; border-color: transparent; padding-left: 10px; }
 .k-story::before, .log-pick.k-story::before { display: none; }
 .log-entry.log-pick:not([class*="k-"])::before { display: none; }
@@ -267,7 +267,7 @@ ul.list li span { flex: 1; }
 /* The text box: modes, who speaks, who is here (v0.8.24) */
 .composer { margin-top: 6px; }
 /* Text you write looks like text. At 16px iOS doesn't zoom in when you tap the box. */
-.composer textarea, #line-text { font: inherit; }
+.composer textarea, #line-text, #jb-title, #jb-why, #jb-own { font: inherit; }
 .composer .row { margin: 6px 0 0; }
 .modes { display: flex; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 2px; }
 .modes button { flex: 1 1 auto; border: 0; background: none; min-height: 36px; padding: 0 4px; font-size: 0.88rem; border-radius: 8px; color: var(--muted); }
@@ -371,6 +371,17 @@ input[data-draft="logFind"] { margin-bottom: 8px; }
 .list-head { margin: 14px 0 0 !important; }
 .say-box { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 4px; }
 .say-box .note-row { align-items: stretch; }
+
+/* The job board */
+.job-notice { border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; margin: 8px 0; background: var(--panel-2); }
+.job-notice > summary { color: var(--text); font-size: 1rem; line-height: 1.4; }
+.job-notice > summary .small { color: var(--muted); }
+.job-notice .chip-row { margin: 10px 0 12px; }
+.job-notice .chip { background: var(--panel); }
+.job-part { display: flex; align-items: center; gap: 8px; }
+.job-part > .muted, .job-part p { flex: 1; margin: 0; }
+.loose-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+.loose-row > span { flex: 1; min-width: 0; }
 
 /* Play over the full width of an iPad */
 @media (min-width: 900px) {
