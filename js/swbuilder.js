@@ -482,7 +482,7 @@ export function money(b) {
 export function buy(b, item, d = derive(b)) {
   const g = { uid: uid(), id: item.id, qty: 1 };
   if (item.custom) g.custom = item;
-  const stack = !item.custom && ['item', 'ammo'].includes(item.kind) && b.gear.find((x) => x.id === item.id && !x.eq && x.paid == null && x.pts == null);
+  const stack = !item.custom && ['item', 'ammo'].includes(item.kind) && b.gear.find((x) => x.id === item.id && !x.eq && x.paid == null && x.pts == null && !x.fairy);
   if (stack) { stack.qty = (stack.qty || 1) + 1; return stack; }
   b.gear.push(g);
   // Put weapons, armor and shields straight on when nothing is in the way.
