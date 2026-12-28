@@ -12,7 +12,9 @@ import * as B from '../swbuilder.js';
 import * as I from '../swbag.js';
 import { shown } from '../swbooks.js';
 import { offHint } from './swbooks.js';
-import { itemBody } from './swbuilder.js';
+import { itemBody, openShop } from './swbuilder.js';
+import * as U from '../swuse.js';
+import { openUse } from './swuse.js';
 import { esc, sheet, closeSheet, toast, fold, date } from '../ui.js';
 
 const G = (n) => `${Number(n).toLocaleString('en-US')}G`;
@@ -45,7 +47,12 @@ export function render() {
   ${v === 'bag' ? bagEnd() : ''}`;
 }
 
-const purseRow = () => `<div class="row spread"><span>Party purse: <b>${G(I.bag().g)}</b></span><button class="chip" data-act="bagPurse">Put in or take out</button></div>`;
+const purseRow = () => `<div class="row spread"><span>Party purse: <b>${G(I.bag().g)}</b></span><button class="chip" data-act="bagPurse">Put in or take out</button></div>${I.people().length > 1 ? carrierRow() : ''}`;
+/** Who has it in a fight, and the house rule that makes it not matter. */
+const carrierRow = () => fold('bag-carrier', `In a fight: ${I.forAll() ? 'everyone reaches it' : `${esc(I.carrier().name)} carries it`}`, `
+  ${I.forAll() ? '' : `<div class="chip-row">${I.people().map((c) => `<button class="chip ${I.carrier() === c ? 'primary' : ''}" data-act="bagCarrier" data-id="${esc(c.id)}" aria-pressed="${I.carrier() === c}">${esc(c.name)}</button>`).join('')}</div>
+  <p class="muted small">They use what is in it like their own things. Anyone else needs it handed over.</p>`}
+  <label class="toggle"><input type="checkbox" data-act="bagForAll" ${I.forAll() ? 'checked' : ''}> <span>House rule: everyone reaches into the bag in a fight</span></label>`);
 const pcRow = (id) => {
   const c = SW.play().pcs.find((x) => x.id === id);
   return `<div class="row spread"><span>Money: <b>${G(B.money(c.build).left)}</b></span><button class="chip" data-act="bagShop" data-id="${id}">Buy or change gear</button></div>`;
@@ -54,7 +61,7 @@ const lootWorth = () => I.lootInBag().reduce((n, g) => n + I.price(g) * (g.qty |
 function bagEnd() {
   const loot = I.lootInBag();
   const log = I.bag().log;
-  return `<section class="card"><div class="row"><button class="grow" data-act="bagAdd">＋ Add something</button>
+  return `<section class="card"><div class="row"><button class="grow" data-act="bagAdd">＋ Add something</button><button class="grow" data-act="bagBuy">Buy for the bag</button>
     ${loot.length ? `<button class="grow" data-act="bagSellLoot">Sell all loot <span class="muted small">(${G(lootWorth())})</span></button>` : ''}</div>
     ${log.length ? fold('bag-log', `Purse history (${log.length})`, [...log].reverse().map((l) => `<div class="row spread small"><span>${esc(l.what)} <span class="muted">${esc(date(l.ts))}</span></span><b>${l.g < 0 ? '−' : '+'}${G(Math.abs(l.g))}</b></div>`).join('')) : ''}</section>`;
 }
@@ -102,7 +109,9 @@ function openItem(place, id) {
   const item = B.itemOf(g); const have = g.qty || 1;
   const why = I.blocked(place, g);
   const to = I.places().filter((p) => p !== place);
+  const use = U.useOf(g);
   const el = pop(item.name, `<p class="muted small">${esc(I.placeName(place))}${have > 1 ? `, ${have} of them` : ''}${inUse(g) ? `, ${esc(inUse(g))}` : ''}</p>
+    ${use ? `<button class="wide primary" data-use>${use.stone ? '🔮 Use its points' : '🧪 Use it'}</button>` : ''}
     ${why ? `<p>${esc(why)}</p>${g.eq && !g.sword ? '<button class="wide" data-off>Take it off</button>' : ''}`
     : `${have > 1 ? `<label>How many of ${have}<input type="number" inputmode="numeric" min="1" max="${have}" id="bag-n" value="1"></label>` : ''}
       ${to.length ? `<h3>Move to</h3><div class="chip-row">${to.map((p) => `<button class="chip" data-to="${esc(p)}">${esc(I.placeName(p))}</button>`).join('')}</div>` : ''}
@@ -110,6 +119,7 @@ function openItem(place, id) {
         <button class="wide" data-gone>Used up or lost <span class="muted small">(no money back)</span></button>`)}`}
     ${fold('bag-what', 'What it is', itemBody(item))}`);
   el.addEventListener('click', (e) => {
+    if (e.target.closest('[data-use]')) { openUse(place === 'bag' ? I.people()[0] : I.people().find((c) => c.id === place), g); return; }
     const n = Math.max(1, Math.min(have, SW.num(el.querySelector('#bag-n')?.value, 1)));
     const name = `${item.name}${times(n)}`;
     const dest = e.target.closest('[data-to]')?.dataset.to;
@@ -143,7 +153,7 @@ function openPurse() {
 
 const PAGE = 30;
 function openAdd() {
-  const el = pop('Add to the bag', `<p class="muted small">For things you found or were given: they cost nothing. To buy something, open a character's list, buy it there and move it here.</p>
+  const el = pop('Add to the bag', `<p class="muted small">For things you found or were given: they cost nothing. To buy something, use "Buy for the bag".</p>
     <label>How many<input type="number" inputmode="numeric" min="1" id="bag-qty" value="1"></label>
     <input type="search" id="bag-q" placeholder="Name of the item" aria-label="Name of the item">
     <div id="bag-found"></div>`);
@@ -173,5 +183,8 @@ export const actions = {
   bagPurse: () => openPurse(),
   bagAdd: () => openAdd(),
   bagSellLoot: () => act(`Loot sold for ${G(lootWorth())}, into the purse`, () => I.sellLoot()),
+  bagBuy: () => openShop({ c: I.carrier(), bag: true, purse: true }),
+  bagCarrier: (el) => I.setCarrier(el.dataset.id),
+  bagForAll: (el) => I.setForAll(el.checked),
   bagShop: (el) => { const c = SW.play().pcs.find((x) => x.id === el.dataset.id); SW.play().active = c.id; c.build.step = 'gear'; ui.swTab = 'sheet'; ui.swbEdit = true; goTop(); emit(); },
 };

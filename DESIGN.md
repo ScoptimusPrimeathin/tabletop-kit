@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.42 (potions, herbs and Mako Stones that can be used)
+**Version:** 0.8.46 (using the party bag, also in fights)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -783,7 +783,7 @@ Quests for any game: roll five notices, take one, play it over a few sessions. N
 - **Loose ends:** the columns of Job Loose Ends and Linked Jobs belong together. A loose end is used up when its job is taken, not when it shows on a board.
 
 ## v0.8.41 — Inventory and the party bag
-- **Data (per campaign):** `swPlay.bag` = `{ gear, g, log, off }`, shape at the top of `js/swbag.js`. Missing = never used, so older campaigns need no change. Its switch is in Settings, on by default.
+- **Data (per campaign):** `swPlay.bag` = `{ gear, g, log, off, carrier, all }`, shape at the top of `js/swbag.js`. Missing = never used, so older campaigns need no change. Its switch is in Settings, on by default.
 - **Money is worked out from gear**, so nothing may just change lists. Whoever gives an item away keeps its cost in `build.used`, and whoever gets it has the same taken off theirs (`settle()`), so `used`
   can be negative. The item stays an ordinary one: it stacks, sells and refunds as before. Always go through `move()`.
 - **Purse:** a payment is a ledger line with `purse`. Removing that line puts the money back. A copied character loses the marks, because the purse got that money only once.
@@ -791,7 +791,7 @@ Quests for any game: roll five notices, take one, play it over a few sessions. N
 - **Can't move:** things in use, a character's own magic sword, what a transformation will put back on, and what brought Abyss Corruption.
 - **Loot** can go in the bag. "Not over yet" takes it back from there too, and Abyss Shards also from whoever has them now.
 - **Undo** compares everything it would change first, and does nothing when more has happened since.
-- **The book:** each item is carried by one character (Core I p. 140, 147), and lending money is up to the GM (p. 79). Using things straight from the bag, who carries it and hand-overs in fights come next.
+- **The book:** each item is carried by one character (Core I p. 140, 147), and lending money is up to the GM (p. 79). Fights and using things from the bag: v0.8.46.
 
 ## v0.8.42 — Usable items
 - **What can be used:** everything in the groups Herbs, Potions and "(Consumables)" of the data file, and Mako Stones and Charge Crystals, which are known by their name. Loot with the same name as a
@@ -829,6 +829,18 @@ Planned as 0.8.40. 0.8.42 is another release, and 0.8.43 was never used.
 - **No spoilers:** a topic shows its page only once someone told you. Quests from scenes are typed in by you; the app doesn't hint that a page has one.
 - **Readings of the book:** on trains and the ropeway everyone sleeps and eats, without using supplies. Reporting pays ★, and they are spent only when there are enough (p. 11). Coming back from the
   dead sets Fatigue to 0. Train lines are as each city's page lists them, so one of them runs one way only. The ship's voyage is rolled from the book.
+
+## v0.8.46 — Using the party bag
+- **At hand:** `atHand(build)` in `js/swuse.js` is a character's gear plus the bag. `take()`, `drain()` and `pay()` see for themselves where an item is; from the bag nobody's `used` changes, and the record has `bag: true`,
+  so `putBack()` knows where it goes. Outside a fight everyone reaches the bag: "Use an item", the item in the Inventory, and Mako Stones for a spell.
+- **In a fight** the carrier (`bag.carrier`, else the first character; if they aren't in the fight, the first one who is) uses it like their own gear. Chosen in the setup or on the bag's page.
+- **Handing over** (Core I p. 140): a major action, and the other one takes it on their own later turn as a minor action. Works for the giver's own things too. Until it is taken it stays where it was
+  (`fight.handed`), so nothing is lost when the fight ends; the app doesn't make it fall to the ground. Taking it makes it an ordinary item of that character, and Undo reverses it (`hist[].took`).
+- **Never blocked:** someone else can use the bag after a yes, like every other limit in a fight.
+- **House rule** (`bag.all`, off, per campaign): everyone reaches into the bag. On the bag's page.
+- **Shop:** two switches, "Pay from the party purse" and "Put it in the party bag". The purse pays the whole price or nothing. Paid for a character, it is a ledger line with `purse`; into the bag it never touches
+  a character, except for reputation, which is always someone's own.
+- Only things that are used up are on the Item tab. Weapons and armor in the bag are moved in the Inventory.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

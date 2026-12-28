@@ -13,6 +13,7 @@ import * as SW from '../swordworld.js';
 import * as B from '../swbuilder.js';
 import * as P from '../swplay.js';
 import * as U from '../swuse.js';
+import * as I from '../swbag.js';
 import * as Fate from '../swfate.js';
 import { rollDie } from '../rng.js';
 import { askFate, fateButton } from './swfate.js';
@@ -25,7 +26,7 @@ const chip = (data, label, on = false) => `<button class="chip ${on ? 'primary' 
 const count = (key, label, n, max = Infinity, min = -Infinity) => `<span class="sf-step"><span class="muted small">${label}</span><button class="round" data-n="${key}" data-d="-1" aria-label="${label} less" ${n <= min ? 'disabled' : ''}>−</button><b class="sf-n">${n}</b><button class="round" data-n="${key}" data-d="1" aria-label="${label} more" ${n >= max ? 'disabled' : ''}>＋</button></span>`;
 
 /** Is there anything to use? For the button next to HP and MP. */
-export const canUse = (c) => U.usable(c.build).length > 0;
+export const canUse = (c) => U.usable(U.atHand(c.build)).length > 0;
 /** The button on an item in the gear, or nothing. */
 export const useChip = (g) => { const use = U.useOf(g); return use ? `<button class="chip primary" data-act="swuUse" data-id="${g.uid}">${use.stone ? '🔮 Use its points' : '🧪 Use'}</button> ` : ''; };
 /** What the gear list says about a stone. */
@@ -34,13 +35,15 @@ export const stoneNote = (g) => { const s = U.stones({ gear: [g] }).length && U.
 export function openItems() {
   const c = SW.pc();
   const row = ({ g, use }) => `<button class="mon-row" data-uid="${g.uid}"><span class="grow"><b>${esc(use.stone ? U.stoneName(g) : use.item.name)}</b>${g.qty > 1 ? ` ×${g.qty}` : ''}<br><span class="muted small">${esc(U.words(use, c))}</span></span></button>`;
-  const all = U.usable(c.build);
-  const el = sheet('Use an item', `${all.map(row).join('') || '<p class="muted">Nothing to use. Potions and herbs are in the shop, under Items.</p>'}`);
-  el.addEventListener('click', (e) => { const id = e.target.closest('[data-uid]')?.dataset.uid; if (id) openUse(c, c.build.gear.find((g) => g.uid === id)); });
+  const all = U.usable(U.atHand(c.build));
+  const [own, shared] = [all.filter((x) => !I.inBag(x.g)), all.filter((x) => I.inBag(x.g))];
+  const el = sheet('Use an item', `${own.map(row).join('')}${shared.length ? `<h3>In the party bag</h3>${shared.map(row).join('')}` : ''}${all.length ? '' : '<p class="muted">Nothing to use. Potions and herbs are in the shop, under Items.</p>'}`);
+  el.addEventListener('click', (e) => { const id = e.target.closest('[data-uid]')?.dataset.uid; if (id) openUse(c, U.findAt(c.build, id)); });
 }
 
 // ---------- one item ----------
-const has = (c, id) => c.build.gear.find((g) => g.id === id);
+const has = (c, id) => U.atHand(c.build).gear.find((g) => g.id === id);
+/** c: whose it is. For something in the party bag: who takes it, unless you pick someone else. */
 export function openUse(c, g) {
   const use = U.useOf(g);
   if (!use) return;
@@ -48,7 +51,10 @@ export function openUse(c, g) {
   const pcs = [c, ...SW.party().filter((x) => x !== c && x.build?.done)];
   // Potions: whoever helps someone drink adds their own bonus, so the better one of the two.
   const best = (on) => (use.by && !use.user && U.skill(on, use.by).n > U.skill(c, use.by).n ? on : c);
-  const s = { on: c, by: c, more: 0, tools: false, pipe: !!(use.take === 'herb' && has(c, 'magic-pipe')), crit: false };
+  // Out of the bag, whoever helps is the one who uses it, so start with who is best at that.
+  const shared = I.inBag(g);
+  const first = shared && use.by ? pcs.reduce((a, x) => (U.skill(x, use.by).n > U.skill(a, use.by).n ? x : a), c) : c;
+  const s = { on: c, by: first, more: 0, tools: false, pipe: !!(use.take === 'herb' && has(first, 'magic-pipe')), crit: false };
   const el = sheet(use.item.name, '<div data-body></div>');
   const body = el.querySelector('[data-body]');
   const draw = () => {
@@ -57,7 +63,7 @@ export function openUse(c, g) {
     body.innerHTML = `<p>${esc(U.words(use, s.by))}</p>
       ${use.item.detail ? `<details class="help"><summary>The full text</summary><p class="small">${richText(use.item.detail)}</p></details>` : ''}
       ${pcs.length > 1 ? `<div class="small">For whom?</div><div class="chip-row">${pcs.map((x, i) => chip(`data-on="${i}"`, `${esc(x.name)} <span class="muted small">${use.what ? mpHp(x)[use.what] : ''}</span>`, s.on === x)).join('')}</div>` : use.what ? `<p class="small">${esc(c.name)}: <b>${mpHp(c)[use.what]}</b></p>` : ''}
-      ${use.by && pcs.length > 1 && !use.user ? `<div class="small">${use.take === 'herb' ? 'Who prepares it?' : 'Who helps with it?'}</div><div class="chip-row">${pcs.map((x, i) => chip(`data-by="${i}"`, `${esc(x.name)} <span class="muted small">${signed(U.skill(x, use.by).n)}</span>`, s.by === x)).join('')}</div>` : ''}
+      ${use.by && pcs.length > 1 && (!use.user || shared) ? `<div class="small">${use.take === 'herb' ? 'Who prepares it?' : use.user ? 'Who uses it?' : 'Who helps with it?'}</div><div class="chip-row">${pcs.map((x, i) => chip(`data-by="${i}"`, `${esc(x.name)} <span class="muted small">${signed(U.skill(x, use.by).n)}</span>`, s.by === x)).join('')}</div>` : ''}
       ${use.by ? `<p class="muted small">${k.n ? `${signed(k.n)} ${esc(k.name)}` : `${esc(s.by.name)} isn't a Ranger, so nothing is added`}${use.take === 'herb' ? '. Takes 10 minutes.' : '.'}</p>` : ''}
       ${herb && has(s.by, 'apothecarys-tools') ? `<label class="toggle"><input type="checkbox" data-opt="tools" ${s.tools ? 'checked' : ''}> Apothecary's Tools: 1d+4 instead of 2d</label>` : ''}
       ${herb && s.on === s.by && has(s.by, 'magic-pipe') ? `<label class="toggle"><input type="checkbox" data-opt="pipe" ${s.pipe ? 'checked' : ''}> Magic Pipe: +1</label>` : ''}
@@ -72,13 +78,13 @@ export function openUse(c, g) {
   el.addEventListener('click', (e) => {
     const d = e.target.closest('button')?.dataset;
     if (!d) return;
-    if (d.on) { s.on = pcs[+d.on]; s.by = use.take === 'herb' ? s.by : best(s.on); draw(); }
+    if (d.on) { s.on = pcs[+d.on]; s.by = use.take === 'herb' || shared ? s.by : best(s.on); draw(); }
     if (d.by) { s.by = pcs[+d.by]; draw(); }
     if (d.n) { s.more += +d.d; draw(); }
     if (d.go !== undefined) {
       const pipe = s.pipe && s.on === s.by && !!has(s.by, 'magic-pipe');
       const o = { ...s, pipe, tools: s.tools && !!has(s.by, 'apothecarys-tools'), crit: s.crit && !!has(s.by, 'chloroxygen') };
-      try { useIt(c, g, use, o); } catch (x) { toast(x.message); }
+      try { useIt(!shared ? c : use.by ? s.by : s.on, g, use, o); } catch (x) { toast(x.message); }
     }
   });
 }
@@ -130,7 +136,7 @@ function useIt(c, g, use, o, dice = [], fate = null) {
     const y = SW.damage({ ...got.args, roll: (n) => (n === i ? to : rolls[n]), turned: (n) => (n === i ? bonus : 0), most: i + 1 });
     if (!y.fumble && y.total > got.n) turn = { i, from: rolls[i], to, bonus, name: c.name, what: use.item.name, was: said[0].split(',')[0], then: `+${y.total} ${use.what}${y.rolls[i].crit ? ', then roll again on top' : ''}` };
   }
-  const left = c.build.gear.find((x) => x.uid === g.uid);
+  const left = U.findAt(c.build, g.uid);
   const el = sheet(use.item.name, `<p class="swu-big">${esc(on.name)}: <b>${esc(said[0])}</b></p>${said.slice(1).map((x) => `<p>${esc(x)}</p>`).join('')}
     ${sums.length ? `<details class="help"><summary>How that adds up</summary>${sums.map((x) => `<p class="small">${esc(x)}</p>`).join('')}</details>` : ''}
     <div data-fate-row>${fateButton(turn ? 1 : 0, '')}</div>
@@ -138,7 +144,7 @@ function useIt(c, g, use, o, dice = [], fate = null) {
   el.addEventListener('click', (e) => {
     if (e.target.closest('[data-undo]')) { back(); closeSheet(); toast('Undone. The item is back'); }
     if (e.target.closest('[data-more]')) openUse(c, left);
-    if (e.target.closest('[data-fate-row] button')) askFate([turn], () => { back(); useIt(c, c.build.gear.find((x) => x.uid === g.uid), use, o, rolls.map((d, n) => (n === i ? turn.to : d)), turn); });
+    if (e.target.closest('[data-fate-row] button')) askFate([turn], () => { back(); useIt(c, U.findAt(c.build, g.uid), use, o, rolls.map((d, n) => (n === i ? turn.to : d)), turn); });
   });
 }
 
@@ -182,8 +188,9 @@ async function openStone(c, g) {
     if (d.n) { n += +d.d; draw(); }
     if (d.again !== undefined) { if (await askPoints(c, g)) openStone(c, g); }
     if (d.go !== undefined) {
+      const who = I.inBag(g) ? `${n} MP taken from a Mako Stone in the party bag` : `${c.name} takes ${n} MP from a Mako Stone`;
       const rec = U.drain(c.build, g, n);
-      const log = addLog('track', `${c.name} takes ${n} MP from a Mako Stone${rec.broke ? ', which shatters' : ''}`);
+      const log = addLog('track', `${who}${rec.broke ? ', which shatters' : ''}`);
       done(c); closeSheet();
       toast(rec.broke ? 'The stone is empty and shatters' : `${s.left - n} of ${s.full} points left`, { label: 'Undo', run: () => { U.putBack(c.build, rec); unlog(log); done(c); } });
     }
@@ -196,7 +203,7 @@ async function openStone(c, g) {
  */
 export function choosePay(c, e, mp, ask = false) {
   const need = U.eats(e);
-  const all = U.stones(c.build);
+  const all = U.stones(U.atHand(c.build));
   if (!need && !(ask && all.length) && U.canPay(c.build, mp)) return Promise.resolve([]);
   if (!all.length && !need) { toast('Not enough MP'); return Promise.resolve(null); }
   return new Promise((resolve) => {
@@ -206,7 +213,7 @@ export function choosePay(c, e, mp, ask = false) {
     const draw = () => {
       const x = U.shareOut(picked, mp, need, want);
       el.querySelector('[data-body]').innerHTML = `<p class="small">${esc(c.name)} has ${have} MP.</p>
-        ${all.length ? `<div class="small">Pay with a stone?</div><div class="chip-row">${all.map((g, i) => chip(`data-stone="${i}"`, `${picked.includes(g) ? '✓ ' : ''}🔮 ${esc(U.stoneName(g))}${g.qty > 1 ? ` ×${g.qty}` : ''}`, picked.includes(g))).join('')}</div>` : ''}
+        ${all.length ? `<div class="small">Pay with a stone?</div><div class="chip-row">${all.map((g, i) => chip(`data-stone="${i}"`, `${picked.includes(g) ? '✓ ' : ''}🔮 ${esc(U.stoneName(g))}${g.qty > 1 ? ` ×${g.qty}` : ''}${I.inBag(g) ? ' <span class="small">(bag)</span>' : ''}`, picked.includes(g))).join('')}</div>` : ''}
         ${x.max ? `<div class="sf-steps-row">${count('want', 'From the stone', x.n, x.max, 0)}</div>` : ''}
         <p class="small">Your own MP: <b>${x.own}</b></p>
         ${x.problem ? `<p class="warn small">${esc(x.problem)}</p>` : ''}
@@ -232,7 +239,7 @@ export function choosePay(c, e, mp, ask = false) {
   });
 }
 /** Under a spell in the library, for someone with a stone. */
-export const stoneChip = (c, id, mp) => (mp && U.stones(c.build).length ? `<button class="chip" data-act="libCast" data-id="${esc(id)}" data-stone="1">🔮 Cast with a Mako Stone</button>` : '');
+export const stoneChip = (c, id, mp) => (mp && U.stones(U.atHand(c.build)).length ? `<button class="chip" data-act="libCast" data-id="${esc(id)}" data-stone="1">🔮 Cast with a Mako Stone</button>` : '');
 
 export const actions = {
   swuItems: () => openItems(),

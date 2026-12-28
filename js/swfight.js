@@ -28,7 +28,10 @@
 //                reroll = a failed Evasion is rolled again, with this bonus.
 //                mod.mdef = less magic damage, plus = maximum HP raised (swuse.js).
 //     plunder    [{ name, items }] taken with Plunder, given out at the end
-//     hist       snapshots for Undo; took = items used in that step (v0.8.42)
+//     handed     [{ id, by, to, uid, name }] held out to someone, who hasn't taken it
+//                yet; until then it stays where it was (v0.8.46)
+//     hist       snapshots for Undo; took = items used in that step (v0.8.42),
+//                or { moved } when one changed hands
 //     over       what the finished fight gave (see finish)
 //   state.swPlay.pcs[].won = { levels, shards }, for "End of session"
 //   Global   : settings.swHideStats = true: a failed knowledge check hides the
@@ -56,6 +59,7 @@ import { endCombat } from './swfield.js';
 import * as Fate from './swfate.js';
 import * as Feats from './swdeclare.js';
 import * as U from './swuse.js';
+import * as I from './swbag.js';
 
 export const MAX_SIDE = 8;      // tokens a side
 const MAX_UNDO = 20;
@@ -240,7 +244,7 @@ export function undo() {
   if (!s) return;
   last = null;
   if (fight().step === 'end') takeBack(fight().id);
-  for (const { pc: id, rec } of [...(s.took || [])].reverse()) { const c = pc(id); if (c?.build) U.putBack(c.build, rec); }
+  for (const { pc: id, rec, moved } of [...(s.took || [])].reverse()) { const c = pc(id); if (moved) giveBack(moved); else if (c?.build) U.putBack(c.build, rec); }
   state.swPlay.fight = { ...s.f, hist };
   for (const x of s.pcs) {
     const c = SW.play().pcs.find((y) => y.id === x.id);
@@ -1240,20 +1244,65 @@ export function shootHeal(t, w, e, target, o = {}) {
 }
 
 // ---------- items (swuse.js) ----------
-export const itemsOf = (t) => (t.pc && pcOf(t)?.build ? U.things(pcOf(t).build) : []);
-export const stonesOf = (t) => (t.pc && pcOf(t)?.build ? U.stones(pcOf(t).build) : []);
+/** Who has the party bag here: its carrier, or the first one when they aren't in this fight. null: no bag. */
+export function carrier() {
+  if (!I.isOn()) return null;
+  const all = sideOf('pc').filter((t) => pcOf(t)?.build);
+  return all.find((t) => t.pc === I.carrier()?.id) || all[0] || null;
+}
+/** Can this one use the bag like their own gear? */
+export const reachesBag = (t) => I.isOn() && !!t.pc && (I.forAll() || carrier() === t);
+/** How many are left that nobody was handed. */
+export const spare = (g) => (g.qty || 1) - (fight().handed || []).filter((h) => h.uid === g.uid).length;
+const left = (list) => list.filter((x) => spare(x.g || x) > 0);
+export const itemsOf = (t) => (t.pc && pcOf(t)?.build ? left(U.things(U.atHand(pcOf(t).build, reachesBag(t)))) : []);
+export const stonesOf = (t) => (t.pc && pcOf(t)?.build ? U.stones(U.atHand(pcOf(t).build, reachesBag(t))) : []);
+/** What is in the bag while someone else carries it. */
+export const beyond = (t) => (I.isOn() && t.pc && !reachesBag(t) ? left(U.things(I.bag())) : []);
+/** Why using this is more than the book allows, or ''. */
+export const outOfReach = (t, g) => (I.inBag(g) && !reachesBag(t) ? `${carrier().name} carries the party bag, so by the book they hand it over first.` : '');
+
+// Handing something over: a major action, and taking it is a minor action
+// on a later turn of the other one, in the same area (Core I p. 140).
+export const handTo = (t) => sideOf('pc').filter((x) => x !== t && x.area === t.area && !down(x) && pcOf(x)?.build);
+export function handOver(id, gearId, to) {
+  change(() => {
+    const t = byId(id); const name = B.itemOf(U.findAt(pcOf(t).build, gearId)).name;
+    tally(t, 'other');
+    (fight().handed ??= []).push({ id: uid(), by: id, to, uid: gearId, name });
+    note(`hands ${name} to ${byId(to).name}`);
+  });
+}
+const placeOf = (h) => (I.find('bag', h.uid) ? 'bag' : byId(h.by)?.pc);
+/** What is held out to this one and still there. */
+export const offered = (t) => (fight().handed || []).filter((h) => h.to === t.id && I.find(placeOf(h), h.uid));
+export function receive(handId) {
+  change(() => {
+    const f = fight(); const h = f.handed.find((x) => x.id === handId); const t = byId(h.to);
+    const from = placeOf(h);
+    f.handed = f.handed.filter((x) => x !== h);
+    const now = I.move(from, t.pc, h.uid, 1);
+    if (!now) return;
+    f.hist.at(-1).took = [{ moved: { from, to: t.pc, uid: h.uid, now } }];
+    note(`takes ${h.name} from ${byId(h.by).name}`);
+  });
+}
+function giveBack({ from, to, uid: was, now }) {
+  const id = I.move(to, from, now, 1);
+  if (id && !I.find(from, was)) I.find(from, id).uid = was; // the snapshot knows it by its old id
+}
 /** Who can get it: the user, and for what is sprinkled or touches, friends in the same area. */
 export const itemTargets = (t, use) => (use.to === 'touch' ? [t, ...sideOf('pc').filter((x) => x !== t && !x.fled && x.area === t.area && pcOf(x)?.build)] : [t]);
 /** Potion Master: one potion a round for yourself is a minor action (Core II p. 211). */
 export const quickPotion = (t, use, target) => use.take === 'potion' && target === t && !t.did?.potion && has(t, 'potion-master', /^$/);
 /** Use an item (p. 294). o: { more: added by you } */
 export function useItem(t, gearId, target, o = {}) {
-  const c = pcOf(t); const g = c.build.gear.find((x) => x.uid === gearId);
+  const c = pcOf(t); const g = U.findAt(c.build, gearId);
   const use = U.useOf(g);
   if (use.power != null && !SW.powerRow(use.power)) throw new Error(`Add the numbers for Power ${use.power} first (Rolls, at the bottom).`);
   return play(() => useItem(byId(t.id), gearId, byId(target.id), o), () => {
     if (quickPotion(t, use, target)) (t.did ??= {}).potion = true; else tally(t, 'other');
-    took(c, U.take(c.build, c.build.gear.find((x) => x.uid === gearId)));
+    took(c, U.take(c.build, U.findAt(c.build, gearId)));
     B.touch(c);
     return resolve(t, use.item.name, [target], (x) => {
       const y = pcOf(x);

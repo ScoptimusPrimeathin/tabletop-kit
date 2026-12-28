@@ -7,6 +7,8 @@
 //   Campaign : on a stone in the gear (pc.build.gear)
 //     pts   how many points it was made with, when its name only gives a range
 //     left  points still in it, once some are used (not there = full)
+//   The party bag counts as at hand: whoever `b` is, an item that isn't in
+//   their gear is taken from the bag, and nobody's money changes (v0.8.46).
 //   pc.build.now.plus = a raised maximum HP (Scarlet Potion), until it ends
 //
 // Rules: herbs Core Rulebook I p. 293, potions p. 294, Mako Stones p. 158.
@@ -18,6 +20,7 @@ import { uid } from './rng.js';
 import * as SW from './swordworld.js';
 import * as B from './swbuilder.js';
 import * as P from './swplay.js';
+import * as I from './swbag.js';
 
 /** What the data file can't say in numbers, by the item's id. to: 'touch' = also on someone else in a fight. */
 const SPECIAL = {
@@ -57,6 +60,10 @@ export function useOf(g) {
 /** Everything in the gear that can be used, stones last. */
 export const usable = (b) => b.gear.map((g) => ({ g, use: useOf(g) })).filter((x) => x.use).sort((x, y) => !!x.use.stone - !!y.use.stone);
 export const things = (b) => usable(b).filter((x) => !x.use.stone);
+
+/** Their own gear and what is in the party bag, like a build: { gear }. bag: false = only their own. */
+export const atHand = (b, bag = true) => ({ gear: bag && I.isOn() ? [...b.gear, ...I.bag().gear] : b.gear });
+export const findAt = (b, id) => atHand(b).gear.find((g) => g.uid === id);
 
 /** What this character's Ranger class adds: { n, text }. */
 export function skill(c, by) {
@@ -98,18 +105,23 @@ export function recover(use, o) {
 const cost = (b) => ({ g: b.used?.g || 0, rep: b.used?.rep || 0 });
 function taking(b, g, fn) {
   const was = cost(b);
-  const rec = { at: b.gear.indexOf(g), before: structuredClone(g) };
-  fn(rec);
+  const bag = !b.gear.includes(g);
+  const from = bag ? I.open() : b;
+  const rec = { at: from.gear.indexOf(g), before: structuredClone(g), ...(bag ? { bag } : {}) };
+  fn(rec, from);
   const now = cost(b);
   rec.used = { g: now.g - was.g, rep: now.rep - was.rep };
   return rec;
 }
 /** Take one away. Returns what putBack() needs. */
-export const take = (b, g) => taking(b, g, () => P.part(b, g, 1, 'used'));
+export const take = (b, g) => taking(b, g, (rec, from) => gone(from, g));
+/** One less. Only a character has a cost to remember. */
+const gone = (from, g) => P.part(from, g, 1, from === SW.play().bag ? 'undo' : 'used');
 export function putBack(b, rec) {
   const own = [rec.before.uid, rec.made];
-  b.gear = b.gear.filter((g) => !own.includes(g.uid));
-  b.gear.splice(rec.at, 0, structuredClone(rec.before));
+  const from = rec.bag ? I.open() : b;
+  from.gear = from.gear.filter((g) => !own.includes(g.uid));
+  from.gear.splice(rec.at, 0, structuredClone(rec.before));
   if (rec.used.g || rec.used.rep) b.used = { g: cost(b).g - rec.used.g, rep: cost(b).rep - rec.used.rep };
 }
 
@@ -134,17 +146,17 @@ export function setPoints(g, n, charge = true) {
   if (charge && each && !g.found) g.paid = each * n;
 }
 /** Take n points out. An empty stone shatters, a Charge Crystal stays. lose: it breaks whatever is left. */
-export const drain = (b, g, n, lose = false) => taking(b, g, (rec) => {
+export const drain = (b, g, n, lose = false) => taking(b, g, (rec, from) => {
   const s = stoneOf(g);
   let one = g;
   if ((g.qty || 1) > 1) { // one out of the stack
     one = { ...structuredClone(g), uid: uid(), qty: 1 };
     rec.made = one.uid;
     g.qty -= 1;
-    b.gear.splice(b.gear.indexOf(g) + 1, 0, one);
+    from.gear.splice(from.gear.indexOf(g) + 1, 0, one);
   }
   const left = Math.max(0, s.left - n);
-  if (lose || (!left && !s.charge)) { rec.broke = true; P.part(b, one, 1, 'used'); } else Object.assign(one, { pts: s.full, left });
+  if (lose || (!left && !s.charge)) { rec.broke = true; gone(from, one); } else Object.assign(one, { pts: s.full, left });
 });
 /** How many stones may pay for one spell: 1, or 2 with Mako Stones Master (Core II p. 204). */
 export const stoneLimit = (b) => (B.derive(b).known.some((k) => k.id === 'mako-stones-master') ? 2 : 1);
@@ -172,7 +184,7 @@ export const canPay = (b, mp, list) => { const own = ownPart(mp, list); return o
 export function pay(b, mp, list = []) {
   const own = ownPart(mp, list);
   if (own > 0) P.spendMp(b, own);
-  return list.map((x) => drain(b, b.gear.find((g) => g.uid === x.uid), x.n, x.lose));
+  return list.map((x) => drain(b, findAt(b, x.uid), x.n, x.lose));
 }
 /** "3 from a Mako Stone, which shatters". Call it after pay(). */
 export const stoneWords = (list, recs) => list.map((x, i) => `${x.lose ? `with a Mako Stone, which is used up${x.pays ? `, ${x.pays} MP from it` : ''}` : `${x.pays} from a ${stoneOf(recs[i].before).charge ? 'Mako Charge Crystal' : 'Mako Stone'}${recs[i].broke ? ', which shatters' : ''}`}`).join(', ');
