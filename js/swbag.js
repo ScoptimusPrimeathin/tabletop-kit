@@ -6,7 +6,9 @@
 //
 //   Campaign : state.swPlay.bag = { gear: [same shape as build.gear, never
 //                worn], g: money in the purse, log: [{ ts, what, g }],
-//                off: true when the bag is switched off }
+//                off: true when the bag is switched off,
+//                carrier: id of who has it in a fight (missing = the first
+//                character), all: true = house rule, everyone reaches it }
 //              missing = never used
 //   On a character's ledger, `purse` is what a line put in the purse.
 //
@@ -31,7 +33,7 @@ const EMPTY = { gear: [], g: 0, log: [] };
 /** The bag, to look at. */
 export const bag = () => SW.play().bag || EMPTY;
 /** The bag, to change. */
-const open = () => (SW.play().bag ??= { gear: [], g: 0, log: [] });
+export const open = () => (SW.play().bag ??= { gear: [], g: 0, log: [] });
 export const isOn = () => !bag().off;
 export function setOn(value) {
   if (value) delete open().off; else open().off = true;
@@ -40,6 +42,14 @@ export function setOn(value) {
 
 /** Characters who can carry something. */
 export const people = () => SW.party().filter((c) => c.build?.done);
+/** Who has the bag in a fight. It counts as theirs there: handing something over takes time (Core I p. 140). */
+export const carrier = () => people().find((c) => c.id === bag().carrier) || people()[0] || null;
+export function setCarrier(id) { open().carrier = id; save('swPlay'); emit(); }
+/** House rule: in a fight everyone reaches into the bag as if it were theirs. */
+export const forAll = () => !!bag().all;
+export function setForAll(on) { if (on) open().all = true; else delete open().all; save('swPlay'); emit(); }
+/** Is it (still) in the bag? */
+export const inBag = (g) => bag().gear.includes(g);
 const pcOf = (place) => SW.play().pcs.find((c) => c.id === place);
 /** What has a gear list: the bag itself, or a character's sheet. */
 const holder = (place) => (place === 'bag' ? open() : pcOf(place)?.build);
@@ -99,7 +109,7 @@ function settle(b, g, n, sign) {
 }
 const keep = (place) => { if (place === 'bag') save('swPlay'); else B.touch(pcOf(place)); };
 
-/** Move n of something. Returns false when it can't. */
+/** Move n of something. Returns the id of the stack it is in now, or false when it can't. */
 export function move(from, to, id, n = Infinity) {
   const g = find(from, id); const a = holder(from); const z = holder(to);
   if (!g || !z || from === to || blocked(from, g)) return false;
@@ -110,9 +120,9 @@ export function move(from, to, id, n = Infinity) {
   delete it.eq;
   z.gear.push(it);
   if (to !== 'bag') settle(z, it, k, -1);
-  B.restack(z, it);
+  const now = B.restack(z, it);
   keep(from); keep(to);
-  return true;
+  return now.uid;
 }
 
 /** A character stops wearing or holding something. */
@@ -168,6 +178,27 @@ function note(what, g) {
   const b = open();
   b.g += g;
   b.log = [...b.log, { ts: Date.now(), what, g }].slice(-KEEP);
+}
+/**
+ * Buy something from the shop.
+ *   o: { purse: the purse pays, bag: it goes in the bag }
+ * Returns why not, or ''. Reputation is always the character's own.
+ */
+export function buy(c, item, o = {}) {
+  const cost = item.price || 0;
+  if (o.purse && bag().g < cost) return `The purse has only ${bag().g.toLocaleString('en-US')}G`;
+  if (o.purse && o.bag && !item.rep) { // nothing to do with the character
+    if (cost) note(`Bought ${item.name}`, -cost);
+    add({ id: item.id }); // like something found: no character paid for it
+    return '';
+  }
+  if (o.purse && cost) {
+    note(`${item.name} for ${c.name}`, -cost);
+    P.post(c.build, { what: `From the party purse, for ${item.name}`, g: cost, purse: -cost });
+  }
+  const g = B.buy(c.build, item);
+  if (o.bag) { g.eq = null; move(c.id, 'bag', g.uid, 1); }
+  return '';
 }
 /** Money from a character into the purse; below zero it goes the other way. Returns why not, or ''. */
 export function pay(place, n) {

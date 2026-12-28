@@ -42,6 +42,7 @@ import { schoolCard, bonusRow, vagrantBox, flexToggle, schoolActions } from './s
 import { waiting } from '../swloot.js';
 import { lootCard } from './swloot.js';
 import { bagButton } from './swbag.js';
+import * as I from '../swbag.js';
 import { favCard, star } from './swfavs.js';
 import { openMaker, aboutLines } from './people.js';
 import { hasAbout } from '../people.js';
@@ -373,25 +374,31 @@ function gearRow(b, d, g) {
 const SHOP = [['weapon', 'Weapons'], ['armor', 'Armor'], ['shield', 'Shields'], ['accessory', 'Accessories'], ['item', 'Items'], ['ammo', 'Ammunition']];
 const SHOP_PAGE = 60;
 const BLADED = ['Swords', 'Axes', 'Spears', 'Thrown Weapons'];
-function openShop() {
-  const c = SW.pc(); const b = c.build;
+/** o: { c: who buys, purse, bag } how it starts: the party purse pays, it goes in the party bag. */
+export function openShop(o = {}) {
+  const c = o.c || SW.pc(); const b = c.build;
   const d = B.derive(b);
   ui.swbShop ??= { kind: 'weapon', group: '', fits: true };
   const f = ui.swbShop;
   let limit = SHOP_PAGE;
+  const party = b.done && I.isOn();
+  const how = { purse: !!o.purse, bag: !!o.bag };
   const groupOf = (g) => (g.kind === 'weapon' ? [...new Set(g.modes.map((m) => m.cat))] : [g.cat || g.group]).filter(Boolean);
   const el = sheet('Buy', `<div class="row spread"><span id="swb-money"></span><button class="chip" data-close>Done</button></div>
     <input type="search" id="swb-q" placeholder="Search all items" aria-label="Search items">
     <div class="sw-fields"><label>Kind<select id="swb-kind">${SHOP.map(([k, l]) => option(k, l, f.kind === k)).join('')}</select></label>
       <label>Category<select id="swb-group"></select></label></div>
     <label class="toggle"><input type="checkbox" id="swb-fits" ${f.fits ? 'checked' : ''}> Only what I can use and afford</label>
+    ${party ? `<label class="toggle"><input type="checkbox" id="swb-purse" ${how.purse ? 'checked' : ''}> <span>Pay from the party purse <span class="muted small" id="swb-purse-g"></span></span></label>
+    <label class="toggle"><input type="checkbox" id="swb-bag" ${how.bag ? 'checked' : ''}> Put it in the party bag</label>` : ''}
     <div id="swb-list"></div>`);
   const $ = (id) => el.querySelector(id);
   const draw = () => {
     const q = $('#swb-q').value.trim().toLowerCase();
     const m = B.money(b);
-    const left = m.left;
-    $('#swb-money').innerHTML = `Money left: <b class="${left < 0 ? 'warn' : ''}">${G(left)}</b>`;
+    const left = how.purse ? I.bag().g : m.left;
+    if (party) $('#swb-purse-g').textContent = `(${G(I.bag().g)})`;
+    $('#swb-money').innerHTML = `${how.purse ? 'In the purse' : `${party ? `${esc(c.name)}'s money` : 'Money left'}`}: <b class="${left < 0 ? 'warn' : ''}">${G(left)}</b>`;
     const stock = B.book().gear.filter((g) => !g.natural && shown(g));
     const inKind = stock.filter((g) => g.kind === f.kind);
     const groups = [...new Set(inKind.flatMap(groupOf))];
@@ -401,14 +408,14 @@ function openShop() {
     const found = (q ? stock.filter((g) => g.name.toLowerCase().includes(q)) : inKind.filter((g) => !f.group || groupOf(g).includes(f.group)))
       .map((g) => ({ g, no: S.gearBlock(b, g), why: B.equipProblems(b, { id: g.id }, d) }))
       .map((x) => ({ ...x, why: x.no ? [x.no, ...x.why] : x.why }))
-      .filter(({ g, why }) => !f.fits || (!why.length && (g.price || 0) <= left && (g.rep || 0) <= m.repLeft));
+      .filter(({ g, no, why }) => !f.fits || (!(how.bag ? no : why.length) && (g.price || 0) <= left && (g.rep || 0) <= m.repLeft));
     $('#swb-list').innerHTML = found.slice(0, limit).map(({ g, no, why }) => `<details class="ref"><summary><span class="row spread swb-buy"><span><b>${esc(g.name)}</b> <span class="small">${esc(priceOf(g))}</span></span><button class="chip primary" data-buy="${esc(g.id)}" aria-label="Buy ${esc(g.name)}" ${no ? 'disabled' : ''}>Buy</button></span>
         <span class="muted small">${esc(itemLine(g) || g.note || '')}</span>${why.length ? `<br><span class="warn small">${esc(why.join('; '))}</span>` : ''}</summary>${itemBody(g)}</details>`).join('')
       + (found.length > limit ? `<button class="wide" data-more>Show more (${found.length - limit})</button>` : '') || '<p class="muted">Nothing matches. Turn off "Only what I can use and afford" to see everything.</p>';
     if (found.length <= limit) $('#swb-list').innerHTML += offHint(true);
   };
   draw();
-  const refilter = () => { f.kind = $('#swb-kind').value; f.group = $('#swb-group').value; f.fits = $('#swb-fits').checked; limit = SHOP_PAGE; draw(); };
+  const refilter = () => { f.kind = $('#swb-kind').value; f.group = $('#swb-group').value; f.fits = $('#swb-fits').checked; if (party) { how.purse = $('#swb-purse').checked; how.bag = $('#swb-bag').checked; } limit = SHOP_PAGE; draw(); };
   $('#swb-q').addEventListener('input', refilter);
   el.addEventListener('change', (e) => { if (e.target.id !== 'swb-q') refilter(); });
   el.addEventListener('click', (e) => {
@@ -418,7 +425,8 @@ function openShop() {
     e.preventDefault(); // the button sits inside a <summary>
     if (t.disabled) return;
     const item = B.book().gear.find((g) => g.id === t.dataset.buy);
-    B.buy(b, item);
+    const no = I.buy(c, item, how);
+    if (no) { toast(no); return; }
     changed(c);
     Object.assign(d, B.derive(b));
     draw();
