@@ -133,7 +133,7 @@ export const actions = {
     const r = D.tryBanish(c, grace);
     if (!r) return;
     endGrace(c, grace, r);
-    const lines = [`${pair(r)} ${signed(r.sv)}${grace ? ` ${signed(grace)}` : ''}${r.auto === 'success' ? ' +5 (double 6s)' : ''} against ${D.willpower(e)}`];
+    const lines = [`${pair(r)} ${signed(r.sv)}${grace ? ` ${signed(grace)}` : ''}${SW.tiredText(r)}${r.auto === 'success' ? ' +5 (double 6s)' : ''} against ${D.willpower(e)}`];
     if (r.auto === 'failure') lines.push(`Double 1s: +${SW.XP_PER_FAIL} XP`);
     if (grace) lines.push(`Sword's Grace: +${grace}`);
     lines.push(r.success ? `${e.name} is gone. ${r.back} MP back.` : `You take ${pair(r.harm)} + ${e.lvl} = ${r.harm.damage} damage. ${r.left} ${r.left === 1 ? 'try' : 'tries'} left.`);

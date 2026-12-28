@@ -22,16 +22,27 @@ import { actions as fightActions } from './swfight.js';
 import * as Fight from '../swfight.js';
 import { bookText, peekPerson } from './swextras.js';
 import { on } from '../swbooks.js';
+import * as line from './swline.js';
+import { active as lineOn } from '../swline.js';
 import { offHint } from './swbooks.js';
 
 const { num } = SW;
 const G = (n) => `${Number(n).toLocaleString('en-US')}G`;
 const offered = () => !!Q.data() && on('raxia');
-export const available = () => !!(offered() || Q.quest() || shallow.available());
+const others = () => !!(offered() || Q.quest() || shallow.available());
+export const available = () => lineOn() || others();
 const levels = (r) => (r.al[1] > 20 ? `${r.al[0]} and up` : r.al.join(' or '));
 const btn = (act, label, data = '', cls = '') => `<button class="chip ${cls}" data-act="${act}" ${data}>${label}</button>`;
 
+/** Travel for Daemon's Line comes first when that book is on; the rest is one tap away. */
 export function render() {
+  if (!lineOn()) return quests();
+  if (!others()) return line.render();
+  const tab = ui.questTab || 'line';
+  return `<div class="segmented">${[['line', 'Travel'], ['quests', 'Other quests']].map(([id, label]) => `<button class="${tab === id ? 'on' : ''}" data-act="questTab" data-id="${id}">${label}</button>`).join('')}</div>${tab === 'line' ? line.render() : quests()}`;
+}
+
+function quests() {
   if (shallow.running()) return shallow.render();
   if (!offered() && !Q.quest()) return `${shallow.startCard()}${offHint()}`;
   if (!Q.data()) return '<section class="card"><p class="muted">Import your private Sword World file again to continue this scenario.</p><button class="wide" data-act="importData">Import file</button></section>';
@@ -203,6 +214,7 @@ function begin(q) {
 
 export const actions = {
   ...shallow.actions,
+  questTab: (el) => { ui.questTab = el.dataset.id; document.getElementById('main').scrollTop = 0; emit(); },
   questStart: (el) => begin(Q.start(Q.data().requests.find((r) => r.id === el.dataset.id), party())),
   questOwnOpen: () => { ui.questOwn = !ui.questOwn; }, // the browser opens/closes it; we just remember
   questOwnStart: () => {

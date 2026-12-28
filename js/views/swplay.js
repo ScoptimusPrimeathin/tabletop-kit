@@ -17,6 +17,7 @@ import * as P from '../swplay.js';
 import { extras, work } from '../swextras.js';
 import { on } from '../swbooks.js';
 import * as F from '../swforms.js';
+import { fatigueLine } from './swline.js';
 import { showCheck, takeGrace, endGrace } from './swrolls.js';
 import { fateLine } from './swfate.js';
 import * as Fate from '../swfate.js';
@@ -42,6 +43,7 @@ export function vitals(c) {
     <div class="swp-line"><b>HP</b><span class="swp-num ${v.hp <= 0 ? 'warn' : ''}">${v.hp} / ${v.maxHp}</span>${bar(v.hp, v.maxHp)}</div>
     ${v.mp == null ? '' : `<div class="swp-line"><b>MP</b><span class="swp-num">${v.mp} / ${v.maxMp}</span>${bar(v.mp, v.maxMp)}</div>`}
     ${state ? `<p class="warn"><b>${state}</b></p>` : ''}
+    ${fatigueLine(c)}
     ${v.dead ? `<div class="chip-row">${btn('swpRevive', 'Bring back')}${btn('swpAlive', "They didn't die")}</div>` : `
     ${v.out ? `<div class="chip-row">${v.hp <= 0 ? btn('swpDeath', '🎲 Death Check', 'primary') : ''}${btn('swpWake', 'Wake up')}</div>
       <p class="muted small">${v.hp <= 0 ? 'Roll on falling to 0 or below, each time HP drops further, and every 10 minutes. After an hour you wake with 1 HP.' : 'Healing alone does not wake someone. Use a spell, a potion or First Aid, then tap Wake up.'}</p>` : ''}

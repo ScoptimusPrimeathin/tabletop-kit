@@ -86,7 +86,7 @@ export const actions = {
       const x = T.fall(r);
       const k = T.checkFor(SW.pc(), 'Tumble');
       const roll = SW.rollCheck(SW.pc(), { sv: k?.sv || 0 });
-      show({ label: `${t.name}: fall`, big: Math.max(0, x.n - roll.value), answer: '', good: false, lines: [`${x.m} metres × 3 = ${x.n}`, `Tumble [${roll.dice.join(', ')}] ${signed(k?.sv || 0)} = −${roll.value}${k ? ` (${k.from})` : ''}`, 'Physical damage, so Defense counts too', ...(roll.auto === 'failure' ? [`Double 1s: +${SW.XP_PER_FAIL} XP`] : [])] });
+      show({ label: `${t.name}: fall`, big: Math.max(0, x.n - roll.value), answer: '', good: false, lines: [`${x.m} metres × 3 = ${x.n}`, `Tumble [${roll.dice.join(', ')}] ${signed(k?.sv || 0)}${SW.tiredText(roll)} = −${roll.value}${k ? ` (${k.from})` : ''}`, 'Physical damage, so Defense counts too', ...(roll.auto === 'failure' ? [`Double 1s: +${SW.XP_PER_FAIL} XP`] : [])] });
     } else {
       const x = T.hurt(r, al);
       if (!x) { toast(`No Power ${r.power} row saved`); return; }

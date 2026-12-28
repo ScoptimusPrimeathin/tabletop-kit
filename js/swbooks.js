@@ -34,6 +34,7 @@ export const BOOKS = [
   { id: 'relic', name: 'Arcane Relic', code: 'AR', what: 'Five races, rare species, gear, traps, bosses' },
   { id: 'saga', name: 'Barbarous Saga (preview)', what: 'Broken Drake', needs: ['rage'] },
   { id: 'crypts', name: "Tyrants' Crypts (preview)", what: 'Bibliomancer' },
+  { id: 'line', name: "Daemon's Line", what: 'Campaign: travel over the maps, events, camping and Fatigue. The book suggests Epic Treasury and the Character Building Book with it', late: true },
 ];
 export const bookById = (id) => BOOKS.find((b) => b.id === id);
 
@@ -77,10 +78,10 @@ export const shown = (x) => on(bookOf(x?.src)) || inCore(x);
 let found = null;
 /** Books your data file has something of, in the order above. */
 export function present() {
-  const { builder, library, monsters, story, story2, extras } = state.sw;
-  const from = [builder, library, monsters, story, story2, extras];
+  const { builder, library, monsters, story, story2, extras, line } = state.sw;
+  const from = [builder, library, monsters, story, story2, extras, line];
   if (found?.from.every((x, i) => x === from[i])) return found.list;
-  const ids = new Set([story && 'character', story2 && 'outlaw', extras?.shallow && 'abyss', extras?.traps && 'relic'].filter(Boolean));
+  const ids = new Set([story && 'character', story2 && 'outlaw', extras?.shallow && 'abyss', extras?.traps && 'relic', line && 'line'].filter(Boolean));
   const lists = [builder?.races, builder?.classes, builder?.feats, builder?.gear, library?.entries, monsters, extras?.people, extras?.work?.skills];
   for (const x of lists.flatMap((l) => l || [])) { const id = bookOf(x.src); if (id) ids.add(id); }
   found = { from, list: BOOKS.filter((b) => ids.has(b.id)) };

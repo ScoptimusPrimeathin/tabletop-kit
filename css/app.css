@@ -712,3 +712,19 @@ p.sf-note:has(> b) { border-left: 3px solid var(--warn); padding-left: 8px; }
 .fate { border-left: 3px solid var(--accent); padding-left: 10px; margin: 0 0 14px; }
 .fate-row { display: grid; grid-template-columns: 52px 52px minmax(0, 1fr); gap: 8px; margin: 4px 0; overflow-wrap: anywhere; }
 .sf-feat { margin: 8px 0 12px; }
+
+/* Daemon's Line: travel (v0.8.35) */
+.sl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(285px, 1fr)); grid-template-rows: auto 1fr; gap: 0 14px; align-items: start; }
+@media (min-width: 640px) { .sl-side { grid-row: span 2; } }
+.sl-tools { display: flex; gap: 6px; }
+.sl-map { position: relative; max-width: 560px; margin: 6px auto; }
+.sl-map img { display: block; width: 100%; height: auto; border-radius: 10px; }
+.sl-spot { position: absolute; transform: translate(-50%, -50%); line-height: 1; }
+.sl-spot.me { transform: translate(-50%, -95%); font-size: 1.7rem; pointer-events: none; }
+.sl-spot.lord { transform: translate(35%, -90%); font-size: 1.3rem; pointer-events: none; }
+.sl-spot.go, .sl-spot.go:active { transform: translate(-50%, -50%); width: 44px; height: 44px; min-height: 0; padding: 0; border: 3px solid #1769aa; border-radius: 50%; background: #1769aa22; }
+.sl-event { border-left: 3px solid var(--accent); padding: 4px 0 4px 10px; margin: 8px 0; }
+.sl-pc { border-top: 1px solid var(--line); padding: 8px 0; }
+.sl-tired { border-bottom: 0; }
+.sl-tired i { display: inline-block; width: 10px; height: 10px; margin-left: 4px; border: 1px solid var(--muted); border-radius: 50%; }
+.sl-tired i.on { background: var(--warn); border-color: var(--warn); }

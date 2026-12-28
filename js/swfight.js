@@ -298,7 +298,7 @@ const offer = (c, key, what, from, was, then) => dice.offers.push({ pc: c.id, na
  */
 function offerCheck(c, key, what, r, was, words, kind = 'contest') {
   if (!Fate.ready(c) || !r.dice || fateOf(key)) return;
-  const x = SW.judge(Fate.flip(r.dice), { sv: r.sv + Fate.bonus(c), kind, target: r.target ?? null });
+  const x = SW.judge(Fate.flip(r.dice), { sv: r.sv + (r.tired || 0) + Fate.bonus(c), kind, target: r.target ?? null });
   const then = x.auto === 'failure' ? '' : words(x);
   if (then) offer(c, key, what, r.dice, was, then);
 }
@@ -746,7 +746,10 @@ function check(t, key, parts, roll = !!t.pc) {
   const turned = turnedBy(key);
   const all = turned ? [...parts, ['Change Fate', turned]] : parts;
   const sv = sum(all);
-  if (t.pc) return { ...SW.rollCheck(pcOf(t), { sv, kind: 'contest', dice: two6(key) }), parts: all, sv, key };
+  if (t.pc) {
+    const r = SW.rollCheck(pcOf(t), { sv, kind: 'contest', dice: two6(key) }); // Fatigue is taken off in there
+    return { ...r, parts: r.tired ? [...all, ['Fatigue', r.tired]] : all, sv, key };
+  }
   if (roll) return { ...SW.judge(two6(key), { sv, kind: 'contest' }), parts: all, sv, key };
   return { dice: null, auto: null, value: Math.max(0, M.fixed(sv)), parts: all, sv, key };
 }
