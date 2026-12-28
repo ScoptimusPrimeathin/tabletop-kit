@@ -1,0 +1,66 @@
+/* =============================================================
+   themes.css: more color themes (v0.8.32)
+   -------------------------------------------------------------
+   Each one swaps the variables of app.css. The list with names is in
+   js/themes.js; its `paper` must match --panel-2 here. Fonts are ones
+   an iPad already has, so everything works offline.
+   ============================================================= */
+
+/* Paper: a ruled notebook page and blue ink */
+[data-theme="paper"] {
+  --bg: #fbfbf8; --panel: #ffffff; --panel-2: #f1f3f5; --text: #1f2a44; --muted: #5b6780; --line: #cdd8e4;
+  --accent: #24509b; --accent-text: #ffffff; --yes: #1f7a45; --no: #b8323a; --warn: #8a5a00; --red-card: #c3243c;
+}
+[data-theme="paper"] body { background-image: linear-gradient(90deg, transparent 0 7px, #e9a3a8 7px 8px, transparent 8px), repeating-linear-gradient(#0000 0 27px, #dbe5ef 27px 28px); }
+
+/* Parchment: brown ink on an old page */
+[data-theme="parchment"] {
+  --bg: #e6d3a7; --panel: #f6eacb; --panel-2: #ead9b4; --text: #3a2813; --muted: #6b5232; --line: #cbb381;
+  --accent: #7d2b1d; --accent-text: #fff6e0; --yes: #3f661f; --no: #9c2622; --warn: #7c4e00; --red-card: #a32626;
+}
+[data-theme="parchment"] body { background-image: radial-gradient(ellipse at 15% 10%, #c9a96655, transparent 45%); }
+
+/* Deep forest: moss, bark and lantern light */
+[data-theme="forest"] {
+  --bg: #111d16; --panel: #1b2b21; --panel-2: #2a3f30; --text: #e6efe0; --muted: #a3b69f; --line: #395341;
+  --accent: #e5b75c; --accent-text: #1c1708; --yes: #8fdc8b; --no: #ff9d8c; --warn: #f0c56a; --red-card: #e0566b;
+}
+[data-theme="forest"] body { background-image: radial-gradient(ellipse at 50% 0, #2c4a3388, transparent 60%); }
+
+/* Island: sand, shallow water and a bit of coral */
+[data-theme="island"] {
+  --bg: #f6ecd6; --panel: #fffcf3; --panel-2: #dff1ef; --text: #17353d; --muted: #4a6970; --line: #bcdcd9;
+  --accent: #00717a; --accent-text: #ffffff; --yes: #23723f; --no: #bb3a2c; --warn: #8a5600; --red-card: #d2432f;
+}
+[data-theme="island"] body { background-image: linear-gradient(#c4e9ec, #f6ecd6 45%); }
+
+/* High fantasy: a night sky, gold and stars */
+[data-theme="highfantasy"] {
+  --bg: #141432; --panel: #212147; --panel-2: #2f2f5c; --text: #f3efdf; --muted: #b5b2d3; --line: #45457c;
+  --accent: #f1cd6b; --accent-text: #241c05; --yes: #93e0b4; --no: #ff9fae; --warn: #f5c472; --red-card: #e8607a;
+}
+[data-theme="highfantasy"] body { background-image: radial-gradient(1px 1px at 20% 12%, #fff9, transparent), radial-gradient(1px 1px at 71% 23%, #fff8, transparent), radial-gradient(1.5px 1.5px at 44% 62%, #ffe9a899, transparent), radial-gradient(1px 1px at 88% 78%, #fff8, transparent), radial-gradient(ellipse at 80% 0, #4a3c9166, transparent 55%); }
+
+/* Low fantasy: a dim tavern, leather and rust */
+[data-theme="lowfantasy"] {
+  --bg: #1a1613; --panel: #29221d; --panel-2: #3a312a; --text: #ebe2d4; --muted: #b7a893; --line: #504338;
+  --accent: #e08f5c; --accent-text: #20130a; --yes: #a9c98a; --no: #f29483; --warn: #e2b96a; --red-card: #cf5a4c;
+}
+[data-theme="lowfantasy"] body { background-image: radial-gradient(ellipse at 50% 100%, #5a2f1744, transparent 60%); }
+
+/* Sci-fi: a ship's console */
+[data-theme="scifi"] {
+  --bg: #050d14; --panel: #0c1c27; --panel-2: #15303f; --text: #dcf3fa; --muted: #8fb4c3; --line: #235064;
+  --accent: #3fe0e6; --accent-text: #03191c; --yes: #6df0a6; --no: #ff8f9a; --warn: #ffd166; --red-card: #ff5d73;
+}
+[data-theme="scifi"] body { background-image: linear-gradient(#1a485a33 1px, transparent 1px), linear-gradient(90deg, #1a485a33 1px, transparent 1px); background-size: 32px 32px; }
+
+/* Midnight: true black, easy on the eyes and on an OLED battery */
+[data-theme="midnight"] {
+  --bg: #000000; --panel: #101014; --panel-2: #1c1c22; --text: #dedee6; --muted: #9a9aa8; --line: #2d2d37;
+  --accent: #a9b8ff; --accent-text: #0a0d1c; --yes: #86cf9b; --no: #f19191; --warn: #e3bb68; --red-card: #d95568;
+}
+
+/* Letters that fit the mood, only in headings and names */
+:is([data-theme="parchment"], [data-theme="highfantasy"], [data-theme="lowfantasy"]) :is(h1, h2, h3, .npc-name) { font-family: Palatino, "Palatino Linotype", "Iowan Old Style", Georgia, serif; }
+[data-theme="scifi"] :is(h1, h2, h3, .npc-name) { font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: -0.01em; }

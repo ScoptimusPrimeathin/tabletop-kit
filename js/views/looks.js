@@ -8,7 +8,7 @@
 import { ui, state, save, emit } from '../state.js';
 import {
   KINDS, SWATCHES, lineOf, lookOf, kindLook, setKindLook, person, personColor, readable, setLook,
-  players, npcPeople, addCast, removeCast,
+  players, companions, npcPeople, addCast, removeCast,
 } from '../voices.js';
 import { newNpc, addNpc } from '../npcs.js';
 import { openMaker, aboutLines } from './people.js';
@@ -155,13 +155,14 @@ export function openPeople({ title, pick = null, only = null }) {
   let q = '';
   const list = () => {
     const here = hereNow();
-    const npcs = only === 'players' ? [] : npcPeople();
+    const npcs = only === 'players' ? [] : npcPeople().filter((p) => !companions().some((c) => c.key === p.key));
     const hit = (p) => p.name.toLowerCase().includes(q.trim().toLowerCase());
     const row = (p) => `<div class="row people-row">
       ${personChip(p, `data-pick="${esc(p.key)}"`, !pick && here.includes(p.key))}
       <button class="icon-btn" data-look="${esc(p.key)}" aria-label="Color and emoji of ${esc(p.name)}">🎨</button></div>`;
     const part = (name, people) => { const some = people.filter(hit); return some.length ? `<h3>${name}</h3>${some.map(row).join('')}` : ''; };
     return part('Your characters', players())
+      + part('Traveling with you', only === 'players' ? [] : companions())
       + part('In this scene', npcs.filter((p) => here.includes(p.key)))
       + part(here.some((k) => k.startsWith('npc:')) ? 'Other NPCs' : 'NPCs', npcs.filter((p) => !here.includes(p.key)));
   };

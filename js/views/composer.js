@@ -8,7 +8,7 @@
 
 import { state, ui, save, emit } from '../state.js';
 import { addLog, addTyped, openScene, hereNow } from '../log.js';
-import { MODES, players, person } from '../voices.js';
+import { MODES, players, party, person } from '../voices.js';
 import * as M from '../mythic.js';
 import { askQuestion, pickedOdds, actions as mythicActions } from './mythic.js';
 import { drawLine, personChip, openPeople, openPerson } from './looks.js';
@@ -28,7 +28,7 @@ const NO_ROLL = 'none';
 function speaker() {
   const own = players();
   if (voice().mode === 'say') return person(voice().who) ? voice().who : own[0].key;
-  return voice().mode === 'do' && own.length > 1 && person(voice().doer) ? voice().doer : '';
+  return voice().mode === 'do' && party().length > 1 && person(voice().doer) ? voice().doer : '';
 }
 
 /** A row with the people who are in the open scene. */
@@ -45,7 +45,7 @@ export function renderComposer() {
   return `<div class="composer">
     <div class="modes" role="group" aria-label="What are you writing?">${MODES.map(([id, name]) =>
     `<button class="${id === mode ? 'on' : ''}" data-act="mode" data-mode="${id}" aria-pressed="${id === mode}">${name}</button>`).join('')}</div>
-    ${mode === 'say' || (mode === 'do' && players().length > 1) ? renderWho() : ''}
+    ${mode === 'say' || (mode === 'do' && party().length > 1) ? renderWho() : ''}
     ${mode === 'ask' ? renderOdds() : ''}
     <div class="row note-row">
       <textarea rows="2" placeholder="${esc(hint)}" data-draft="note" aria-label="Text">${esc(ui.drafts.note || '')}</textarea>
@@ -57,7 +57,7 @@ export function renderComposer() {
 function renderWho() {
   const say = voice().mode === 'say';
   const now = speaker();
-  const keys = [...new Set([...players().map((p) => p.key), ...(say ? hereNow().filter((k) => k.startsWith('npc:')) : []), ...(now ? [now] : [])])];
+  const keys = [...new Set([...party().map((p) => p.key), ...(say ? hereNow().filter((k) => k.startsWith('npc:')) : []), ...(now ? [now] : [])])];
   return `<div class="here-row">
     ${say ? '' : `<button class="chip who-chip ${now ? '' : 'on'}" data-act="who" data-key="">No name</button>`}
     ${keys.map((k) => personChip(person(k), `data-act="who" data-key="${esc(k)}"`, k === now)).join('')}

@@ -11,12 +11,16 @@
 //   { id, name, role, attitude: -2..+2, relationship: '' (UNE override),
 //     mood: '' (personality mood), romance: false, flirtCooldown: false,
 //     une: { modifier, noun, power, motivations: [] },
-//     notes, archived, created }
+//     notes, archived, created,
+//     party: true — travels with you (a Fellow in Sword World),
+//     toward: { <key of your character>: { npc, toward: <key>, attitude, kc } }
+//       — how they feel about that character, once it differs }
 // =============================================================
 
 import { state, save, emit } from './state.js';
 import { uid } from './rng.js';
-import { ensureKc } from './keepingcontact.js';
+import { ensureKc, addPair } from './keepingcontact.js';
+import { players } from './voices.js';
 
 // The shared 5-step Attitude scale (Let's Talk & Keeping Contact use
 // the same five steps; Keeping Contact numbers them -2..+2).
@@ -75,8 +79,34 @@ export function deleteNpc(id) {
   state.npcs = state.npcs.filter((n) => n.id !== id);
   // Unlink (don't delete) any list entries that pointed at it.
   for (const list of state.trackers.lists) for (const it of list.items) if (it.npcId === id) delete it.npcId;
-  if (state.dialogue?.npcId === id) state.dialogue = null;
+  if (state.dialogue?.npcId === id || state.dialogue?.as === `npc:${id}`) state.dialogue = null;
   save('npcs', 'trackers', 'dialogue'); emit();
+}
+
+// ---------------------------------------------------------------
+// How two people get along. Keys are those of voices.js.
+// ---------------------------------------------------------------
+/** How an NPC feels about one of your characters, apart from the rest of the party. */
+export function ownFeelings(npc, key) {
+  npc.toward ??= {};
+  return (npc.toward[key] ??= { npc: npc.id, toward: key, attitude: npc.attitude, kc: structuredClone(ensureKc(npc)) });
+}
+
+/**
+ * What holds the attitude between two people: { attitude, kc, … }.
+ *   NPC and one of yours: the NPC's own feelings about them, or else the card itself (the same for everyone)
+ *   two of yours, or two NPCs: their pair on the Relations screen
+ * change: it is about to change, so make the separate one if it isn't there yet
+ */
+export function relationOf(a, b, change = false) {
+  const isNpc = (k) => k.startsWith('npc:');
+  if (isNpc(a) !== isNpc(b)) {
+    const npc = getNpc((isNpc(a) ? a : b).slice(4)), mine = isNpc(a) ? b : a;
+    if (!npc) return null;
+    return npc.toward?.[mine] || (change && players().length > 1 ? ownFeelings(npc, mine) : npc);
+  }
+  const [x, y] = [a, b].map((k) => k.replace(/^npc:/, '')); // pairs keep an NPC's bare id
+  return state.relations.find((p) => p.kind === 'npc' && ((p.a === x && p.b === y) || (p.a === y && p.b === x))) || (change ? addPair(x, y) : { a: x, b: y, attitude: 0, kc: ensureKc({}) });
 }
 
 // ---------------------------------------------------------------

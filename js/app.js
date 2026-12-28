@@ -14,6 +14,7 @@
 // =============================================================
 
 import { state, ui, load, subscribe, emit, save, activeCampaign } from './state.js';
+import { themeById } from './themes.js';
 import { openCampaigns } from './views/campaigns.js';
 import * as dice from './views/dice.js';
 import * as cards from './views/cards.js';
@@ -144,8 +145,8 @@ function placeLog(container, before) {
 
 function applyTheme() {
   const t = state.settings.theme;
-  document.documentElement.dataset.theme = t === 'auto'
-    ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : t;
+  const now = themeById(t) || themeById(matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+  Object.assign(document.documentElement.dataset, { theme: now.id, mode: now.light ? 'light' : 'dark' });
 }
 
 // Redraw at most once per animation frame, however many emits.

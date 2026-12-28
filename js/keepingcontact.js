@@ -16,6 +16,7 @@
 
 import { state, save, emit } from './state.js';
 import { rollDie, uid } from './rng.js';
+import { person } from './voices.js';
 
 export function ensureKc(h) {
   // Fill in missing fields IN PLACE: other code keeps references to h.kc.
@@ -432,7 +433,7 @@ export function enemiesOf(fid) {
 export function updateRelationships(change = 3) {
   const out = [];
   for (const n of state.npcs.filter((x) => !x.archived && x.kc)) {
-    const r = updateOne(n, change); if (r) out.push({ name: n.name, ...r });
+    for (const h of [n, ...Object.values(n.toward || {})]) { const r = updateOne(h, change); if (r) out.push({ name: titleOf(h), ...r }); }
   }
   for (const f of state.factions) { const r = updateOne(f, change); if (r) out.push({ name: f.name, ...r }); }
   for (const p of state.relations) { const r = updateOne(p, change); if (r) out.push({ name: pairName(p), ...r }); }
@@ -442,6 +443,8 @@ export function updateRelationships(change = 3) {
 
 export function nameOf(id) {
   if (id === 'pc') return 'You';
-  return state.npcs.find((n) => n.id === id)?.name || state.factions.find((f) => f.id === id)?.name || '?';
+  return person(id)?.name || state.npcs.find((n) => n.id === id)?.name || state.factions.find((f) => f.id === id)?.name || '?';
 }
+/** Name of anything with an attitude: a card, a faction, a pair, or a card's own feelings about one character. */
+export const titleOf = (h) => (h.toward && typeof h.toward === 'string' ? `${nameOf(h.npc)} (with ${nameOf(h.toward)})` : h.name || pairName(h));
 export const pairName = (p) => `${nameOf(p.a)} & ${nameOf(p.b)}`;

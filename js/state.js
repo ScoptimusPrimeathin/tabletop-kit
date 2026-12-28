@@ -29,7 +29,7 @@ import { uid } from './rng.js';
 
 // ---------- defaults ----------
 const DEFAULT_SETTINGS = {
-  theme: 'auto',            // 'auto' | 'dark' | 'light'
+  theme: 'auto',            // 'auto' or an id from themes.js
   tarotReversals: true,     // can tarot cards come up upside down?
   jokers: true,             // include 2 jokers in the playing-card deck?
   obsidianVault: '',        // vault name ('' = whatever vault is open)

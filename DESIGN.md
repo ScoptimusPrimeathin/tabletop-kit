@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.31 (simpler NPC cards)
+**Version:** 0.8.32 (your party in conversations, more themes)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -32,6 +32,7 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/tables.js` | Table parse (book paste formats), roll, `[[nested]]` + `{dice}`, packs |
 | `js/general.js` | The app's own General tables: installs them once, rolls them for NPC cards, conversations and scenes |
 | `js/data/general.js` | Those tables' text, original to this app |
+| `js/themes.js`, `css/themes.css` | Color themes: the list, and the colors |
 | `js/npcs.js` | NPC hub: cards, shared −2..+2 Attitude, UNE relationship mapping, Mythic Characters link (`item.npcId`) |
 | `js/letstalk.js` | Let's Talk dialogue engine (greetings, tone deck, reactions, mood effects, wildcard, Err…hmm, hardcore, lying, persuading) |
 | `js/data/letstalk.js` | Let's Talk rules data, used under the author's non-commercial permission (credited), descriptions in our own words |
@@ -697,6 +698,18 @@ Scott found the card confusing: four systems at once, under their own names.
 - **Data (global):** the table `people-power`; `settings.peoplePowerTables` remembers that it was added.
 - **Talk:** a box under each exchange writes speech into the log, taking turns between you and the NPC. On the last exchange a line goes at the end of the log; on an earlier one,
   after that exchange. Text you typed but didn't add is written when you finish.
+
+## v0.8.32 — Your party in conversations, and color themes
+Scott plays several characters alone, and in Sword World with Fellows. Fights are unchanged.
+- **Who:** `party()` in `js/voices.js` = your characters, then companions: NPCs with `party` ticked on their card (a Fellow in Sword World). There is no separate Fellow sheet.
+- **Attitudes:** `relationOf(a, b, change)` in `js/npcs.js` finds what holds the attitude between two people. An NPC feels the same about everyone (the card itself) until
+  something changes with one character; then `ownFeelings()` makes a copy for that character, with its own approval, bond and quest. Two of your characters, or two NPCs
+  (a Fellow is one), use their pair on Relations, one attitude for both ways. With one character nothing is split.
+- **Data (per campaign):** `npc.party`; `npc.toward = { <key>: { npc, toward, attitude, kc } }`; `relations[].a/b` may also be `pc:<id>` or `cast:<id>`;
+  `dialogue.with` and `dialogue.as` (keys; `npcId` stays for NPCs), `dialogue.history[].as`. The old pair with 'pc' ("You") still works.
+- **Talk:** someone else can take over between exchanges, and then their own attitude counts from there. Let's Talk is written for one character, so this is our own addition.
+- **Themes (shared):** `settings.theme` = an id from `js/themes.js`. Colors are in `css/themes.css`; `data-mode` (light or dark) is for the few rules that need it.
+  Every theme keeps text at 4.5:1 or better.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

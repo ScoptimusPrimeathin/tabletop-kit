@@ -6,7 +6,7 @@
 import { state, ui, save, emit } from '../state.js';
 import {
   ATTITUDES, RELATIONSHIPS, attitudeName, relationshipOf, newNpc, getNpc, addNpc, updateNpc,
-  deleteNpc, inMythic, addToMythic, removeFromMythic, syncCharacters,
+  deleteNpc, relationOf, ownFeelings, inMythic, addToMythic, removeFromMythic, syncCharacters,
 } from '../npcs.js';
 import * as LT from '../letstalk.js';
 import { TONES, REACTIONS, MOOD_EFFECTS, ALL_MOODS, BASE_TONES, LEVEL_NAMES, CREDIT } from '../data/letstalk.js';
@@ -20,11 +20,12 @@ import { STYLES, nameSettings, saveNameSettings, randomNames } from '../names.js
 import { visibleTables, folderPaths } from '../tables.js';
 import { addLog, addTableRoll, addTyped, insertNote } from '../log.js';
 import { rollGeneral, SAY_MOODS, moodForReaction, moodForAttitude } from '../general.js';
-import { openLook, drawLine, personChip } from './looks.js';
+import { openLook, openPeople, drawLine, personChip } from './looks.js';
 import { openMaker, aboutLines } from './people.js';
 import { historyCard, actions as recallActions } from './recall.js';
 import { hasAbout, hasUne, read, summary } from '../people.js';
-import { players, person } from '../voices.js';
+import { players, party, person } from '../voices.js';
+import { gameOn } from '../games.js';
 import { esc, fold, toast, sheet, closeSheet, askConfirm } from '../ui.js';
 
 export const title = 'NPCs';
@@ -32,6 +33,7 @@ const maker = (n) => ({ type: 'npc', it: n }); // for the generator
 
 export function render() {
   syncCharacters();
+  if (state.dialogue && !person(LT.withKey())) LT.closeDialogue(); // that character is gone
   if (ui.drafts.npcTalk && state.dialogue) return renderTalk();
   const open = ui.drafts.npcOpen && getNpc(ui.drafts.npcOpen);
   if (open) return renderCard(open);
@@ -61,6 +63,10 @@ const updateCard = () => `<section class="card">
     <p class="muted small">Do this at natural pauses (making camp, long travel, a time skip), about twice a session. Only Stressed or Pleased relationships can change. ${esc(KC_CREDIT)}</p>
   </section>`;
 
+const several = () => players().length > 1;
+const attOptions = (now) => ATTITUDES.map((a) => `<option value="${a.v}" ${now === a.v ? 'selected' : ''}>${a.v > 0 ? '+' : ''}${a.v} ${a.name}</option>`).join('');
+/** What they feel about each of your characters, where it differs from the party: [[person, feelings], …]. */
+const ownOnes = (n) => (several() ? players().filter((p) => n.toward?.[p.key]).map((p) => [p, n.toward[p.key]]) : []);
 const attBadge = (v) => `<span class="att att${v}">${esc(attitudeName(v))}</span>`;
 
 // ---------------------------------------------------------------
@@ -73,8 +79,15 @@ function renderList() {
     .filter((n) => !!n.archived === showArchived)
     .filter((n) => !q || `${n.name} ${n.role} ${n.une.modifier} ${n.une.noun}`.toLowerCase().includes(q))
     .sort((a, b) => a.name.localeCompare(b.name));
+  const mates = list.filter((n) => n.party), rest = list.filter((n) => !n.party);
+  const row = (n) => `
+      <button class="npc-row" data-act="openNpc" data-id="${n.id}">
+        <span class="npc-name">${esc(n.name)}${inMythic(n.id) ? ' <span class="muted small">🌀</span>' : ''}${OB.obsidianOn() && n.sentAt && OB.needsSend(n) ? ' <span class="changed" title="Changed since last sent to Obsidian">•</span>' : ''}</span>
+        <span class="muted small">${esc(n.role || [n.une.modifier, n.une.noun].filter(Boolean).join(' '))}</span>
+        <span class="npc-atts">${attBadge(n.attitude)}${ownOnes(n).filter(([, h]) => h.attitude !== n.attitude).map(([p, h]) => `<span class="att att${h.attitude}">${esc(p.name)}: ${esc(attitudeName(h.attitude))}</span>`).join('')}</span>
+      </button>`;
   return `
-  ${state.dialogue ? `<section class="card notice">💬 Conversation in progress with <b>${esc(getNpc(state.dialogue.npcId)?.name || '?')}</b>.
+  ${state.dialogue ? `<section class="card notice">💬 Conversation in progress with <b>${esc(LT.withName())}</b>.
     <button data-act="resumeTalk">Resume</button></section>` : ''}
   <section class="card">
     <div class="row">
@@ -83,14 +96,11 @@ function renderList() {
     </div>
     <div class="row spread">
       <button data-act="makeNpc">🎲 Generate NPC</button>
-      <button data-act="toggleArchived">${showArchived ? '← Active NPCs' : `🗄 Archived (${state.npcs.filter((n) => n.archived).length})`}</button>
+      ${several() || state.npcs.length ? '<button data-act="talkPick">🃏 Have a conversation</button>' : ''}
     </div>
-    ${list.length ? list.map((n) => `
-      <button class="npc-row" data-act="openNpc" data-id="${n.id}">
-        <span class="npc-name">${esc(n.name)}${inMythic(n.id) ? ' <span class="muted small">🌀</span>' : ''}${OB.obsidianOn() && n.sentAt && OB.needsSend(n) ? ' <span class="changed" title="Changed since last sent to Obsidian">•</span>' : ''}</span>
-        <span class="muted small">${esc(n.role || [n.une.modifier, n.une.noun].filter(Boolean).join(' '))}</span>
-        ${attBadge(n.attitude)}
-      </button>`).join('') : `<p class="muted small">${showArchived ? 'No archived NPCs.' : 'No NPCs yet. Characters you add on Mythic → Lists show up here too.'}</p>`}
+    ${mates.length ? `<h3 class="list-head">Traveling with you</h3>${mates.map(row).join('')}${rest.length ? '<h3 class="list-head">Everyone else</h3>' : ''}` : ''}
+    ${list.length ? rest.map(row).join('') : `<p class="muted small">${showArchived ? 'No archived NPCs.' : 'No NPCs yet. Characters you add on Mythic → Lists show up here too.'}</p>`}
+    ${showArchived || state.npcs.some((n) => n.archived) ? `<button class="wide" data-act="toggleArchived">${showArchived ? '← Active NPCs' : `🗄 Archived (${state.npcs.filter((n) => n.archived).length})`}</button>` : ''}
   </section>
   ${fold('npcs:tools', '<b>More tools</b> <span class="muted small">relationships over time, conversation options, UNE</span>', `
   ${updateCard()}
@@ -107,7 +117,7 @@ function renderCard(n) {
   const res = ui.results.npcs;
   const u = n.une;
   const result = (tools) => (res?.npcId === n.id && !!res.tools === tools ? `<div class="npc-result">${res.html}</div>` : '');
-  const talking = state.dialogue?.npcId === n.id;
+  const talking = state.dialogue && LT.withKey() === `npc:${n.id}`;
   const big = (act, icon, label, text, cls = '') => `<button class="big-act ${cls}" data-act="${act}"><span class="ico">${icon}</span><span><b>${label}</b><span class="small">${text}</span></span></button>`;
   const moods = UNE.has('demeanor') || UNE.has('focus') || UNE.has(`mood:${relationshipOf(n)}`) || n.relationship;
   return `
@@ -119,9 +129,13 @@ function renderCard(n) {
     ${big('npcSay', '🎲', 'What do they say?', 'An idea for one line that fits their attitude')}
     ${big('talk', '🃏', talking ? 'Continue the conversation' : 'Have a conversation', 'Pick your tone and see how they react')}
     ${result(false)}
-    <label>Attitude toward you
-      <select data-npcfield="attitude">${ATTITUDES.map((a) => `<option value="${a.v}" ${n.attitude === a.v ? 'selected' : ''}>${a.v > 0 ? '+' : ''}${a.v} ${a.name}</option>`).join('')}</select></label>
+    <label>Attitude toward ${several() ? 'your party' : 'you'}
+      <select data-npcfield="attitude">${attOptions(n.attitude)}</select></label>
+    ${several() ? `<div class="toward">${players().map((p) => `<label><span>${esc(p.name)}</span>
+      <select data-toward="${esc(p.key)}" aria-label="Attitude toward ${esc(p.name)}"><option value="">Same as the party</option>${attOptions(n.toward?.[p.key]?.attitude)}</select></label>`).join('')}</div>` : ''}
     <label>Notes <textarea rows="3" data-npcfield="notes" placeholder="Anything you want to remember">${esc(n.notes)}</textarea></label>
+    <label class="toggle"><input type="checkbox" data-npccheck="party" ${n.party ? 'checked' : ''}> Travels with ${several() ? 'your party' : 'you'}${gameOn('swordworld') ? ' (a Fellow)' : ''}</label>
+    ${n.party ? '<p class="muted small">You can pick them as the speaker in Play, and let them do the talking in conversations.</p>' : ''}
     ${fold(`npc:${n.id}:name`, '✎ Change name or description', `
       <label>Name
         <div class="row"><input type="text" data-npcfield="name" value="${esc(n.name)}">
@@ -139,15 +153,15 @@ function renderCard(n) {
 
   ${fold(`npc:${n.id}:tools`, '<b>More tools</b> <span class="muted small">bond, quest, mood, color, archive</span>', `
   ${result(true)}
-  ${renderKc(n)}
+  ${renderKc(holder('n', false), false, n)}
   <section class="card">
     <h3>First impression and mood</h3>
     <button class="wide" data-act="kcFirstImpression">🎲 Roll a first impression</button>
     <p class="muted small">When you first meet: checks whether your hunch about their attitude was right, and may move it one step.</p>
     <label>Usual mood in conversations <span class="muted small">(optional)</span>
       <select data-npcfield="mood"><option value="">— none —</option>${ALL_MOODS.map((m) => `<option ${n.mood === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
-    ${n.flirtCooldown ? '<p class="small">😚 Flirting was used recently. <button data-act="clearCooldown" data-key="flirtCooldown">Allow again</button></p>' : ''}
-    ${n.romanceCooldown ? '<p class="small">🥰 Romantic tone used recently. <button data-act="clearCooldown" data-key="romanceCooldown">Allow again</button></p>' : ''}
+    ${[[null, n], ...ownOnes(n)].map(([p, h]) => [['flirtCooldown', '😚 Flirting was used recently'], ['romanceCooldown', '🥰 Romantic tone used recently']].filter(([k]) => h[k])
+    .map(([k, text]) => `<p class="small">${text}${p ? ` by ${esc(p.name)}` : ''}. <button data-act="clearCooldown" data-key="${k}" data-who="${esc(p?.key || '')}">Allow again</button></p>`).join('')).join('')}
   </section>
   ${moods ? `<section class="card">
     <h3>Conversation ideas <span class="muted small">(from your UNE tables)</span></h3>
@@ -190,7 +204,7 @@ function arBar(h) {
   return `<div class="arbar">${cells.join('')}</div>`;
 }
 
-function renderKc(h, isFaction = false) {
+function renderKc(h, isFaction = false, n = null) {
   const kc = KC.ensureKc(h);
   const kind = kindOf(h);
   const tag = isFaction ? 'f' : 'n';
@@ -200,6 +214,8 @@ function renderKc(h, isFaction = false) {
   return `
   <section class="card">
     <h3>Relationship <span class="muted small">(Keeping Contact)</span></h3>
+    ${n && several() ? `<div class="chip-row">${[['', 'Whole party'], ...players().map((p) => [p.key, p.name])].map(([k, name]) => `<button class="chip ${kcWho() === k ? 'primary' : ''}" data-act="kcWith" data-key="${esc(k)}">${esc(name)}</button>`).join('')}</div>
+      ${kcWho() && !n.toward?.[kcWho()] ? `<p class="muted small">Same as the party, until something changes between them and ${esc(person(kcWho()).name)}.</p>` : ''}` : ''}
     <p><b>${esc(label)} ${h.attitude > 0 ? '+' : ''}${h.attitude}: ${esc(levelName(kind, h.attitude))}</b>
       <span class="muted small">· ${esc({ default: 'Default', bond: 'Bond', romance: 'Romance', outsider: 'Outsider', member: 'Member', leader: 'Leader' }[kind])}</span>
       ${kc.stressed ? ' <span class="att att-1">Stressed</span>' : ''}${kc.pleased ? ' <span class="att att2">Pleased</span>' : ''}
@@ -245,14 +261,17 @@ function renderKc(h, isFaction = false) {
 // ---------------------------------------------------------------
 // RELATIONS (NPC ↔ NPC)
 // ---------------------------------------------------------------
+/** Your side in pairs: your characters, or just "You" when they have no names. */
+const mineInPairs = () => (players()[0].key === 'cast:me' ? [['pc', 'You']] : players().map((p) => [p.key, p.name]));
+const isMine = (id) => /^(pc|cast):/.test(id);
 function renderRelations() {
   const people = state.npcs.filter((n) => !n.archived);
-  const opts = (sel) => `<option value="pc" ${sel === 'pc' ? 'selected' : ''}>You</option>` + people.map((n) => `<option value="${n.id}" ${sel === n.id ? 'selected' : ''}>${esc(n.name)}</option>`).join('');
+  const opts = (sel) => mineInPairs().map(([k, name]) => `<option value="${esc(k)}" ${sel === k ? 'selected' : ''}>${esc(name)}</option>`).join('') + people.map((n) => `<option value="${n.id}" ${sel === n.id ? 'selected' : ''}>${esc(n.name)}</option>`).join('');
   const pairs = state.relations.filter((p) => p.kind === 'npc');
   return `
   <section class="card">
     <h3>Between characters</h3>
-    <p class="muted small">How two characters get along with each other (your own relationships live on each NPC card).</p>
+    <p class="muted small">How two characters get along with each other. What an NPC feels about you${several() ? ' or your characters' : ''} is on their own card.</p>
     ${pairs.map((p) => {
       const kc = KC.ensureKc(p);
       return `<div class="pair">
@@ -269,7 +288,7 @@ function renderRelations() {
   </section>
   <section class="card">
     <h3>Add a pair</h3>
-    <div class="row"><select id="pair-a">${opts(people[0]?.id)}</select><select id="pair-b">${opts(people[1]?.id || 'pc')}</select></div>
+    <div class="row"><select id="pair-a">${opts(people[0]?.id)}</select><select id="pair-b">${opts(people[1]?.id || mineInPairs()[0][0])}</select></div>
     <div class="row"><select id="pair-att">${ATTITUDES.map((a) => `<option value="${a.v}" ${a.v === 0 ? 'selected' : ''}>${a.v > 0 ? '+' : ''}${a.v}</option>`).join('')}</select>
       <button data-act="kcPairAdd">＋ Add</button><button data-act="kcPairRandom">🎲 Deal two</button></div>
     <p class="muted small">"Deal two" picks two characters at random (you included), like shuffling character cards, and rolls their backstory if they're new.</p>
@@ -318,14 +337,17 @@ function renderFactions() {
 // ---------------------------------------------------------------
 function renderTalk() {
   const dl = state.dialogue;
-  const n = getNpc(dl.npcId);
+  const n = person(LT.withKey());
+  const others = party().filter((p) => p.key !== LT.withKey());
+  const names = LT.severalTalk();
+  const nameOf = (key) => esc(person(key)?.name || 'Someone');
   const eff = MOOD_EFFECTS[dl.mood.name];
   const forced = !dl.ended && LT.forcedTone();
   const choice = ui.drafts.ltChoice; // pending "pick the reaction"
   return `
-  <div class="row"><button data-act="leaveTalk">← ${esc(n?.name || 'NPC')}</button></div>
+  <div class="row"><button data-act="leaveTalk">← ${dl.npcId ? esc(n?.name || 'NPC') : 'All NPCs'}</button></div>
   <section class="card">
-    <h3>💬 ${esc(n?.name || 'NPC')}</h3>
+    <h3>💬 ${names ? `${nameOf(LT.asKey())} and ` : ''}${esc(n?.name || 'NPC')}</h3>
     <p class="small">${attBadge(dl.attitude)} · <b>Mood:</b> ${esc(dl.mood.name)}${dl.mood.rolls ? ` <span class="muted">(${esc(dl.mood.rolls)})</span>` : ''}
       · <b>Topic:</b> ${esc(dl.topic.text)}${dl.topic.roll ? ` <span class="muted">(d10 ${dl.topic.roll})</span>` : ''}</p>
     ${dl.options.advancedMoods && eff ? `<p class="interp small">${esc(dl.mood.name)}: ${esc(eff.text)}${LT.effectActive() ? '' : ' <i>(not active right now)</i>'}</p>` : ''}
@@ -333,8 +355,8 @@ function renderTalk() {
 
   ${dl.history.map((h) => `<section class="card exch">
     <div class="muted small">Exchange ${h.n}</div>
-    <div>${TONES[h.tone]?.icon || ''} You: <b>${esc(h.tone)}</b>${h.card === 'Wildcard' ? ' (Wildcard)' : ''}${h.lie ? ' · lying' : ''}</div>
-    <div class="answer">${REACTIONS[h.reaction]?.icon || ''} ${esc(h.reaction)}</div>
+    <div>${TONES[h.tone]?.icon || ''} ${names ? nameOf(h.as || LT.asKey()) : 'You'}: <b>${esc(h.tone)}</b>${h.card === 'Wildcard' ? ' (Wildcard)' : ''}${h.lie ? ' · lying' : ''}</div>
+    <div class="answer">${REACTIONS[h.reaction]?.icon || ''} ${esc(h.reaction)}${names ? ` <span class="muted small">${esc(n?.name || '')}</span>` : ''}</div>
     <div class="muted small">${esc(LEVEL_NAMES[h.level])}${h.roll != null ? ` · d10 ${h.roll}` : ''}${h.mod ? ` · attitude ${h.mod > 0 ? '+' : ''}${h.mod}` : ''}</div>
     <p class="small">${esc(REACTIONS[h.reaction]?.hint || '')}</p>
     ${h.says ? `<p class="interp">🗣 ${esc(h.says.text)}</p>` : ''}
@@ -343,12 +365,13 @@ function renderTalk() {
     ${renderLines(h)}
   </section>`).join('')}
 
-  ${dl.ended ? renderAftermath(dl, n) : choice ? `
+  ${dl.ended ? renderAftermath(dl, dl.npcId && getNpc(dl.npcId)) : choice ? `
   <section class="card notice"><h3>Pick the reaction</h3>
     ${choice.options.map((o) => `<button class="wide" data-act="ltChoose" data-level="${o.level}">${REACTIONS[o.reaction]?.icon || ''} ${esc(o.reaction)} <span class="muted small">(${esc(LEVEL_NAMES[o.level])})</span></button>`).join('')}
   </section>` : `
   <section class="card">
-    <h3>Exchange ${dl.exchange}: choose your tone</h3>
+    <h3>Exchange ${dl.exchange}: choose ${names ? `${nameOf(LT.asKey())}'s` : 'your'} tone</h3>
+    ${others.length > 1 ? `<div class="here-row"><span class="muted small">Who talks?</span>${others.map((p) => personChip(p, `data-act="ltAs" data-key="${esc(p.key)}"`, p.key === LT.asKey())).join('')}</div>` : ''}
     ${forced ? `<p class="warn small">Wildcard + ${esc(forced)} drawn together: you must use ${esc(forced)}, and you pick the reaction.</p>` : ''}
     <div class="tones">${dl.hand.map((c) => {
       const why = LT.unusableReason(c);
@@ -373,12 +396,13 @@ function renderTalk() {
 const lineKey = (h) => `lt:${state.dialogue.id}:${h.n}`;
 const linesOf = (h) => (h.lines || []).map((id) => state.log.find((e) => e.id === id)).filter(Boolean);
 const isLast = (h) => h === state.dialogue.history.at(-1);
-/** Your side of the conversation: who spoke last in Play, or your first character. */
-const myKey = () => (players().find((p) => p.key === state.voice.who) || players()[0]).key;
+/** Who did the talking in this exchange. */
+const mineIn = (h) => (person(h.as) ? h.as : LT.asKey());
 /** Who says the next line: whoever you picked, or else you take turns. */
 function speakerIn(h) {
-  const npc = `npc:${state.dialogue.npcId}`;
-  return ui.drafts[`${lineKey(h)}:who`] || (linesOf(h).at(-1)?.who === myKey() ? npc : myKey());
+  const last = linesOf(h).at(-1)?.who;
+  const picked = ui.drafts[`${lineKey(h)}:who`];
+  return (person(picked) && picked) || (last && last !== LT.withKey() ? LT.withKey() : mineIn(h));
 }
 
 function renderLines(h) {
@@ -386,7 +410,7 @@ function renderLines(h) {
   const said = linesOf(h).map((e) => { const l = drawLine(e); return `<div class="log-entry ${l.cls}" style="${esc(l.style)}"><span class="line-text">${l.html}</span></div>`; }).join('');
   if (!isLast(h) && !ui.drafts[`${key}:open`] && !ui.drafts[key]) return `${said}<button class="link-btn small" data-act="ltOpen" data-n="${h.n}">＋ Write another line here</button>`;
   return `<div class="say-box">${said}
-    <div class="here-row">${[myKey(), `npc:${state.dialogue.npcId}`].map((k) => personChip(person(k), `data-act="ltWho" data-n="${h.n}" data-key="${esc(k)}"`, k === now)).join('')}</div>
+    <div class="here-row">${[...new Set([mineIn(h), LT.withKey(), ...party().map((p) => p.key)])].map((k) => personChip(person(k), `data-act="ltWho" data-n="${h.n}" data-key="${esc(k)}"`, k === now)).join('')}</div>
     <div class="row note-row"><textarea rows="2" data-draft="${esc(key)}" aria-label="What ${esc(person(now).name)} says" placeholder="What ${esc(person(now).name === 'Me' ? 'you say' : `${person(now).name} says`)}">${esc(ui.drafts[key] || '')}</textarea>
       <button class="primary" data-act="ltAdd" data-n="${h.n}">Add</button></div>
     ${said ? '' : '<p class="muted small">Optional. Write as many lines as you like, taking turns; each goes straight into your log.</p>'}</div>`;
@@ -408,15 +432,16 @@ function addLine(h) {
 
 function renderAftermath(dl, n) {
   const p = ui.drafts.ltPersuade;
+  const rel = LT.relation(), kc = KC.ensureKc(rel);
   return `
   <section class="card">
     <h3>Aftermath</h3>
     <p class="small">${esc(dl.endReason)}</p>
     <p class="small">Did anything said (or done) change the relationship? Hurtful words sour things quickly, while kind words alone rarely improve them.</p>
-    ${n ? `<div class="row spread">
+    <div class="row spread">
       <select data-kcapprove="talk"><option value="">They approved…</option><option value="slight">a little</option><option value="lot">a lot</option></select>
       <select data-kcdisapprove="talk"><option value="">They disapproved…</option><option value="slight">a little</option><option value="clear">angered / saddened</option></select>
-    </div><p class="muted small">AR ${KC.ensureKc(n).ar > 0 ? '+' : ''}${n.kc.ar}${n.kc.stressed ? ' · Stressed' : ''}${n.kc.pleased ? ' · Pleased' : ''} · ${attBadge(n.attitude)}</p>` : ''}
+    </div><p class="muted small">${LT.severalTalk() ? `${esc(person(LT.asKey()).name)} and ${esc(LT.withName())}: ` : ''}AR ${kc.ar > 0 ? '+' : ''}${kc.ar}${kc.stressed ? ' · Stressed' : ''}${kc.pleased ? ' · Pleased' : ''} · ${attBadge(rel.attitude)}</p>
     <h3>Asking for something?</h3>
     <p class="small muted">A final check against their attitude. Adjust for how the conversation went.</p>
     <div class="row spread">
@@ -435,9 +460,17 @@ function renderAftermath(dl, n) {
 // ---------------------------------------------------------------
 // Sheets: start talk, UNE setup, social options
 // ---------------------------------------------------------------
-function openStartTalk(n) {
-  const el = sheet(`Talk with ${n.name}`, `
-    <p class="small">${attBadge(n.attitude)} ${n.attitude <= -2 ? 'If they hate you too much to talk at all, expect insults, attacks or flight instead.' : ''}</p>
+function openStartTalk(key) {
+  const partner = person(key);
+  const n = key.startsWith('npc:') ? getNpc(key.slice(4)) : {};
+  const mine = party().filter((p) => p.key !== key);
+  if (!mine.length) return toast('Add another character to talk with them');
+  const first = mine.find((p) => p.key === state.voice.who) || mine[0];
+  const feels = (as) => { const { attitude } = relationOf(key, as); return `${attBadge(attitude)} ${attitude <= -2 ? 'If they hate you too much to talk at all, expect insults, attacks or flight instead.' : ''}`; };
+  const el = sheet(`Talk with ${partner.name}`, `
+    ${mine.length > 1 ? `<label>Who talks?
+      <select id="lt-as">${mine.map((p) => `<option value="${esc(p.key)}" ${p === first ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>` : ''}
+    <p class="small" id="lt-feels">${feels(first.key)}</p>
     <label>Who starts the conversation?
       <select id="lt-who"><option value="you">You: I pick the topic</option><option value="npc">They do: roll the topic</option></select></label>
     <input type="text" id="lt-topic" placeholder="Your topic (e.g. ask about the missing herbs)">
@@ -450,18 +483,20 @@ function openStartTalk(n) {
       </select></label>
     <select id="lt-pick" style="display:none">${ALL_MOODS.map((m) => `<option>${m}</option>`).join('')}</select>
     <button class="primary wide" data-start="go">Start</button>`);
+  const as = el.querySelector('#lt-as');
+  as?.addEventListener('change', () => { el.querySelector('#lt-feels').innerHTML = feels(as.value); });
   const who = el.querySelector('#lt-who'), topic = el.querySelector('#lt-topic');
   const mood = el.querySelector('#lt-mood'), pick = el.querySelector('#lt-pick');
   who.addEventListener('change', () => { topic.style.display = who.value === 'you' ? '' : 'none'; });
   mood.addEventListener('change', () => { pick.style.display = mood.value === 'pick' ? '' : 'none'; });
   el.querySelector('[data-start]').addEventListener('click', () => {
-    const dl = LT.startDialogue(n.id, {
+    const dl = LT.startDialogue(key, as?.value || first.key, {
       topic: { by: who.value, text: topic.value.trim() },
       mood: { method: mood.value, name: pick.value },
     });
     closeSheet();
     ui.drafts.npcTalk = true; ui.drafts.ltChoice = null; ui.drafts.ltLie = false; ui.drafts.ltPersuade = null;
-    addLog('npc', `Talk with ${n.name}: ${dl.mood.name} mood`, `Attitude ${attitudeName(dl.attitude)} · Topic: ${dl.topic.text}`);
+    addLog('npc', `Talk with ${partner.name}: ${dl.mood.name} mood`, `${LT.severalTalk() ? `${person(LT.asKey()).name} talks · ` : ''}Attitude ${attitudeName(dl.attitude)} · Topic: ${dl.topic.text}`);
     emit();
   });
 }
@@ -494,8 +529,9 @@ function openUneSetup() {
   });
 }
 
-function openAsk(n) {
-  const kc = KC.ensureKc(n);
+function openAsk() {
+  const n = current();
+  const kc = KC.ensureKc(holder('n', false));
   const el = sheet(`Ask ${n.name} for something`, `
     <p class="small">For something reasonable that they have a reason to consider. Roll 2d6 + Attitude${kc.stage === 'romance' ? ' (+1 romance)' : ''}.</p>
     <label class="toggle"><input type="checkbox" id="ask-debt" ${kc.pleased && !kc.stressed ? '' : 'disabled'}> Call in a debt (+2; needs Pleased, not Stressed)</label>
@@ -503,9 +539,10 @@ function openAsk(n) {
     <label class="toggle"><input type="checkbox" id="ask-skill"> Use a social skill (+1, once per session)</label>
     <button class="primary wide" data-ask="go">Roll</button>`);
   el.querySelector('[data-ask]').addEventListener('click', () => {
-    const r = KC.askFor(n, { debt: el.querySelector('#ask-debt').checked, intimidate: el.querySelector('#ask-int').checked, skill: el.querySelector('#ask-skill').checked });
+    const h = holder('n');
+    const r = KC.askFor(h, { debt: el.querySelector('#ask-debt').checked, intimidate: el.querySelector('#ask-int').checked, skill: el.querySelector('#ask-skill').checked });
     closeSheet();
-    finishKc(n, `Asked ${n.name} for something: ${r.band === 'miss' ? 'No' : 'Yes'}`, r);
+    finishKc(h, `Asked ${KC.titleOf(h)} for something: ${r.band === 'miss' ? 'No' : 'Yes'}`, r);
   });
 }
 
@@ -595,7 +632,7 @@ export function onChange(el) {
         }
       }
     } else r = KC.disapprove(h, level);
-    finishKc(h, `${h.name} ${el.dataset.kcapprove ? 'approves' : 'disapproves'} (${el.selectedOptions[0].text})`, r);
+    finishKc(h, `${KC.titleOf(h)} ${el.dataset.kcapprove ? 'approves' : 'disapproves'} (${el.selectedOptions[0].text})`, r);
     return;
   }
   if (el.dataset.kcquest) { const h = holder(el.dataset.kcquest); KC.ensureKc(h).quest.name = el.value.trim(); saveKc(); return; }
@@ -609,16 +646,28 @@ export function onChange(el) {
     if (f === 'attitude') updateNpc(n.id, { attitude: +el.value });
     else updateNpc(n.id, { [f]: f === 'name' ? (el.value.trim() || n.name) : el.value });
   }
+  if (el.dataset.toward) setToward(n, el.dataset.toward, el.value);
   if (el.dataset.npccheck) updateNpc(n.id, { [el.dataset.npccheck]: el.checked });
+}
+
+/** One character's own attitude, or '' = the same as the party again. */
+async function setToward(n, key, value) {
+  const own = n.toward?.[key];
+  const kc = own && KC.ensureKc(own);
+  if (value !== '') ownFeelings(n, key).attitude = +value;
+  else if (own && (!(kc.ar || kc.stressed || kc.pleased || kc.foe || kc.stage !== 'default' || kc.quest.name || kc.quest.done)
+    || await askConfirm(`${n.name} has a history with ${person(key).name}: approval, a bond or a quest. Drop it and use the party's again?`, 'Drop it'))) delete n.toward[key];
+  updateNpc(n.id, {});
 }
 
 const current = () => getNpc(ui.drafts.npcOpen);
 const changedCount = () => [...state.npcs, ...state.factions].filter((h) => h.sentAt && OB.needsSend(h)).length;
 /** The relationship holder a control refers to: 'n' card, 'f' faction, 'talk' the NPC being talked to. */
-function holder(tag) {
+const kcWho = () => (several() && players().some((p) => p.key === ui.drafts.kcWho) ? ui.drafts.kcWho : '');
+function holder(tag, change = true) {
   if (tag === 'f') return state.factions.find((f) => f.id === ui.drafts.factionOpen);
-  if (tag === 'talk') return state.dialogue && getNpc(state.dialogue.npcId);
-  return getNpc(ui.drafts.npcOpen);
+  if (tag === 'talk') return state.dialogue && LT.relation(change);
+  return kcWho() ? relationOf(`npc:${ui.drafts.npcOpen}`, kcWho(), change) : getNpc(ui.drafts.npcOpen);
 }
 function saveKc() { save('npcs', 'factions', 'relations'); }
 function finishKc(h, title, r) {
@@ -626,7 +675,7 @@ function finishKc(h, title, r) {
   const bits = [r.roll ? `d6 ${r.roll}` : '', r.dice?.length ? `2d6 [${r.dice.join('+')}]${r.mod ? ` ${r.mod > 0 ? '+' : ''}${r.mod}` : ''} = ${r.total}` : '',
     r.after !== undefined ? `AR ${r.before} → ${r.after}` : '', ...(r.notes || []), r.text || ''].filter(Boolean);
   addLog('npc', title, bits.join(' · '), [...(r.notes || []), r.text || ''].filter(Boolean).join('\n'));
-  ui.results.npcs = h.level ? null : { npcId: h.id, tools: true, html: `<div class="answer small-answer">${esc(title)}</div><p class="small">${bits.map(esc).join('<br>')}</p>` };
+  ui.results.npcs = h.level ? null : { npcId: h.npc || h.id, tools: true, html: `<div class="answer small-answer">${esc(title)}</div><p class="small">${bits.map(esc).join('<br>')}</p>` };
   toast((bits.at(-1) || title).slice(0, 110));
   saveKc(); emit();
 }
@@ -667,6 +716,7 @@ export const actions = {
   back: () => { ui.drafts.npcOpen = null; emit(); },
   resumeTalk: () => { ui.drafts.npcTalk = true; emit(); },
   leaveTalk: () => { ui.drafts.npcTalk = false; ui.drafts.npcOpen = state.dialogue?.npcId; emit(); },
+  talkPick: () => (state.dialogue ? actions.resumeTalk() : openPeople({ title: 'Talk with whom?', pick: openStartTalk })),
   socialSetup: () => openSocialSetup(),
   uneSetup: () => openUneSetup(),
 
@@ -675,7 +725,8 @@ export const actions = {
     if (inMythic(n.id)) { removeFromMythic(n.id); toast('Removed from Characters list'); }
     else if (addToMythic(n.id)) toast('Added to Mythic Characters'); else toast('Characters list is full (25)');
   },
-  clearCooldown: (el) => updateNpc(current().id, { [el.dataset.key]: false }),
+  clearCooldown: (el) => { const n = current(); delete (n.toward?.[el.dataset.who] || n)[el.dataset.key]; updateNpc(n.id, {}); },
+  kcWith: (el) => { ui.drafts.kcWho = el.dataset.key; emit(); },
   archiveNpc: () => { const n = current(); updateNpc(n.id, { archived: !n.archived }); if (!n.archived) ui.drafts.npcOpen = null; emit(); },
   deleteNpc: async () => {
     const n = current();
@@ -728,20 +779,20 @@ export const actions = {
     addLog('npc', 'Relationships updated', out.map((r) => `${r.name}: ${r.text}`).join('\n') || 'No changes.');
     emit();
   },
-  kcBond: (el) => { const h = holder(el.dataset.t); finishKc(h, `${h.name}: Create Bond`, KC.createBond(h)); },
+  kcBond: (el) => { const h = holder(el.dataset.t); finishKc(h, `${KC.titleOf(h)}: Create Bond`, KC.createBond(h)); },
   kcBreak: async (el) => {
     const h = holder(el.dataset.t);
     let treason = false;
-    if (h.level) treason = await askConfirm(`Does ${h.name} treat leaving as treason? (Yes = no roll, worst result.)`, 'Yes, treason');
-    finishKc(h, `${h.name}: ${h.level ? 'Leave faction' : 'Break Bond'}`, KC.breakBond(h, 0, treason));
+    if (h.level) treason = await askConfirm(`Does ${KC.titleOf(h)} treat leaving as treason? (Yes = no roll, worst result.)`, 'Yes, treason');
+    finishKc(h, `${KC.titleOf(h)}: ${h.level ? 'Leave faction' : 'Break Bond'}`, KC.breakBond(h, 0, treason));
   },
-  kcRomance: () => { const h = holder('n'); finishKc(h, `${h.name}: Start romance`, KC.startRomance(h)); },
+  kcRomance: () => { const h = holder('n'); finishKc(h, `${KC.titleOf(h)}: Start romance`, KC.startRomance(h)); },
   kcEndRomance: async () => {
     const h = holder('n');
-    if (!(await askConfirm(`End the romance with ${h.name} on good terms?`, 'End it'))) return;
-    finishKc(h, `${h.name}: End romance`, KC.endRomance(h));
+    if (!(await askConfirm(`End the romance with ${KC.titleOf(h)} on good terms?`, 'End it'))) return;
+    finishKc(h, `${KC.titleOf(h)}: End romance`, KC.endRomance(h));
   },
-  kcLeader: (el) => { const h = holder(el.dataset.t); finishKc(h, `${h.name}: new leader`, { text: KC.becomeLeader(h) }); },
+  kcLeader: (el) => { const h = holder(el.dataset.t); finishKc(h, `${KC.titleOf(h)}: new leader`, { text: KC.becomeLeader(h) }); },
   kcRebel: (el) => {
     const f = holder('f');
     const r = el.dataset.r;
@@ -749,11 +800,11 @@ export const actions = {
     else { f.rebellion = false; f.level = 'outsider'; f.attitude = -2; f.hunted = r === 'deposed'; }
     finishKc(f, `${f.name}: ${{ deposed: 'deposed', stepdown: 'stepped down', won: 'rebellion ends' }[r]}`, { text: r === 'won' ? 'You keep Leadership at -2; the rebellion is over.' : `Outsider, Reputation -2${f.hunted ? ', and they hunt you' : ''}.` });
   },
-  kcAsk: () => openAsk(current()),
-  kcCourage: (el) => { const h = holder('n'); finishKc(h, `${h.name} gave you courage`, KC.courage(h, el.dataset.r)); },
-  kcQuest: (el) => { const h = holder(el.dataset.t); finishKc(h, `${h.name}: quest progress`, { text: KC.questStage(h) }); },
-  kcNag: (el) => { const h = holder(el.dataset.t); finishKc(h, `${h.name} is getting naggy`, KC.questNag(h)); },
-  kcAr: (el) => { const h = holder(el.dataset.t); finishKc(h, `${h.name}: AR adjusted`, KC.changeAR(h, +el.dataset.d)); },
+  kcAsk: () => openAsk(),
+  kcCourage: (el) => { const h = holder('n'); finishKc(h, `${KC.titleOf(h)} gave you courage`, KC.courage(h, el.dataset.r)); },
+  kcQuest: (el) => { const h = holder(el.dataset.t); finishKc(h, `${KC.titleOf(h)}: quest progress`, { text: KC.questStage(h) }); },
+  kcNag: (el) => { const h = holder(el.dataset.t); finishKc(h, `${KC.titleOf(h)} is getting naggy`, KC.questNag(h)); },
+  kcAr: (el) => { const h = holder(el.dataset.t); finishKc(h, `${KC.titleOf(h)}: AR adjusted`, KC.changeAR(h, +el.dataset.d)); },
   kcClear: (el) => { const kc = KC.ensureKc(holder(el.dataset.t)); kc.bondCooldown = kc.romanceCooldown = kc.noImprove = false; saveKc(); emit(); },
   kcSides: (el) => { ui.drafts.kcSides = el.checked; },
   kcPair: (el) => {
@@ -772,6 +823,7 @@ export const actions = {
   kcPairAdd: () => {
     const a = document.getElementById('pair-a').value, b = document.getElementById('pair-b').value;
     if (a === b) return toast('Pick two different characters');
+    if (isMine(a) !== isMine(b)) return toast(`That's on ${KC.nameOf(isMine(a) ? b : a)}'s own card, under Attitude`);
     if (state.relations.some((p) => p.kind === 'npc' && ((p.a === a && p.b === b) || (p.a === b && p.b === a)))) return toast('That pair already exists');
     const att = +document.getElementById('pair-att').value;
     const p = KC.addPair(a, b, 'npc', att);
@@ -781,10 +833,14 @@ export const actions = {
     toast(`Backstory: ${bs}`);
   },
   kcPairRandom: () => {
-    const pool = ['pc', ...state.npcs.filter((n) => !n.archived).map((n) => n.id)];
+    const pool = [...mineInPairs().map(([k]) => k), ...state.npcs.filter((n) => !n.archived).map((n) => n.id)];
     if (pool.length < 2) return toast('Add at least one NPC first');
     const a = pool.splice(rollDie(pool.length) - 1, 1)[0];
     const b = pool[rollDie(pool.length) - 1];
+    if (isMine(a) !== isMine(b)) { // that's on the NPC's own card
+      const text = `${KC.nameOf(a)} & ${KC.nameOf(b)}`;
+      addLog('npc', `Dealt: ${text}`); toast(text); return;
+    }
     let p = state.relations.find((x) => x.kind === 'npc' && ((x.a === a && x.b === b) || (x.a === b && x.b === a)));
     if (!p) {
       p = KC.addPair(a, b, 'npc', 0);
@@ -852,7 +908,7 @@ export const actions = {
   ltSay: (el) => {
     const h = exchange(el);
     const r = rollGeneral('general-npc-says', moodForReaction(h.reaction));
-    const entry = addTableRoll(r, sayTitle(getNpc(state.dialogue.npcId)), h.says && { id: h.says.entry });
+    const entry = addTableRoll(r, sayTitle(person(LT.withKey())), h.says && { id: h.says.entry });
     h.says = { text: r.text, entry: entry.id };
     save('dialogue'); emit();
   },
@@ -864,15 +920,15 @@ export const actions = {
 
   // ----- Let's Talk -----
   ltWho: (el) => { ui.drafts[`${lineKey(exchange(el))}:who`] = el.dataset.key; emit(); focusLine(exchange(el)); },
+  ltAs: (el) => LT.setSpeaker(el.dataset.key),
   ltOpen: (el) => { ui.drafts[`${lineKey(exchange(el))}:open`] = true; emit(); focusLine(exchange(el)); },
   ltAdd: (el) => { const h = exchange(el); if (!addLine(h)) toast('Type a line first'); focusLine(h); },
   talk: () => {
     const n = current();
-    if (state.dialogue && !state.dialogue.ended && state.dialogue.npcId !== n.id) {
-      return toast(`Finish the conversation with ${getNpc(state.dialogue.npcId)?.name || 'the other NPC'} first`);
-    }
-    if (state.dialogue && state.dialogue.npcId === n.id) { ui.drafts.npcTalk = true; return emit(); }
-    openStartTalk(n);
+    const same = state.dialogue && LT.withKey() === `npc:${n.id}`;
+    if (state.dialogue && !state.dialogue.ended && !same) return toast(`Finish the conversation with ${LT.withName()} first`);
+    if (same) { ui.drafts.npcTalk = true; return emit(); }
+    openStartTalk(`npc:${n.id}`);
   },
   ltLie: (el) => { ui.drafts.ltLie = el.checked; },
   ltPlay: (el) => {
@@ -889,20 +945,13 @@ export const actions = {
   },
   ltRedraw: (el) => LT.hardcoreRedraw(el.dataset.card),
   ltEnd: async () => { if (await askConfirm('End the conversation now?', 'End')) LT.endDialogue(); },
-  ltAttitude: (el) => {
-    const dl = state.dialogue; const n = getNpc(dl.npcId);
-    if (!n) return;
-    const v = Math.max(-2, Math.min(2, n.attitude + +el.dataset.d));
-    updateNpc(n.id, { attitude: v });
-    toast(`${n.name} is now ${attitudeName(v)}`);
-  },
   ltPersuade: (el) => { ui.drafts.ltPersuade = LT.persuade(+el.dataset.adj); emit(); },
   ltKeepMood: () => { const dl = state.dialogue; updateNpc(dl.npcId, { mood: dl.mood.name }); toast('Saved as personality mood'); },
   ltFinish: () => {
     state.dialogue.history.forEach(addLine); // a line you typed but didn't add
     const s = LT.summary();
     const p = ui.drafts.ltPersuade;
-    const n = getNpc(state.dialogue.npcId);
+    const n = LT.relation();
     addLog('npc', s.title, s.body + (p ? `\nAsked for something: **${p.answer}** (d10 ${p.roll})${p.but ? `\nBut: ${p.but}` : ''}` : '') + (n ? `\nAttitude now: ${attitudeName(n.attitude)}` : ''),
       // The scene note already has each exchange, so only the outcome goes there.
       [p ? `Asked for something: **${p.answer}**` : '', p?.but ? `But: ${p.but}` : '', n ? `Attitude now: ${attitudeName(n.attitude)}` : ''].filter(Boolean).join('\n'));
@@ -930,8 +979,7 @@ function sayOnCard(mood, replace = null) {
 
 function logExchange(r) {
   ui.drafts.ltLie = false;
-  const n = getNpc(state.dialogue.npcId);
-  r.entry = addLog('npc', `${n?.name || 'NPC'}: ${r.tone} → **${r.reaction}**`,
+  r.entry = addLog('npc', `${LT.withName()}: ${r.tone}${LT.severalTalk() ? ` (${person(LT.asKey()).name})` : ''} → **${r.reaction}**`,
     [`${LEVEL_NAMES[r.level]}${r.roll != null ? ` (d10 ${r.roll})` : ''}`, ...r.notes].join(' · '), r.notes.join('\n')).id;
   save('dialogue');
 }

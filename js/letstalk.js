@@ -10,13 +10,32 @@
 
 import { state, save, emit } from './state.js';
 import { rollDie, shuffle, uid } from './rng.js';
-import { getNpc, updateNpc, attitudeName } from './npcs.js';
+import { getNpc, attitudeName, relationOf } from './npcs.js';
+import { ensureKc } from './keepingcontact.js';
+import { person, players, party } from './voices.js';
 import {
   ATTITUDE_COLS, TOPICS, MOOD_GRID, MOOD_BY_ATTITUDE, REACTION_ROLL, LEVELS,
   BASE_TONES, REACTION_TABLE, MOOD_EFFECTS, attitudeGroup,
 } from './data/letstalk.js';
 
 const d = () => state.dialogue;
+
+/** Who you talk with, and who does the talking on your side (keys, see voices.js). Conversations from before v0.8.32 only have npcId. */
+export const withKey = () => d().with || `npc:${d().npcId}`;
+export const asKey = () => (person(d().as) ? d().as : players()[0].key);
+export const withName = () => person(withKey())?.name || 'NPC';
+/** Is there more than one who could be talking? Then the log names them. */
+export const severalTalk = () => !withKey().startsWith('npc:') || party().filter((p) => p.key !== withKey()).length > 1 || !players().some((p) => p.key === asKey());
+/** What holds the attitude between the two (see relationOf). */
+export const relation = (change = false) => relationOf(withKey(), asKey(), change);
+const inRomance = (rel) => ensureKc(rel).stage === 'romance' || !!rel.romance;
+
+/** Someone else on your side takes over. Their own attitude counts from here. */
+export function setSpeaker(key) {
+  d().as = key;
+  d().attitude = relation().attitude;
+  save('dialogue'); emit();
+}
 const clampAtt = (v) => Math.max(-2, Math.min(2, v));
 
 // ---------------------------------------------------------------
@@ -38,31 +57,31 @@ export function rollMood(method, attitude) {
 }
 
 /**
- * Start a dialogue.
+ * Start a dialogue between two people (keys).
  *   opts.topic: { by: 'you', text } or { by: 'npc' } (rolled)
  *   opts.mood:  { method: 'random'|'attitude'|'personality'|'pick', name? }
  */
-export function startDialogue(npcId, opts) {
-  const npc = getNpc(npcId);
+export function startDialogue(partner, as, opts) {
+  const npc = partner.startsWith('npc:') ? getNpc(partner.slice(4)) : null;
+  const rel = relationOf(partner, as);
   const social = state.social;
   const topic = opts.topic.by === 'npc' ? { by: 'npc', ...rollTopic() } : { by: 'you', text: opts.topic.text || 'Your topic' };
   let mood;
   if (opts.mood.method === 'pick' && opts.mood.name) mood = { name: opts.mood.name, method: 'pick', rolls: '' };
-  else if (opts.mood.method === 'personality' && npc.mood) mood = { name: npc.mood, method: 'personality', rolls: '' };
-  else mood = rollMood(opts.mood.method === 'attitude' ? 'attitude' : 'random', npc.attitude);
+  else if (opts.mood.method === 'personality' && npc?.mood) mood = { name: npc.mood, method: 'personality', rolls: '' };
+  else mood = rollMood(opts.mood.method === 'attitude' ? 'attitude' : 'random', rel.attitude);
 
   // Build the Tone Deck.
   const deck = [...BASE_TONES];
-  if (social.flirting && npc.attitude >= -1 && !npc.flirtCooldown) deck.push('Flirting');
-  const inRomance = npc.kc?.stage === 'romance' || npc.romance;
-  if (inRomance && !npc.romanceCooldown) deck.push('Romantic');
+  if (social.flirting && rel.attitude >= -1 && !rel.flirtCooldown) deck.push('Flirting');
+  if (inRomance(rel) && !rel.romanceCooldown) deck.push('Romantic');
   const wild = social.wildcard;
   if (wild && deck.includes(wild)) deck.push('Wildcard');
   shuffle(deck);
 
   state.dialogue = {
-    id: uid(), npcId, started: Date.now(),
-    attitude: npc.attitude, topic, mood,
+    id: uid(), npcId: npc?.id || null, with: partner, as, started: Date.now(),
+    attitude: rel.attitude, topic, mood,
     options: { advancedMoods: social.advancedMoods, hardcore: social.hardcore, wildcard: wild, porting: social.porting !== false },
     deck, hand: [], exchange: 1, history: [],
     seen: [],               // reactions so far (effects change from the NEXT exchange)
@@ -118,6 +137,7 @@ export function unusableReason(card) {
   const tone = toneOf(card);
   const dl = d();
   if (!REACTION_TABLE[tone][attitudeGroup(dl.attitude)]) return `Not possible with someone ${attitudeName(dl.attitude)}`;
+  if (tone === 'Romantic' && !inRomance(relation())) return 'Only for someone in a romance with them';
   if (effectActive() && (effect().restrict || []).includes(tone)) return `Blocked by the ${dl.mood.name} mood`;
   return '';
 }
@@ -209,7 +229,7 @@ export function playCard(card, opts = {}) {
     notes.push(caught ? 'Caught lying!' : level === 'SP' ? 'Barely believed' : 'Believed');
   }
 
-  const record = { n: dl.exchange, card, tone, mod, roll, level, reaction, lie: !!opts.lie, caught, notes };
+  const record = { n: dl.exchange, as: asKey(), card, tone, mod, roll, level, reaction, lie: !!opts.lie, caught, notes };
   dl.history.push(record);
 
   // Bookkeeping for the next exchange.
@@ -217,7 +237,8 @@ export function playCard(card, opts = {}) {
   dl.negotiator = 0;
   if (effect()?.special === 'negotiator') dl.negotiator = level === 'N' ? -1 : level === 'P' ? 1 : 0;
   if (tone === 'Flirting' || tone === 'Romantic') {
-    updateNpc(dl.npcId, tone === 'Flirting' ? { flirtCooldown: true } : { romanceCooldown: true });
+    relation(true)[tone === 'Flirting' ? 'flirtCooldown' : 'romanceCooldown'] = true;
+    save('npcs', 'relations');
   }
   // Cards leave the hand; reshuffle-mood cards go back once.
   const res = effectActive() ? effect().reshuffle || [] : [];
@@ -281,11 +302,11 @@ export function persuade(adjust = 0) {
 /** Short summary of a finished dialogue, for the log. */
 export function summary() {
   const dl = d();
-  const npc = getNpc(dl.npcId);
+  const who = (h) => (severalTalk() ? `${person(h.as || asKey())?.name || 'Someone'}: ` : '');
   const lines = [
     `Attitude: ${attitudeName(dl.attitude)} · Mood: ${dl.mood.name} · Topic: ${dl.topic.text}`,
-    ...dl.history.map((h) => `${h.n}. ${h.tone}${h.lie ? ' (lie)' : ''} → **${h.reaction}**${h.roll != null ? ` (d10 ${h.roll})` : ''}${h.says ? ` · ${h.says.text}` : ''}`),
+    ...dl.history.map((h) => `${h.n}. ${who(h)}${h.tone}${h.lie ? ' (lie)' : ''} → **${h.reaction}**${h.roll != null ? ` (d10 ${h.roll})` : ''}${h.says ? ` · ${h.says.text}` : ''}`),
     dl.endReason,
   ];
-  return { title: `Talked with ${npc ? npc.name : 'NPC'}`, body: lines.join('\n') };
+  return { title: severalTalk() ? `${withName()} and ${person(asKey()).name} talked` : `Talked with ${withName()}`, body: lines.join('\n') };
 }
