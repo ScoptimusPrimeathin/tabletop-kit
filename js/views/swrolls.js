@@ -70,12 +70,14 @@ export function show(result) {
 const XP_LINE = `Double 1s: +${SW.XP_PER_FAIL} XP`;
 
 export function showCheck(name, r, { sv, mod = 0, target, kind }, weaponId, grace = 0, death = false, more = '') {
+  if (r.tired) mod += r.tired;
   const what = kind === 'contest' ? 'Evasion' : 'target';
   const answer = r.auto === 'fatal' ? 'Critical failure' : r.auto === 'failure' ? 'Automatic failure'
     : r.auto === 'success' ? 'Automatic success'
       : r.success == null ? '' : weaponId ? (r.success ? 'Hit' : 'Miss') : (r.success ? 'Success' : 'Failure');
   const lines = [`${dice(r)} ${SW.signed(sv)}${mod ? ` ${SW.signed(mod)}` : ''}${r.auto === 'success' ? ' +5 (double 6s)' : ''}${target == null ? '' : ` vs ${weaponId ? what : 'target'} ${target}`}`];
   if (r.auto === 'failure') lines.push(XP_LINE);
+  if (r.tired) lines.push(`Fatigue: −${-r.tired}`);
   if (grace) lines.push(`Sword's Grace: +${grace}`);
   if (more) lines.push(more);
   show({

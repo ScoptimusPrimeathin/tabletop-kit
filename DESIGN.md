@@ -87,6 +87,8 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/views/swfavs.js` | Favorites of a Sword World character |
 | `js/swbooks.js` | Which Sword World books a campaign uses: the list, the switches, `shown()` for everything on offer |
 | `js/views/swbooks.js` | Those switches: the Settings card, the New campaign form, the pop-up, the line under a filtered list |
+| `js/swline.js` | Daemon's Line: the half-day clock, places, Lords, events, camping, food, light, Fatigue, undo |
+| `js/views/swline.js` | Its Travel screen under Quests, and the Fatigue line on the HP card |
 | `js/people.js`, `js/views/people.js` | Character generator; its lists are in `js/data/people.js` |
 | `js/views/looks.js` | Draws a log line; pop-ups for colors, emojis and choosing people |
 | `js/views/scenes.js` | Scene pop-ups: start, edit/end/send, edit a note, Lonelog symbol reminder |
@@ -105,6 +107,7 @@ Every piece of data is either **global** or **per-campaign**. A new feature MUST
 | Per-campaign | Apothecaria game (`apoPlay`), Sword World characters with their sheets, weapons, checks and failures, and identified monsters (`swPlay`), log, decks, trackers (counters and lists, including Mythic Threads and Characters), dice favourites, Mythic play state (chaos, scene, tracks, keyed scenes), NPC cards, social options (Let's Talk + KC), the dialogue in progress, NPC↔NPC pairs and faction ties (`relations`), factions | `c:<campaignId>` |
 | Per-campaign overrides | Mythic method, chaos variant (`campaign.overrides`, '' = use global) | in `campaigns` |
 | Per-campaign books | Sword World books switched on (`campaign.books`, missing = a campaign from before v0.8.33) | in `campaigns` |
+| Per-campaign travel | Daemon's Line: day, place, Lords, supplies (`swPlay.line`), Fatigue on each character (`tired`, `awake`) | in `c:<id>` |
 | Per-campaign vault | `campaign.vault` = { name, npcFolder, factionFolder, logMode, logNote, overviewNote, pinned, recent } | in `campaigns` |
 
 In memory, `state.log/decks/trackers/dice` always hold the current campaign; `state.mythic` is global setup and current play
@@ -725,6 +728,19 @@ Scott's rule: every expansion can be switched on and off, and a new campaign sta
   the file has these marks). Files without marks go by page, so a few mounts and materials that only Epic Treasury has still show.
 - A later book gets `late: true` in `BOOKS`: off in old campaigns too.
 - Automatic extras go with their book as well: Deep Magic (Magus Arts), Work XP (Raxia Life), Sword's Grace (Character Building Book, unless it is already in use).
+
+## v0.8.35 — Daemon's Line: travel and Fatigue
+A campaign book Scott plays, so nothing in the app, the log or this file may give its story away. The app keeps the counts and rolls; an event shows its name and page
+only after it is rolled, and the scene is read in the book.
+- **Data (shared):** `state.sw.line` from the private file: cities, areas (event table, Lord, its moves), squares (page, ways out, event phase), the camping table, and the nine maps
+  as small PNGs with the place of each square as a fraction of the picture. Its header in `js/swline.js` has every field.
+- **Data (per campaign):** `swPlay.line`, and `tired` / `awake` on a character. Its switch `line` is `late`: off everywhere until you turn it on. With the switch off, Fatigue shows nowhere and costs nothing.
+- **Every change goes through `step()`**, which keeps the last 12 states for Undo (place, clock, HP, MP, Fatigue, failures) and removes the log lines that step wrote.
+- **Fatigue in checks:** `SW.rollCheck` subtracts it (`tiredMod`), so every 2d roll of a character has it, and `r.tired` tells the screens to show it. Damage rolls don't.
+- The step buttons ignore a second tap until the screen is redrawn, because the same button would act on the next step.
+- **Readings of the book:** 24 hours without rest cost a level, then one more every 12 hours. A failed Camping check costs one level in all, so it also restarts those 24 hours. Meria lose a level at
+  daybreak and need no rest. A Lord on a path that joins itself further on stays in that loop. Where a square's text and the map disagree, both ways are offered and the button says so.
+- Not here yet: what cities offer (0.8.36), Combat Events and Guardian Fellows (0.8.37).
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

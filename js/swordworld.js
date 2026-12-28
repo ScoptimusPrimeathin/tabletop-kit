@@ -20,6 +20,7 @@
 
 import { state, save } from './state.js';
 import { rollDie, uid } from './rng.js';
+import { on } from './swbooks.js';
 
 export const XP_PER_FAIL = 50;   // p. 92 and 134
 const MIN_CRIT = 8;              // p. 137: the final Critical Value is never below 8
@@ -181,9 +182,14 @@ export function judge(dice, { sv = 0, mod = 0, target = null, kind = 'check' }) 
   return { dice, value, auto: null, success };
 }
 
-/** Roll a check for a character; an Automatic Failure earns 50 XP. */
+/** What Fatigue takes off every 2d check (Daemon's Line p. 17, see swline.js). */
+export const tiredMod = (c) => (c.tired >= 2 && on('line') ? -Math.min(2, c.tired - 1) : 0);
+
+/** Roll a check for a character; an Automatic Failure earns 50 XP. `tired` = what Fatigue took off. */
 export function rollCheck(c, opts) {
-  const r = judge(twoDice(), opts);
+  const tired = tiredMod(c);
+  const r = judge(twoDice(), { ...opts, mod: (opts.mod || 0) + tired });
+  if (tired) r.tired = tired;
   if (r.auto === 'failure') changeFails(c, 1);
   return r;
 }

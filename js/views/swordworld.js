@@ -33,6 +33,8 @@ import { pcMenuChip, openPcMenu, rename } from './swpc.js';
 import { arcaneCard, actions as arcaneActions } from './swarcane.js';
 import { favCard, star, actions as favActions } from './swfavs.js';
 import * as questView from './swquest.js';
+import { actions as lineActions } from './swline.js';
+import { importLine } from '../swline.js';
 import * as fightView from './swfight.js';
 import { openBooks } from './swbooks.js';
 import { lootCard, actions as lootActions } from './swloot.js';
@@ -163,6 +165,7 @@ export const actions = {
   ...arcaneActions,
   ...planView.actions,
   ...questView.actions,
+  ...lineActions,
   ...rollActions,
   ...favActions,
   ...fightView.actions,
@@ -217,8 +220,9 @@ export const actions = {
       const entries = importLibrary(file.library);
       const lives = ST.importStory(file.story, file.story2);
       const more = importExtras(file.extras);
-      if (!rows && !added && !kept && !built && !entries && !lives && !more) throw new Error('Nothing to import in that file.');
-      toast(`${rows} Power rows, ${added} monsters${kept ? ` (kept ${kept} you changed)` : ''}${built ? `, ${built.classes} classes, ${built.feats} feats, ${built.gear} items` : ''}${entries ? `, ${entries} spells and techniques` : ''}${lives ? ', life story tables' : ''}${more ? ', optional rules' : ''}`);
+      const line = importLine(file.line);
+      if (!rows && !added && !kept && !built && !entries && !lives && !more && !line) throw new Error('Nothing to import in that file.');
+      toast(`${rows} Power rows, ${added} monsters${kept ? ` (kept ${kept} you changed)` : ''}${built ? `, ${built.classes} classes, ${built.feats} feats, ${built.gear} items` : ''}${entries ? `, ${entries} spells and techniques` : ''}${lives ? ', life story tables' : ''}${more ? ', optional rules' : ''}${line ? ", Daemon's Line" : ''}`);
       emit();
     } catch (e) { toast(e.message); }
   },

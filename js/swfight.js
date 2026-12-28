@@ -614,7 +614,10 @@ export function targets(t, r, everyone = false) {
 /** A check for anyone: characters roll, monsters use the fixed value unless `dice`. parts: what is added to the roll. */
 function check(t, parts, dice = !!t.pc) {
   const sv = sum(parts);
-  if (t.pc) return { ...SW.rollCheck(pcOf(t), { sv, kind: 'contest' }), parts };
+  if (t.pc) {
+    const r = SW.rollCheck(pcOf(t), { sv, kind: 'contest' });
+    return { ...r, parts: r.tired ? [...parts, ['Fatigue', r.tired]] : parts };
+  }
   if (dice) return { ...SW.judge([rollDie(6), rollDie(6)], { sv, kind: 'contest' }), parts };
   return { dice: null, auto: null, value: Math.max(0, M.fixed(sv)), parts };
 }
