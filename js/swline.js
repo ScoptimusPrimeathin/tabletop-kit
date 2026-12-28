@@ -6,7 +6,8 @@
 // code here, and no book text: squares, tables and maps come from
 // your private data file. The scenes themselves stay in the book.
 //
-//   Global   : state.sw.line = { cities, areas, squares, camp, maps, pages }
+//   Global   : state.sw.line = { cities, areas, squares, camp, maps, pages,
+//                towns } (cities and towns: see swcity.js)
 //     place  = 'A' to 'H' (a city) or '1.2' (area 1, square 2; '5.4a'
 //              is a part of a square)
 //     square = { p (page), n (name), to: [places], if: [[place, page]],
@@ -27,7 +28,9 @@
 //                sees at night), known: { area }, lords: { area: { at, dead,
 //                threat } }, shallow: { area: conquered }, over: { square },
 //                house, lord, event, camp, plus, rested, bath,
-//                fed (day with a meal from elsewhere), hist }
+//                fed (day with a meal from elsewhere), stars, seen:
+//                { city }, city (the last one), kills: { area: Lords
+//                defeated }, hist } and what swcity.js adds
 //              on a character: tired (Fatigue Level), awake (half-days
 //                since the last rest)
 //
@@ -85,7 +88,7 @@ export const when = (t = trip()) => `Day ${t.day}, ${t.night ? 'night' : 'daytim
 export const blind = (t = trip()) => t.night && !t.lit && !t.dark;
 
 export function start(at = 'A') {
-  SW.play().line = { day: 1, night: false, at, step: 'move', food: 0, light: 0, known: {}, lords: {}, shallow: {}, over: {}, hist: [] };
+  SW.play().line = { day: 1, night: false, at, step: 'move', food: 0, light: 0, known: {}, lords: {}, shallow: {}, over: {}, seen: { [at]: true }, stars: 0, hist: [] };
   arrive(trip());
   for (const c of travelers()) { c.tired ??= 0; c.awake = 0; }
   note(`Daemon's Line: travel begins in ${placeName(at)}`);
@@ -133,12 +136,19 @@ const PARTS = ['tired', 'awake', 'fails'];
 export function step(fn) {
   const t = trip();
   const { hist, ...before } = t;
-  hist.push(structuredClone({ t: before, pcs: SW.play().pcs.map((c) => ({ id: c.id, now: c.build?.now, ...Object.fromEntries(PARTS.map((k) => [k, c[k]])) })), log: state.log.at(-1)?.id }));
+  posts = [];
+  hist.push(structuredClone({ t: before, pcs: SW.play().pcs.map((c) => ({ id: c.id, now: c.build?.now, scars: c.build?.scars, ...Object.fromEntries(PARTS.map((k) => [k, c[k]])) })), log: state.log.at(-1)?.id }));
   if (hist.length > UNDO) hist.shift();
   const out = fn(t);
+  if (posts.length && hist.length) hist.at(-1).posts = posts;
   done();
   return out;
 }
+let posts = []; // money lines the running step wrote: [character id, line id]
+/** Money a character gains or pays in a step, as a line in their ledger. */
+export function post(c, what, g) { if (g) posts.push([c.id, P.post(c.build, { what, g }).id]); touch(c); }
+/** What just happened can't be taken back, and neither can anything before it. */
+export function forget() { trip().hist.length = 0; done(); }
 export const canUndo = () => !!trip()?.hist.length;
 export function undo() {
   const { hist } = trip();
@@ -149,9 +159,10 @@ export function undo() {
     const c = SW.play().pcs.find((x) => x.id === p.id);
     if (!c) continue;
     for (const k of PARTS) if (p[k] === undefined) delete c[k]; else c[k] = p[k];
-    if (c.build) { if (p.now) c.build.now = p.now; else delete c.build.now; }
+    if (c.build) { if (p.now) c.build.now = p.now; else delete c.build.now; if (p.scars) c.build.scars = p.scars; else delete c.build.scars; }
     touch(c);
   }
+  for (const [pc, id] of last.posts || []) { const c = SW.play().pcs.find((x) => x.id === pc); if (c?.build) { P.unpost(c.build, id); touch(c); } }
   // The lines this step wrote go too, unless Obsidian already has them.
   const from = state.log.findIndex((e) => e.id === last.log);
   if (from >= 0 || last.log === undefined) state.log = state.log.filter((e, i) => i <= from || !e.line || e.sent);
@@ -159,11 +170,12 @@ export function undo() {
   done();
 }
 const done = () => { save('swPlay'); emit(); };
-function note(title, body = '') { addLog('track', title, body).line = true; }
+let hush = false; // while a train passes over several days
+export function note(title, body = '') { if (!hush) addLog('track', title, body).line = true; }
 
 // ---------- a new half-day ----------
 /** Everything that only counts for one half-day. */
-function clear(t) { for (const k of ['met', 'fresh', 'house', 'lord', 'event', 'camp', 'plus', 'rested', 'bath', 'stay']) delete t[k]; }
+function clear(t) { for (const k of ['met', 'fresh', 'house', 'lord', 'event', 'camp', 'plus', 'rested', 'bath', 'stay', 'asked', 'prayed']) delete t[k]; }
 
 /** Time passes: the meal at the end of the night, then what a new half-day brings (p. 14-17). */
 function lapse(t) {
@@ -204,7 +216,41 @@ export const lightUp = () => step((t) => { if (t.light > 0) light(t); else { t.l
 function arrive(t, from = '') {
   const now = areaOf(t.at);
   if (now !== areaOf(from)) for (const [k, v] of Object.entries(t.over)) if (v === 'area' && areaOf(k) !== now) delete t.over[k];
+  delete t.sea;
   if (now) t.known[now] = true;
+  else if (book().cities[t.at]) { t.city = t.at; firstVisit(t); }
+}
+const reward = (at) => book().cities[at]?.star || 0;
+/** Stars wait here because of the first visit: the trip began before the app counted them, or you were put here by hand. */
+export const unclaimed = (t = trip()) => (!areaOf(t.at) && !t.seen?.[t.at] ? reward(t.at) : 0);
+export function firstVisit(t) {
+  const n = unclaimed(t);
+  (t.seen ??= { A: true })[t.at] = true;
+  if (n) star(t, n, `First visit to ${placeName(t.at)}`);
+}
+export function star(t, n, why) {
+  t.stars = Math.max(0, (t.stars || 0) + n);
+  note(`${why}: ${n}★`, `${t.stars}★ in all`);
+}
+/** How often the Lord of an area was defeated. */
+export const kills = (n, t = trip()) => t.kills?.[n] ?? (t.lords[n]?.threat ? 1 : 0) + (t.lords[n]?.dead ? 1 : 0);
+/**
+ * Days on a train or a ropeway. Everyone sleeps and eats on board, and
+ * you arrive at the same time of day.
+ */
+export function ride(t, to, days) {
+  const { at } = t;
+  hush = true;
+  try { for (let i = 0; i < days * 2; i++) { t.fed = t.day; pass(t); } } finally { hush = false; }
+  t.at = to; t.met = false; t.fresh = true; t.step = 'move';
+  arrive(t, at);
+}
+/** Everyone died and wakes in a city at noon, `days` later. */
+export function wake(t, at, days) {
+  clear(t);
+  Object.assign(t, { at, day: t.day + days, night: false, step: 'move', lit: false, met: false });
+  for (const c of SW.party()) { c.tired = 0; c.awake = 0; touch(c); }
+  arrive(t, '');
 }
 
 /** Go to a neighboring place. Another area or a city takes the rest of the half-day. */
@@ -278,8 +324,9 @@ export const lordDone = (how) => step((t) => {
   const n = areaOf(t.at);
   const l = lordOf(n, t);
   t.met = false; delete t.plus;
-  if (how === 'won') setLord(t, n, { dead: true });
-  note(how === 'won' ? `The Lord of the ${area(n).n} is defeated` : `Got away from the Lord of the ${area(n).n}`, how === 'won' ? `${l.stars}★` : '');
+  if (how === 'won') { (t.kills ??= {})[n] = kills(n, t) + 1; setLord(t, n, { dead: true }); }
+  note(how === 'won' ? `The Lord of the ${area(n).n} is defeated` : `Got away from the Lord of the ${area(n).n}`, how === 'won' ? l.n : '');
+  if (how === 'won') star(t, l.stars, l.n);
   if (t.step === 'lord') { delete t.stay; lordTurn(t); }
 });
 
@@ -346,14 +393,15 @@ export const explore = () => step((t) => { t.step = 'end'; note(`${placeName(t.a
 
 const slept = (t, c, hours) => { (t.rested ??= {})[c.id] = hours; };
 /** A safe bed. `meal`: food comes with it. */
-export const safeRest = (meal) => step((t) => {
+export const safeRest = (meal) => step((t) => bed(t, meal));
+export function bed(t, meal) {
   for (const c of travelers()) { restWell(c); slept(t, c, 6); }
   if (meal) t.fed = t.day;
   t.step = 'end';
   note(`${placeName(t.at)}: a safe rest`);
-});
-/** A bath takes away one level of Fatigue, once in each half-day (p. 17). */
-export const bathe = () => step((t) => { t.bath = true; for (const c of travelers()) tire(c, -1, 'A bath'); });
+}
+/** A bath takes away a level of Fatigue (or `n`), once in each half-day (p. 17). */
+export function bathe(t, n = 1) { t.bath = true; for (const c of travelers()) tire(c, -n, 'A bath'); }
 
 export const campRow = (t = trip()) => (t.camp ? book().camp[t.camp.row] : null);
 export const cold = (t = trip()) => !!area(areaOf(t.at))?.cold;
@@ -443,6 +491,15 @@ function campAll(t, hoursFor, dream = false) {
 }
 /** End the half-day. */
 export const endPeriod = () => step((t) => lapse(t));
+/** Half a day goes by on board: no light needed, and at night everyone sleeps. */
+export function pass(t) {
+  const { dark } = t;
+  t.dark = true;
+  if (t.night) for (const c of travelers()) { restWell(c); slept(t, c, 6); }
+  lapse(t);
+  if (dark) t.dark = dark; else delete t.dark;
+}
+export function reach(t, to) { const from = t.at; t.at = to; t.fresh = true; t.step = 'move'; arrive(t, from); note(`Arrived in ${placeName(to)}`); }
 
 // ---------- by hand ----------
 export function setSupply(key, n) { trip()[key] = Math.max(0, n); done(); }
@@ -457,6 +514,7 @@ export function setAll(t, { at, day, night, next, marks }) {
     if (m.known) t.known[n] = true; else delete t.known[n];
     if (m.shallow) t.shallow[n] = true; else delete t.shallow[n];
     const l = lordOf(n, t);
+    if (l.dead !== m.dead) (t.kills ??= {})[n] = Math.max(0, kills(n, t) + (m.dead ? 1 : -1));
     if (l.dead !== m.dead || l.at !== m.at) setLord(t, n, { dead: m.dead, at: m.at });
   }
   arrive(t, from);

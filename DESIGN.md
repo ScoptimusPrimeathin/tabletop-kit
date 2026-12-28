@@ -91,6 +91,8 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/views/swbooks.js` | Those switches: the Settings card, the New campaign form, the pop-up, the line under a filtered list |
 | `js/swline.js` | Daemon's Line: the half-day clock, places, Lords, events, camping, food, light, Fatigue, undo |
 | `js/views/swline.js` | Its Travel screen under Quests, and the Fatigue line on the HP card |
+| `js/swcity.js` | Daemon's Line: cities (inn, information, temple, trains), quests, ★ and growing, debts, relics |
+| `js/views/swcity.js` | The city part of the Travel screen, the Quests and ★ card, their pop-ups |
 | `js/people.js`, `js/views/people.js` | Character generator; its lists are in `js/data/people.js` |
 | `js/views/looks.js` | Draws a log line; pop-ups for colors, emojis and choosing people |
 | `js/views/scenes.js` | Scene pop-ups: start, edit/end/send, edit a note, Lonelog symbol reminder |
@@ -109,7 +111,7 @@ Every piece of data is either **global** or **per-campaign**. A new feature MUST
 | Per-campaign | Apothecaria game (`apoPlay`), Sword World characters with their sheets, weapons, checks and failures, and identified monsters (`swPlay`), log, decks, trackers (counters and lists, including Mythic Threads and Characters), dice favourites, Mythic play state (chaos, scene, tracks, keyed scenes), NPC cards, social options (Let's Talk + KC), the dialogue in progress, NPC↔NPC pairs and faction ties (`relations`), factions | `c:<campaignId>` |
 | Per-campaign overrides | Mythic method, chaos variant (`campaign.overrides`, '' = use global) | in `campaigns` |
 | Per-campaign books | Sword World books switched on (`campaign.books`, missing = a campaign from before v0.8.33) | in `campaigns` |
-| Per-campaign travel | Daemon's Line: day, place, Lords, supplies (`swPlay.line`), Fatigue on each character (`tired`, `awake`) | in `c:<id>` |
+| Per-campaign travel | Daemon's Line: day, place, Lords, supplies, quests, ★, debts, relics (`swPlay.line`), Fatigue on each character (`tired`, `awake`) | in `c:<id>` |
 | Per-campaign vault | `campaign.vault` = { name, npcFolder, factionFolder, logMode, logNote, overviewNote, pinned, recent } | in `campaigns` |
 
 In memory, `state.log/decks/trackers/dice` always hold the current campaign; `state.mythic` is global setup and current play
@@ -758,7 +760,19 @@ only after it is rolled, and the scene is read in the book.
 - The step buttons ignore a second tap until the screen is redrawn, because the same button would act on the next step.
 - **Readings of the book:** 24 hours without rest cost a level, then one more every 12 hours. A failed Camping check costs one level in all, so it also restarts those 24 hours. Meria lose a level at
   daybreak and need no rest. A Lord on a path that joins itself further on stays in that loop. Where a square's text and the map disagree, both ways are offered and the button says so.
-- Not here yet: what cities offer (0.8.37), Combat Events and Guardian Fellows (0.8.38).
+- Cities came in 0.8.37. Not here yet: Combat Events and Guardian Fellows (0.8.38).
+
+## v0.8.37 — Daemon's Line: cities, quests and ★
+- **Data (shared):** in `state.sw.line`, new fields on each city and `towns` (prices, the information table, Regional Quests, relics). Header of `js/swcity.js`. With an older
+  private file the city screen only asks for the new one.
+- **Data (per campaign):** in `swPlay.line`: `stars`, `seen`, `kills`, `quests`, `reported`, `paid`, `info`, `relics`, `debt`, `sea`. A trip from 0.8.35 has none of them: `kills()` then counts
+  the Lords marked as defeated, and a city you stand in offers its first-visit ★ with a button.
+- **Money** is paid and earned as lines in each character's ledger, split evenly (`shares()`); who has too little pays what they have. `T.post()` ties those lines to the step, so Undo removes them.
+- **Growing** closes a session on every sheet (`P.endSession`): 200 XP for each ★, the monsters and automatic failures since the last time, one ability growth. It clears the Undo list, because
+  levels may be bought right after.
+- **No spoilers:** a topic shows its page only once someone told you. Quests from scenes are typed in by you; the app doesn't hint that a page has one.
+- **Readings of the book:** on trains and the ropeway everyone sleeps and eats, without using supplies. Reporting pays ★, and they are spent only when there are enough (p. 11). Coming back from the
+  dead sets Fatigue to 0. Train lines are as each city's page lists them, so one of them runs one way only. The ship's voyage is rolled from the book.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.
