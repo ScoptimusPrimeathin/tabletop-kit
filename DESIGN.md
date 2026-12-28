@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.29 (Sword World fights)
+**Version:** 0.8.30 (fight results with their sums)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -82,6 +82,7 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/recall.js`, `js/views/recall.js` | Search, stars, reading view, Story so far, NPC history |
 | `js/swfight.js` | Sword World fights: tokens, turns, reach, attacks, spells, reminders, undo, the log lines, the end |
 | `js/views/swfight.js` | The fight screen, from setup to loot |
+| `js/swloot.js`, `js/views/swloot.js` | Loot from fights: what waits, who took what, into the gear |
 | `js/views/swfavs.js` | Favorites of a Sword World character |
 | `js/people.js`, `js/views/people.js` | Character generator; its lists are in `js/data/people.js` |
 | `js/views/looks.js` | Draws a log line; pop-ups for colors, emojis and choosing people |
@@ -668,6 +669,20 @@ The app does the arithmetic, the player decides what everyone does. There is no 
   A typed line between turns splits the round into "(continued)", so the line stands where it was said. "＋ Add a line here" does the same for an earlier turn (`splitRound`).
 - **Not worked out:** feats that are declared (use the Accuracy and Damage buttons), items, Heritor body sections, spell materials, Sword's Grace, skills without numbers in their heading,
   Fellows, NPCs with numbers, and moving limits (a warning only).
+
+## v0.8.30 — Fight results with their sums, and loot
+- A result in a fight is one short line ("hit, 8 damage, HP 12/20"). Tapping it opens the sums: both checks and the damage, with every die, level, modifier, reminder,
+  Weak Point and Defense by name. The same on the fight screen and in the log (`fightLine` in `views/looks.js`).
+- **Data (per campaign):** `turns[].more = { [line number]: [text, …] }` on a fight's log entry. `lines` stay plain text, so search, copying and older versions work as before;
+  copies have the short lines. Rounds from 0.8.29 have no `more` and show their old text.
+- The parts come from the sheet (`accParts`, `dmgParts`, `stats[].parts`). A number you typed over yourself shows as one part. With the "hide numbers" switch on, a monster that
+  isn't identified shows only its total. `ui.fightSums` remembers what is open.
+- **Enemy range:** `attackReach()` reads it from the attack's name (bow, gun) and the library's skills. Without one the attack is melee, and a small button changes it by hand.
+- **Extra actions:** `token.did` (per campaign, in the fight) counts attacks, spells and other major actions of a turn. `tooMuch()` compares them with one major action plus what
+  feats, monster skills, Haste and body sections allow, and the screen asks "Do it anyway?". It never blocks. Minor actions (⏩) and things only written down don't count.
+- **Loot (per campaign):** `swPlay.loot`, shape at the top of `js/swloot.js`. A won fight adds to it, and "x 2d" is rolled there. The card shows at the end of a fight, on Rolls and
+  above a character's gear while something waits. Giving it to a character makes an item with `sell`, so it sells for its full price. Material cards' kind ("Red A") is in its note.
+  The first time, `loot()` reads the "Loot:" lines of fights already in the log. "Not over yet" takes a fight's loot back, also from the gear.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

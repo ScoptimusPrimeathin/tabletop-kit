@@ -14,7 +14,8 @@
 //     quest      started from a quest, which counts the monsters itself
 //     tokens     [{ id, side, name, area ('pc' | 'front' | 'foe'), pc | mon,
 //                   group, part, main, hp, maxHp, mp, maxMp, shards, dice,
-//                   began, acted, moved, prep, fled, out, fx }]
+//                   began, acted, moved, prep, fled, out, fx,
+//                   did: { attack, cast, other } major actions this turn }]
 //                A character's HP and MP stay on the sheet, nowhere else.
 //                Each section of a monster is a token; group ties them together.
 //     fx         [{ id, name, text, left, by, mod }]: a reminder. left = rounds
@@ -27,7 +28,9 @@
 //
 // In the log a fight is a few entries of kind 'fight':
 //   { fight: id, mark: 'start' | 'end' } or { fight: id, round, cont, turns:
-//   [{ seq, who, lines, hi }] }, where hi are the bits worth a place in the title.
+//   [{ seq, who, lines, hi, more }] }, where hi are the bits worth a place in the
+//   title, and more = { [number of the line]: [the sums behind it] } (v0.8.30;
+//   older fights have the numbers in the line itself).
 // =============================================================
 
 import { state, save, emit } from './state.js';
@@ -40,6 +43,7 @@ import * as M from './swmonsters.js';
 import * as L from './swlibrary.js';
 import * as D from './swdaemon.js';
 import { payMajor } from './swabyss.js';
+import { collect, takeBack, label } from './swloot.js';
 import { endCombat } from './swfield.js';
 
 export const MAX_SIDE = 8;      // tokens a side
@@ -79,13 +83,25 @@ const fxSum = (t, key) => t.fx.reduce((n, x) => n + (x.mod?.[key] || 0), 0);
 /** Fortitude and Willpower rise with Sword Shards (p. 385). */
 const shardBonus = (n) => (n > 15 ? 4 : n > 10 ? 3 : n > 5 ? 2 : n > 0 ? 1 : 0);
 
-/** The Standard Value to defend with, with reminders counted in; null when the book gives none. */
-export function guard(t, kind) {
-  const plus = fxSum(t, kind === 'eva' ? 'eva' : 'res');
-  if (t.pc) { const c = pcOf(t); return c?.build ? B.derive(c.build).stats[kind].value + plus : null; }
+/** What a number is made of: [['Fighter level', 2], …]. */
+const sum = (parts) => parts.reduce((n, [, x]) => n + x, 0);
+const fxParts = (t, key) => t.fx.filter((x) => x.mod?.[key]).map((x) => [x.name, x.mod[key]]);
+/** The parts behind a number of the sheet, or the plain number when they don't add up to it (you changed it yourself). */
+const partsFor = (parts, total, name) => (parts && sum(parts) === total ? parts : [[name, total]]);
+
+/** The Standard Value to defend with, in parts, with reminders counted in; null when the book gives none. */
+function guardParts(t, kind) {
+  const plus = fxParts(t, kind === 'eva' ? 'eva' : 'res');
+  if (t.pc) {
+    const c = pcOf(t);
+    if (!c?.build) return null;
+    const { value, parts } = B.derive(c.build).stats[kind];
+    return [...partsFor(parts, value, RESIST[kind]), ...plus];
+  }
   const base = kind === 'eva' ? partOf(t)?.eva : monOf(t)?.[kind];
-  return base == null ? null : base + plus + (kind === 'eva' ? 0 : shardBonus(t.shards));
+  return base == null ? null : [[RESIST[kind], base], ['Sword Shards', kind === 'eva' ? 0 : shardBonus(t.shards)], ...plus];
 }
+export function guard(t, kind) { const parts = guardParts(t, kind); return parts && sum(parts); }
 export function defense(t) {
   const c = pcOf(t);
   return Math.max(0, (t.pc ? (c?.build ? B.derive(c.build).stats.def.value : 0) : partOf(t)?.def || 0) + fxSum(t, 'def'));
@@ -129,8 +145,8 @@ export function retitle(e) {
   e.body = e.turns.map((t) => `**${t.who || 'Changes'}:** ${t.lines.join('\n')}`).join('\n');
 }
 
-/** Write a line under the turn that is going on. hi: a few words for the round's title. */
-function note(line, hi = '') {
+/** Write a line under the turn that is going on. hi: a few words for the round's title. more: the sums behind the line. */
+function note(line, hi = '', more = null) {
   const f = fight();
   if (f.step !== 'on') return;
   const who = byId(f.turn)?.name || '';
@@ -143,6 +159,7 @@ function note(line, hi = '') {
   let t = e.turns.at(-1);
   if (t?.seq !== f.seq) e.turns.push(t = { seq: f.seq, who, lines: [], hi: [] });
   t.lines.push(line);
+  if (more?.length) (t.more ??= {})[t.lines.length - 1] = more;
   if (hi) t.hi.push(hi);
   retitle(e);
   save('log');
@@ -161,6 +178,7 @@ function cutLog(f, { lines, hi }) {
     e.turns = e.turns.filter((t) => t.seq <= f.seq);
     for (const t of e.turns.filter((x) => x.seq === f.seq)) {
       t.lines = t.lines.slice(0, lines); lines -= t.lines.length;
+      for (const i of Object.keys(t.more || {})) if (+i >= t.lines.length) delete t.more[i];
       t.hi = t.hi.slice(0, hi); hi -= t.hi.length;
     }
     e.turns = e.turns.filter((t) => t.lines.length);
@@ -207,6 +225,7 @@ export function undo() {
   const { hist } = fight();
   const s = hist.pop();
   if (!s) return;
+  if (fight().step === 'end') takeBack(fight().id);
   state.swPlay.fight = { ...s.f, hist };
   for (const x of s.pcs) {
     const c = SW.play().pcs.find((y) => y.id === x.id);
@@ -408,6 +427,7 @@ export function startTurn(id) {
     f.turn = id;
     if (t.began === f.round) return [];
     t.began = f.round;
+    t.did = {};
     if (t.prep) t.prep = 'ready'; // prepared last turn, so now they may leave
     return tick(t);
   });
@@ -481,6 +501,60 @@ const ORDER = { pc: 0, front: 1, foe: 2 };
 const inFront = (side) => alive(side).filter((t) => t.area === 'front').length;
 
 /** Why this token can't move there by the book ('' = it can). p. 125 and 139 */
+// ---------- how much fits in a turn (p. 124–127) ----------
+/** Count a major action. kind: 'attack' | 'cast' | 'other'; anything else (a minor action) is free. */
+function tally(t, kind) { if (['attack', 'cast', 'other'].includes(kind)) { t.did ??= {}; t.did[kind] = (t.did[kind] || 0) + 1; } }
+const WORDS = { two: 2, double: 2, twice: 2, three: 3, triple: 3, four: 4, five: 5 };
+const many = (text, re) => Math.max(1, ...[...text.matchAll(re)].map((m) => +m[1] || WORDS[m[1].toLowerCase()] || 1));
+/**
+ * What this one may do in a turn: { major, attack and cast (for one major action), both (an attack and a spell in one), kick }.
+ * Generous on purpose: anything that could allow more counts, so that a legal turn never gets a warning.
+ */
+function allowance(t) {
+  const f = fight();
+  const first = f.round === 1;
+  let a = { major: 1, attack: 1, cast: 1, both: false, kick: 0 };
+  if (t.pc) {
+    const d = B.derive(pcOf(t).build);
+    const knows = (id) => d.known.some((k) => k.id === id);
+    a = {
+      major: Math.max(1, d.sections.length) + (first && f.first === t.side && knows('fast-action') ? 1 : 0),
+      attack: (knows('dual-wielding') ? 2 : 1) * (knows('chain-attack') ? 2 : 1),
+      cast: knows('double-cast') ? 2 : 1, both: knows('multi-action'), kick: t.moved && knows('flying-kick') ? 1 : 0,
+    };
+  } else {
+    const text = skillsOf(t).map((k) => `${k.name}. ${k.text}`).join('\n');
+    a.major = Math.max(many(text, /\b(\d|two|three|four|double)\s+(?:major\s+)?actions?\b/gi), /additional major action/i.test(text) ? 2 : 1);
+    if (first && /fast action/i.test(text) && f.first === t.side) a.major = Math.max(2, a.major);
+    a.attack = Math.max(
+      many(text, /\b(\d|two|three|four|five|double|triple)\s+(?:[\w-]+\s+){0,2}attacks?\b/gi), many(text, /\battacks?\s+(twice|\d times)/gi),
+      /third attack|continuous attack ii/i.test(text) ? 3 : /second attack|additional (\w+ )?attack|continuous attack|chain attack|attack the same target again|twice/i.test(text) ? 2 : 1);
+    a.cast = many(text, /cast (two|three) spells/gi);
+    a.both = /multi-?\s*action/i.test(text);
+  }
+  if (t.fx.some((x) => /^haste|crash bear/i.test(x.name))) a.major += 1;
+  if (t.fx.some((x) => /giant crab/i.test(x.name))) a.attack = Math.max(2, a.attack);
+  return a;
+}
+/** A warning when this goes over what a turn allows, or ''. kind: see tally, or 'move' | 'full'. */
+export function tooMuch(t, kind) {
+  const did = t.did || {};
+  const before = (did.attack || 0) + (did.cast || 0) + (did.other || 0);
+  if (kind === 'move' || kind === 'full') {
+    if (t.moved) return `${t.name} has already moved this turn.`;
+    return before ? `${t.name} has already taken a major action, and moving comes before that.` : '';
+  }
+  if (!['attack', 'cast', 'other'].includes(kind)) return '';
+  if (t.full) return `${t.name} made a full move, which leaves no major action this turn.`;
+  if (!before) return '';
+  const a = allowance(t);
+  const n = { attack: 0, cast: 0, other: 0, ...did, [kind]: (did[kind] || 0) + 1 };
+  const hits = Math.ceil(Math.max(0, n.attack - a.kick) / a.attack);
+  // Double Cast and Multi-Action are declared once, for one of the major actions.
+  const spells = n.cast - (n.cast > 1 ? a.cast - 1 : 0);
+  const needs = n.other + hits + Math.max(0, spells) - (a.both && hits && spells ? 1 : 0);
+  return needs > a.major ? `${t.name} has already used ${a.major > 1 ? `${a.major} major actions` : 'the major action'} of this turn.` : '';
+}
 export function moveBlock(t, area) {
   if (t.area === area) return 'Already there';
   if (area === other(t.side)) return inFront(other(t.side)) ? 'The enemies in front are in the way' : '';
@@ -497,7 +571,7 @@ export function move(t, area, { full = false } = {}) {
 }
 export function prepare(t) {
   change(() => {
-    t.prep = 'now';
+    t.prep = 'now'; tally(t, 'other');
     addFx(t, { name: 'Withdrawing', text: 'May leave the front next turn', left: 1, by: t.id, mod: { eva: WITHDRAW } });
     note('prepares to withdraw (Evasion −4 until the next turn)');
   });
@@ -537,11 +611,12 @@ export function targets(t, r, everyone = false) {
 // ---------------------------------------------------------------
 // Rolling
 // ---------------------------------------------------------------
-/** A check for anyone: characters roll, monsters use the fixed value unless `dice`. */
-function check(t, sv, mod = 0, dice = !!t.pc) {
-  if (t.pc) return SW.rollCheck(pcOf(t), { sv, mod, kind: 'contest' });
-  if (dice) return SW.judge([rollDie(6), rollDie(6)], { sv, mod, kind: 'contest' });
-  return { dice: null, auto: null, value: Math.max(0, M.fixed(sv) + mod) };
+/** A check for anyone: characters roll, monsters use the fixed value unless `dice`. parts: what is added to the roll. */
+function check(t, parts, dice = !!t.pc) {
+  const sv = sum(parts);
+  if (t.pc) return { ...SW.rollCheck(pcOf(t), { sv, kind: 'contest' }), parts };
+  if (dice) return { ...SW.judge([rollDie(6), rollDie(6)], { sv, kind: 'contest' }), parts };
+  return { dice: null, auto: null, value: Math.max(0, M.fixed(sv)), parts };
 }
 /** Active against passive side (p. 98): a tie goes to the passive side, and so do two automatic successes. */
 export function beats(a, d) {
@@ -551,15 +626,51 @@ export function beats(a, d) {
 }
 const shown = (r) => (r.auto === 'failure' ? 'double 1s' : `${r.value}${r.auto === 'success' ? ' (double 6s)' : ''}`);
 
-/** Defend against a finished check. Returns { hit, text }. */
-function defend(t, a, kind, { mod = 0, dice = t.dice } = {}) {
-  if (a.auto === 'failure') return { hit: false, text: `${shown(a)}, automatic failure` };
-  const sv = guard(t, kind);
-  // Unconscious, or no number in the book: nothing to roll.
-  if (sv == null || (t.pc && down(t))) return { hit: true, text: `${shown(a)}, ${t.pc ? `${t.name} can't defend` : `no ${RESIST[kind]} given`}` };
-  const d = check(t, sv, mod, t.pc ? true : dice);
-  return { hit: beats(a, d), text: `${shown(a)} against ${RESIST[kind]} ${shown(d)}` };
+// ---------- the sums behind a result, for the line you can open ----------
+/** "9 = **9**" says it once. */
+const once = (text) => text.replace(/(\d+) = \*\*\1\*\*/, '**$1**');
+const plus = (parts) => parts.filter(([, n]) => n).map(([name, n]) => `, ${signed(n)} ${name}`).join('');
+/** "[4, 5] = 9, +2 Fighter level = **11**". A monster's own numbers stay out while they're hidden. */
+function sumOf(t, r) {
+  if (r.auto === 'failure') return `[1, 1], automatic failure${t.pc ? `, +${SW.XP_PER_FAIL} XP` : ''}`;
+  const start = !r.dice ? 'fixed 7' : `[${r.dice.join(', ')}] = ${r.dice[0] + r.dice[1]}${r.auto === 'success' ? ', +5 double 6s, automatic success' : ''}`;
+  return statsShown(monOf(t)) ? once(`${start}${plus(r.parts)} = **${r.value}**`) : `${r.dice ? `[${r.dice.join(', ')}], in all ` : ''}**${r.value}**`;
 }
+
+/** Defend against a finished check. label: what the check is. Returns { hit, more }. */
+function defend(t, by, a, kind, label, { mod = 0, dice = t.dice } = {}) {
+  const head = `**${label}:** ${sumOf(by, a)}`;
+  if (a.auto === 'failure') return { hit: false, more: [head] };
+  const parts = guardParts(t, kind);
+  // Unconscious, or no number in the book: nothing to roll.
+  if (!parts || (t.pc && down(t))) return { hit: true, more: [head, t.pc ? `${t.name} can't defend` : `No ${RESIST[kind]} given in the book`] };
+  const d = check(t, [...parts, [BY_HAND, mod]], t.pc ? true : dice);
+  const hit = beats(a, d);
+  return { hit, more: [head, `**${t.name}'s ${RESIST[kind]}:** ${sumOf(t, d)}`, `${shown(a)} against ${shown(d)}: ${kind === 'eva' ? (hit ? 'hit' : 'miss') : hit ? 'not resisted' : 'resisted'}${a.value === d.value && !a.auto && !d.auto ? ' (a tie goes to the defender)' : ''}`] };
+}
+const BY_HAND = 'set by you';
+const badLuck = (a) => (a?.auto === 'failure' ? 'double 1s, ' : '');
+
+/** The dice of a Power roll and what the table gives for them. */
+function tableText({ rolls, table }, power) {
+  const each = rolls.map((x) => {
+    const n = x.dice[0] + x.dice[1];
+    return `[${x.dice.join(', ')}] = ${n}${x.sum > n ? `, +${x.sum - n} Lethal Strike = ${x.sum}` : ''} gives ${x.value}${x.crit ? ', critical, roll again' : ''}`;
+  });
+  return `${each.join('; ')}${rolls.length > 1 ? `; ${table} in all` : ''} (table for Power ${power})`;
+}
+/**
+ * The way from the dice to the damage, in the order of settle().
+ *   dice: text, base: what they gave, extra: parts that are halved with it, bonus: parts that aren't
+ */
+function damageText({ dice, base, extra = [], half = false, bonus = [], def = 0, magic = false }) {
+  const added = base + sum(extra);
+  const n = settle({ base: added, bonus: sum(bonus), half, def });
+  const steps = `${base}${plus(extra)}${half ? `${sum(extra) ? ` = ${added}` : ''}, halved = ${Math.ceil(added / 2)}` : ''}${plus(bonus)}${def ? `, ${signed(-def)} Defense` : ''}`;
+  return [`**Damage dice:** ${dice}`, `**Damage:** ${once(`${steps} = **${n}**`)}${magic ? ' (magic ignores Defense)' : ''}`];
+}
+const healText = (roll, power, extra) => [`**Healing dice:** ${tableText(roll, power)}`, `**Healing:** ${roll.table}${plus(extra)} = **${roll.total}**`];
+const noDamage = (t) => `**Damage dice:** [1, 1], nothing${t.pc ? `, +${SW.XP_PER_FAIL} XP` : ''}`;
 
 /** Take HP away. Returns a text like "7 damage, HP 10/17". */
 function lose(t, n) {
@@ -594,7 +705,6 @@ function pay(t, mp) {
 export function settle({ base, bonus = 0, half = false, def = 0 }) {
   return Math.max(0, (half ? Math.ceil(base / 2) : base) + bonus - def);
 }
-const diceText = (rolls) => rolls.map((x) => `[${x.dice.join(', ')}]${x.crit ? '!' : ''}`).join(' ');
 
 /** Read "2d+3", "2d-1" or "Power 10 + 4" (a monster's spell). null = no damage in it. */
 export function parseDamage(text) {
@@ -604,28 +714,32 @@ export function parseDamage(text) {
   m = s.match(/(\d*)\s*d(?:6)?\s*(?:([+-])\s*(\d+))?/i);
   return m ? { n: +(m[1] || 1), plus: m[3] ? +`${m[2]}${m[3]}` : 0 } : null;
 }
-function foeDamage(d) {
+/** name: what the fixed part is called. Returns { dice, base, extra } for damageText. */
+function foeDamage(d, name) {
   if (d.power != null) {
     const row = SW.powerRow(d.power);
     if (!row) throw new Error(`Add the numbers for Power ${d.power} first.`);
     const r = SW.damage({ row, crit: null, extra: d.plus });
-    return { base: r.total, text: `${diceText(r.rolls)} Power ${d.power}` };
+    if (r.fumble) return { fumble: true };
+    return { base: r.table, dice: tableText(r, d.power), extra: [['Magic Power', d.plus]] };
   }
   const dice = Array.from({ length: d.n }, () => rollDie(6));
-  return { base: Math.max(0, dice.reduce((a, x) => a + x, 0) + d.plus), text: `[${dice.join(', ')}]${d.plus ? signed(d.plus) : ''}` };
+  const base = dice.reduce((a, x) => a + x, 0);
+  return { base, dice: `[${dice.join(', ')}] = ${base}`, extra: [[name, Math.max(-base, d.plus)]] };
 }
 
 /** One target after another, with the result for the screen. */
 function resolve(t, name, list, one) {
-  const lines = []; const hits = [];
+  const lines = []; const hits = []; const more = [];
   for (const x of list) {
     const r = one(x);
     const on = r.on || x.name; // a stray shot hits someone else
     lines.push(`${on}: ${r.text}`);
+    more.push(r.more || []);
     if (r.hi) hits.push(r.hi);
-    note(`${name} on ${on}: ${r.text}`, r.hi);
+    note(`${name} on ${on}: ${r.text}`, r.hi, r.more);
   }
-  return { who: t.name, name, lines, hi: hits };
+  return { who: t.name, name, lines, more, hi: hits };
 }
 
 /**
@@ -639,52 +753,65 @@ export function attack(t, w, r, target, o = {}) {
   if (o.mp && !(P.vitals(c.build).mp >= o.mp)) throw new Error('Not enough MP');
   return change(() => {
     pay(t, o.mp);
+    tally(t, 'attack');
     const aim = !o.safe && strays(t, target, r) ? strayTo(target.area) : target;
     const weak = weakBonus(aim, { magic: w.magic, type: o.type });
+    const from = attackParts(c, w);
     return resolve(t, o.name || w.name, [aim], (x) => {
-      const stray = x === target ? '' : `the shot strays from ${target.name}. `;
-      const a = check(t, w.acc, (o.acc || 0) + weak.acc + fxSum(t, 'acc'));
+      const stray = x === target ? '' : `the shot strays from ${target.name}: `;
+      const a = check(t, [...from.acc, ['Weak Point', weak.acc], ...fxParts(t, 'acc'), [BY_HAND, o.acc || 0]]);
       if (w.hpCost) { payMajor(c.build, w.hpCost, a.dice, a.auto === 'failure'); B.touch(c); }
-      const d = defend(x, a, 'eva', { mod: o.their || 0, dice: o.theirDice ?? x.dice });
-      if (!d.hit) return { on: x.name, text: `${stray}${d.text}, miss` };
-      const bonus = (o.dmg || 0) + weak.dmg + fxSum(t, 'dmg');
+      const d = defend(x, t, a, 'eva', 'To hit', { mod: o.their || 0, dice: o.theirDice ?? x.dice });
+      if (!d.hit) return { on: x.name, text: `${stray}${badLuck(a)}miss`, more: d.more };
+      const bonus = [['Weak Point', weak.dmg], ...fxParts(t, 'dmg'), [BY_HAND, o.dmg || 0]];
       const def = defense(x);
-      const roll = SW.rollDamage(c, w, { bonus, defense: def, critMod: o.crit || 0, lethal: !!o.lethal, power });
-      if (roll.fumble) return { on: x.name, text: `${stray}${d.text}, hit, but double 1s: no damage` };
-      const crits = roll.rolls.filter((y) => y.crit).length;
+      const roll = SW.rollDamage(c, w, { bonus: sum(bonus), defense: def, critMod: o.crit || 0, lethal: !!o.lethal, power });
+      if (roll.fumble) return { on: x.name, text: `${stray}hit, but double 1s: no damage`, more: [...d.more, noDamage(t)] };
+      const crit = roll.rolls.some((y) => y.crit);
       const l = lose(x, roll.applied);
-      return { on: x.name, text: `${stray}${d.text}, hit. ${diceText(roll.rolls)} ${roll.total}${w.magic || !def ? '' : ` − ${def}`}${crits ? `, critical${crits > 1 ? ` ×${crits}` : ''}` : ''}: ${l.text}`, hi: crits && l.hi ? `${l.hi} (critical)` : l.hi };
+      return {
+        on: x.name, text: `${stray}${crit ? 'critical hit' : 'hit'}, ${l.text}`, hi: crit && l.hi ? `${l.hi} (critical)` : l.hi,
+        more: [...d.more, ...damageText({ dice: tableText(roll, power), base: roll.table, extra: from.dmg, bonus, def: w.magic ? 0 : def, magic: w.magic })],
+      };
     });
   });
+}
+/** Where a weapon's Accuracy and Extra Damage come from, as on the sheet. */
+function attackParts(c, w) {
+  const d = B.derive(c.build);
+  const a = [...d.attacks, ...d.sections.flatMap((x) => x.attacks)].find((x) => `s-${x.key}` === w.id);
+  return { acc: partsFor(a?.accParts, w.acc, w.name), dmg: partsFor(a?.dmgParts, w.extra, w.name) };
 }
 
 /**
  * Something with a success value of its own against one or more targets: a
  * monster's attack, skill or spell.
- *   act: { name, sv, kind ('eva' | 'fort' | 'will' | ''), half, damage (see parseDamage), magic, mp, left, effect }
+ *   act: { name, sv, kind ('eva' | 'fort' | 'will' | ''), half, damage (see parseDamage), magic, mp, left, effect, does (see tally) }
  */
 export function strike(t, act, r, list, o = {}) {
   const parsed = parseDamage(act.damage);
   if (parsed?.power != null && !SW.powerRow(parsed.power)) throw new Error(`Add the numbers for Power ${parsed.power} first (Rolls, at the bottom).`);
   if (act.damage && !parsed) throw new Error('Write the damage like 2d+3 or Power 10+4');
   return change(() => {
-    pay(t, act.mp);
-    const a = act.kind ? check(t, act.sv || 0, (o.acc || 0) + (act.kind === 'eva' ? fxSum(t, 'acc') : 0), o.dice ?? t.dice) : null;
+    pay(t, act.mp); tally(t, act.does);
+    const own = parsed?.power != null ? 'Magic Power' : act.name;
+    const a = act.kind ? check(t, [[own, act.sv || 0], ...(act.kind === 'eva' ? fxParts(t, 'acc') : []), [BY_HAND, o.acc || 0]], o.dice ?? t.dice) : null;
     const hitBy = [];
     const out = resolve(t, act.name, list, (target) => {
       const x = !o.safe && list.length === 1 && strays(t, target, r) ? strayTo(target.area) : target;
-      const stray = x === target ? '' : `the shot strays from ${target.name}. `;
-      const d = a ? defend(x, a, act.kind, { mod: o.their || 0 }) : { hit: true, text: '' };
+      const stray = x === target ? '' : `the shot strays from ${target.name}: `;
+      const d = a ? defend(x, t, a, act.kind, act.kind === 'eva' ? 'To hit' : own === act.name ? act.name : 'Casting', { mod: o.their || 0 }) : { hit: true, more: [] };
       const failed = !d.hit && (!act.half || !parsed || a?.auto === 'failure');
-      if (failed) return { on: x.name, text: `${stray}${d.text}, ${act.kind === 'eva' ? 'miss' : 'no effect'}` };
+      if (failed) return { on: x.name, text: `${stray}${badLuck(a)}${act.kind === 'eva' ? 'miss' : a?.auto === 'failure' ? 'no effect' : 'resisted'}`, more: d.more };
       if (d.hit) hitBy.push(x);
-      const how = a ? `${d.text}, ${d.hit ? 'hit' : 'half'}. ` : '';
-      if (!parsed) return { on: x.name, text: `${stray}${how}${act.effect || 'it works'}`, hi: `${act.name} on ${x.name}` };
-      const roll = foeDamage(parsed);
+      const how = `${stray}${!d.hit ? 'half, ' : act.kind === 'eva' ? 'hit, ' : ''}`;
+      if (!parsed) return { on: x.name, text: `${how}${act.effect || 'it works'}`, more: d.more, hi: `${act.name} on ${x.name}` };
+      const roll = foeDamage(parsed, act.name);
+      if (roll.fumble) return { on: x.name, text: `${stray}double 1s: no damage`, more: [...d.more, noDamage(t)] };
       const def = act.magic ? 0 : defense(x);
-      const n = settle({ base: roll.base, bonus: (o.dmg || 0) + (act.kind === 'eva' ? fxSum(t, 'dmg') : 0), half: !d.hit, def });
-      const l = lose(x, n);
-      return { on: x.name, text: `${stray}${how}${roll.text}${def ? ` − ${def}` : ''}: ${l.text}`, hi: l.hi };
+      const bonus = [...(act.kind === 'eva' ? fxParts(t, 'dmg') : []), [BY_HAND, o.dmg || 0]];
+      const l = lose(x, settle({ base: roll.base + sum(roll.extra), bonus: sum(bonus), half: !d.hit, def }));
+      return { on: x.name, text: `${how}${l.text}`, hi: l.hi, more: [...d.more, ...damageText({ ...roll, half: !d.hit, bonus, def, magic: !!act.magic })] };
     });
     if (act.left !== undefined && hitBy.length) hitBy.forEach((x) => addFx(x, { name: act.name, text: act.effect || '', left: act.left, by: t.id }));
     return out;
@@ -718,6 +845,8 @@ export function spread(e) {
   return { area, max: area ? (n ? +n[1] : 99) : 1, many: !area, multi: !area && /\bX\s*$/.test(s) };
 }
 
+/** A spell marked ⏩ is a minor action (p. 127). */
+export const spellTakes = (e) => (/⏩/.test(e.mark || '') ? '' : 'cast');
 /** A character casts a spell. o: { acc, dmg, roll (index into rolls), mp, safe } */
 export function cast(t, e, r, list, o = {}) {
   const c = pcOf(t);
@@ -729,41 +858,50 @@ export function cast(t, e, r, list, o = {}) {
   if (x && !SW.powerRow(x.power)) throw new Error(`Add the numbers for Power ${x.power} first (Rolls, at the bottom).`);
   return change(() => {
     pay(t, o.mp);
+    tally(t, spellTakes(e));
     note(`casts ${e.name}${o.mp ? ` (${o.mp} MP)` : ''}`);
-    const a = check(t, can.cast, o.acc || 0);
-    if (a.auto === 'failure') { note('Double 1s: the spell fails'); return { who: t.name, name: e.name, lines: ['Double 1s: the spell fails'], hi: [] }; }
+    const magic = partsFor(B.derive(c.build).stats[can.key]?.parts, can.power, 'Magic Power');
+    const a = check(t, [...partsFor([...magic, ...(can.castParts || [])], can.cast, 'Magic Power'), [BY_HAND, o.acc || 0]]);
+    if (a.auto === 'failure') {
+      const more = [`**Casting:** ${sumOf(t, a)}`];
+      note('Double 1s: the spell fails', '', more);
+      return { who: t.name, name: e.name, lines: ['Double 1s: the spell fails'], more: [more], hi: [] };
+    }
     D.afterSpell(c.build, e);
     const stay = lasts(e);
     const hitBy = [];
     const out = resolve(t, e.name, list, (target) => {
       const y = !o.safe && list.length === 1 && /shot/i.test(r.form) && strays(t, target, r) ? strayTo(target.area) : target;
-      const stray = y === target ? '' : `the shot strays from ${target.name}. `;
+      const stray = y === target ? '' : `the shot strays from ${target.name}: `;
       const kind = resists(e, t, y);
-      const d = kind ? defend(y, a, kind, { dice: o.theirDice ?? y.dice }) : { hit: true, text: '' };
+      const d = kind ? defend(y, t, a, kind, 'Casting', { dice: o.theirDice ?? y.dice }) : { hit: true, more: [`**Casting:** ${sumOf(t, a)}, nothing to resist`] };
       const half = !d.hit && /half/i.test(e.res || '');
-      if (!d.hit && !(half && (x || e.table))) return { on: y.name, text: `${stray}${d.text}, resisted` };
+      if (!d.hit && !(half && (x || e.table))) return { on: y.name, text: `${stray}resisted`, more: d.more };
       if (d.hit) hitBy.push(y);
-      const how = `${stray}${d.text ? `${d.text}, ${d.hit ? 'not resisted' : 'half'}. ` : ''}`;
+      const how = `${stray}${d.hit ? '' : 'half, '}`;
       if (x && heals(e, x)) {
         const roll = SW.damage({ row: SW.powerRow(x.power), crit: null, extra: can.power, bonus: o.dmg || 0 });
-        if (roll.fumble) { SW.changeFails(c, 1); return { on: y.name, text: `${how}double 1s: no healing` }; }
+        if (roll.fumble) { SW.changeFails(c, 1); return { on: y.name, text: `${how}double 1s: no healing`, more: [...d.more, noDamage(t).replace('Damage', 'Healing')] }; }
         const text = gain(y, roll.total);
-        return { on: y.name, text: `${how}${diceText(roll.rolls)}: ${text}`, hi: `${y.name} +${roll.total} HP` };
+        return { on: y.name, text: `${how}${text}`, hi: `${y.name} +${roll.total} HP`, more: [...d.more, ...healText(roll, x.power, [...magic, [BY_HAND, o.dmg || 0]])] };
       }
-      if (!x && !e.table) return { on: y.name, text: `${how}${e.sum || 'it works'}`, hi: `${e.name} on ${y.name}` };
-      let base; let text; let crits = 0;
+      if (!x && !e.table) return { on: y.name, text: `${how}${e.sum || 'it works'}`, hi: `${e.name} on ${y.name}`, more: d.more };
+      let base; let text; let crit = false;
       if (x) {
         const roll = SW.damage({ row: SW.powerRow(x.power), crit: d.hit ? SW.finalCrit(critOf(x)) : null, extra: can.power });
-        if (roll.fumble) { SW.changeFails(c, 1); return { on: y.name, text: `${how}double 1s: no damage` }; }
-        base = roll.total; crits = roll.rolls.filter((z) => z.crit).length; text = `${diceText(roll.rolls)} ${roll.total}`;
+        if (roll.fumble) { SW.changeFails(c, 1); return { on: y.name, text: `${how}double 1s: no damage`, more: [...d.more, noDamage(t)] }; }
+        base = roll.table; crit = roll.rolls.some((z) => z.crit); text = tableText(roll, x.power);
       } else {
         const dice = [rollDie(6), rollDie(6)];
-        base = e.table.find(([to]) => dice[0] + dice[1] <= to)[1] + can.power; text = `[${dice.join(', ')}] ${base}`;
+        base = e.table.find(([to]) => dice[0] + dice[1] <= to)[1]; text = `[${dice.join(', ')}] = ${dice[0] + dice[1]} gives ${base} (the spell's own table)`;
       }
       const def = e.table ? defense(y) : 0;
-      const bonus = (o.dmg || 0) + weakBonus(y, { magic: !e.table, type: e.type }).dmg;
-      const l = lose(y, settle({ base, bonus, half: !d.hit, def }));
-      return { on: y.name, text: `${how}${text}${bonus ? ` ${signed(bonus)}` : ''}${def ? ` − ${def}` : ''}${crits ? `, critical${crits > 1 ? ` ×${crits}` : ''}` : ''}: ${l.text}`, hi: crits && l.hi ? `${l.hi} (critical)` : l.hi };
+      const bonus = [['Weak Point', weakBonus(y, { magic: !e.table, type: e.type }).dmg], [BY_HAND, o.dmg || 0]];
+      const l = lose(y, settle({ base: base + can.power, bonus: sum(bonus), half: !d.hit, def }));
+      return {
+        on: y.name, text: `${how}${crit ? 'critical, ' : ''}${l.text}`, hi: crit && l.hi ? `${l.hi} (critical)` : l.hi,
+        more: [...d.more, ...damageText({ dice: text, base, extra: magic, half: !d.hit, bonus, def, magic: !e.table })],
+      };
     });
     if (stay !== undefined) hitBy.filter((y) => !down(y)).forEach((y) => addFx(y, { name: e.name, text: e.sum || '', left: stay, by: t.id }));
     B.touch(c);
@@ -778,11 +916,11 @@ export function shootHeal(t, w, e, target, o = {}) {
   if (!SW.powerRow(x.power)) throw new Error(`Add the numbers for Power ${x.power} first (Rolls, at the bottom).`);
   if (o.mp && !(P.vitals(c.build).mp >= o.mp)) throw new Error('Not enough MP');
   return change(() => {
-    pay(t, o.mp);
+    pay(t, o.mp); tally(t, 'attack');
     return resolve(t, e.name, [target], (y) => {
       const roll = SW.damage({ row: SW.powerRow(x.power), crit: null, extra: w.extra, bonus: o.dmg || 0 });
-      if (roll.fumble) { SW.changeFails(c, 1); return { text: 'double 1s: no healing' }; }
-      return { text: `${diceText(roll.rolls)}: ${gain(y, roll.total)}`, hi: `${y.name} +${roll.total} HP` };
+      if (roll.fumble) { SW.changeFails(c, 1); return { text: 'double 1s: no healing', more: [noDamage(t).replace('Damage', 'Healing')] }; }
+      return { text: gain(y, roll.total), hi: `${y.name} +${roll.total} HP`, more: healText(roll, x.power, [...attackParts(c, w).dmg, [BY_HAND, o.dmg || 0]]) };
     });
   });
 }
@@ -872,12 +1010,37 @@ export function skillsOf(t) {
     return {
       name: h[1], text: s.text,
       act: {
-        name: h[1], sv: +h[2], kind: { e: 'eva', f: 'fort', w: 'will' }[h[3][0].toLowerCase()], half: /half/i.test(h[4]),
+        name: h[1], does: /^[^\p{L}\d]*►/u.test(s.head) ? 'other' : '', sv: +h[2], kind: { e: 'eva', f: 'fort', w: 'will' }[h[3][0].toLowerCase()], half: /half/i.test(h[4]),
         damage: dmg ? dmg[1].replace(/\s/g, '') : '', magic: !/physical damage/i.test(s.text), ...(left ? { left: +left[1], effect: '' } : {}),
         range: s.text.match(/range[^:]*:\s*["“]?([^”"]+)/i)?.[1] || '',
       },
     };
   });
+}
+const SHOOTS = /\b(bow|crossbow|gun|cannon|battery|javelin)\b(?! for playing)/i;
+/**
+ * How far this section's normal attack goes, from the skills in the library:
+ * 0 = melee only, or the areas away. only: it can't be used in melee (a bow, a gun).
+ */
+export function attackReach(t) {
+  const name = partOf(t)?.attack || '';
+  const only = SHOOTS.test(name);
+  const word = name.toLowerCase().replace(/(es|s)$/, '');
+  let far = 0;
+  for (const k of skillsOf(t)) {
+    if (k.act || k.magic) continue;
+    const text = `${k.name}. ${k.text}`;
+    // Which sentence is about this attack? "The Machine Gun is …", "Tail attacks can …", "makes a Shooting Attack with a bow".
+    for (const line of text.split(/\.\s+(?=[A-Z])/)) {
+      const range = line.match(/range(?:\/area)?:?\s*["“”]?\s*([12])\s*\(/i);
+      if (!range || /\d+d\b/i.test(line)) continue;
+      const own = word && !/^(none|weapon)$/.test(word) && line.toLowerCase().includes(word) && (/attack|gun weapon/i.test(line));
+      const shot = /^weapon$/.test(word) && /(shooting|thrown|throwing) attack/i.test(line);
+      const any = name && !/^none$/i.test(name) && /\branged attack (with|using|on)\b|melee attacks? (with|that)\b|all attacks are/i.test(line);
+      if (own || shot || any) far = Math.max(far, +range[1]);
+    }
+  }
+  return { far: far || (only ? 2 : 0), only };
 }
 /** Classes behind "Truespeech Magic, Spiritualism Magic". */
 const castersOf = (text) => (B.book()?.classes || []).filter((c) => c.magic && text.toLowerCase().includes(c.magic.replace(/ magic$/i, '').toLowerCase())).map((c) => c.name);
@@ -886,7 +1049,7 @@ export function foeSpells({ cls, level, power }) {
   return (L.library()?.entries || []).filter((e) => e.kind === 'spell' && cls.includes(e.cls) && e.lvl <= level && !e.npc && e.rolls?.some((x) => critOf(x) != null) && !/bullet/i.test(e.tar || ''))
     .map((e) => {
       const x = e.rolls.find((y) => critOf(y) != null);
-      return { e, act: { name: e.name, sv: power, kind: resistOf(e), half: /half/i.test(e.res || ''), damage: `Power ${x.power}+${power}`, magic: true, mp: L.mpCost(e) || 0, range: e.range || '' } };
+      return { e, act: { name: e.name, sv: power, kind: resistOf(e), half: /half/i.test(e.res || ''), damage: `Power ${x.power}+${power}`, magic: true, mp: L.mpCost(e) || 0, range: e.range || '', does: spellTakes(e) } };
     }).sort((a, b) => a.e.lvl - b.e.lvl);
 }
 const resistOf = (e) => (/can.t|n\/a|optional/i.test(e.res || '') ? '' : /^fort/i.test(e.res || '') ? 'fort' : 'will');
@@ -908,7 +1071,7 @@ export function rollLoot(m, times, bonus = 0) {
       out.push(row ? row[1] : `? (rolled ${n})`);
     }
   }
-  return out.filter((x) => !/^nothing$/i.test(x));
+  return out.filter((x) => !/^(nothing|none)\.?$/i.test(x));
 }
 
 /**
@@ -936,7 +1099,7 @@ export function finish(how, lootBonus = 0) {
     // Sword Shards belong to the party, so they are counted once.
     const one = pcOf(sideOf('pc')[0] || {});
     if (shards && !f.quest && one) one.won.shards += shards;
-    const items = loot.flatMap((x) => x.items);
+    const items = collect(f.id, loot).map((x) => `${label(x)}${x.worth == null ? '' : ` (${x.worth.toLocaleString('en-US')}G/${x.kind || '-'})`}`);
     const e = addLog('fight', `${{ won: 'Fight won', lost: 'Fight lost', fled: 'Got away from the fight', other: 'Fight over' }[how]} after ${f.round} round${f.round === 1 ? '' : 's'}`,
       [left.join('\n'), `${f.over.xp} XP for each character${shards ? `, ${shards} Sword Shard${shards === 1 ? '' : 's'}` : ''}`, items.length ? `Loot: ${items.join(', ')}` : ''].filter(Boolean).join('\n'));
     Object.assign(e, { fight: f.id, mark: 'end' });

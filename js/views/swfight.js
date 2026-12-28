@@ -11,6 +11,8 @@
 
 import { state, ui, save, emit } from '../state.js';
 import { esc, richText, toast, sheet, closeSheet, askConfirm } from '../ui.js';
+import { fightLine } from './looks.js';
+import { lootCard } from './swloot.js';
 import * as SW from '../swordworld.js';
 import * as B from '../swbuilder.js';
 import * as M from '../swmonsters.js';
@@ -138,7 +140,7 @@ function reminders() {
 function lastResult() {
   const r = ui.sfLast;
   if (!r || r.fight !== F.fight().id) return '';
-  return `<section class="card sf-result" aria-live="polite"><b>${esc(r.who)}: ${esc(r.name)}</b>${r.lines.map((l) => `<div>${richText(l)}</div>`).join('')}</section>`;
+  return `<section class="card sf-result" aria-live="polite"><b>${esc(r.who)}: ${esc(r.name)}</b>${r.lines.map((l, i) => fightLine(l, r.more?.[i], `last:${i}`)).join('')}</section>`;
 }
 
 /** On a wide screen the log and its text box are beside the fight already. */
@@ -203,11 +205,27 @@ function chosen(t, s) {
     const power = w.power ?? bullet?.rolls[0].power ?? w.lastPower;
     return { name: w.name, w, r: weaponReach(c, w), max: 1, bullet, list, power, mp: bullet ? L.mpCost(bullet) || 0 : 0, magic: w.magic, heals: bullet && F.heals(bullet, bullet.rolls[0]), type: bullet?.type || '' };
   }
-  if (s.act === 'attack') { const p = F.partOf(t) || {}; return { name: p.attack || 'Attack', r: { n: s.far ?? 0 }, max: 1, act: { name: p.attack || 'Attack', sv: p.acc ?? 0, kind: 'eva', damage: p.dmg == null ? '2d' : `2d${p.dmg ? signed(p.dmg) : ''}` } }; }
+  if (s.act === 'attack') { const p = F.partOf(t) || {}; return { name: p.attack || 'Attack', r: { n: farOf(t, s) }, max: 1, act: { name: p.attack || 'Attack', does: 'attack', sv: p.acc ?? 0, kind: 'eva', damage: p.dmg == null ? '2d' : `2d${p.dmg ? signed(p.dmg) : ''}` } }; }
   if (s.act === 'spell' && t.pc) { const e = spellById(s.key); return e ? { name: e.name, e, r: F.reach(e.range), ...F.spread(e), mp: L.mpCost(e), magic: !e.table, type: e.type || '' } : null; }
   if (s.act === 'spell') { const x = F.foeSpells(F.skillsOf(t)[s.skill].magic).find((y) => y.e.id === s.key); return x ? { name: x.e.name, e: x.e, act: x.act, r: F.reach(x.act.range), ...F.spread(x.e), mp: x.act.mp } : null; }
   if (s.act === 'skill' && s.form) return { name: s.form.name, r: F.reach(s.form.range), max: s.form.area ? 99 : 1, area: !!s.form.area, act: s.form, mp: num(s.form.mp) };
   return null;
+}
+
+/** How far the enemy's attack goes now: chosen, or what fits where it stands. */
+function farOf(t, s) {
+  if (s.far != null) return s.far;
+  const { far, only } = F.attackReach(t);
+  return only || t.area !== 'front' ? far : 0;
+}
+/** Melee and range only show as a choice when the library gives the attack a range. By hand is always possible. */
+function farChoice(t, s) {
+  const { far, only } = F.attackReach(t);
+  const now = farOf(t, s);
+  const all = s.anyFar || (now && now !== far) || (!now && only);
+  const list = [[0, 'Melee'], [1, 'Range 1'], [2, 'Range 2']].filter(([n]) => all || n === far || (n === 0 && !only));
+  if (list.length === 1 && !far) return btn('sfAnyFar', 'Melee · change', 'aria-label="Melee. Change how far it goes"', 'ghost small');
+  return `<div class="chip-row">${list.map(([n, l]) => btn('sfFar', l, `data-id="${n}" aria-pressed="${now === n}"`, now === n ? 'primary' : '')).join('')}${all ? '' : btn('sfAnyFar', 'Other range', '', 'ghost small')}</div>`;
 }
 
 const several = (s, x) => x.multi || (x.many && s.multi);
@@ -259,7 +277,7 @@ function attackPanel(t, s) {
   const x = chosen(t, s);
   if (!t.pc) {
     return `<p class="small">${esc(x.name)} · Accuracy ${F.statsShown(F.monOf(t)) ? `${signed(x.act.sv)} (${M.fixed(x.act.sv)})` : '?'} · ${esc(x.act.damage)}</p>
-      <div class="chip-row">${[['0', 'Melee'], ['1', 'Range 1'], ['2', 'Range 2']].map(([n, l]) => btn('sfFar', l, `data-id="${n}"`, String(s.far ?? 0) === n ? 'primary' : '')).join('')}</div>${aim(t, s, x)}`;
+      ${farChoice(t, s)}${aim(t, s, x)}`;
   }
   const c = F.pcOf(t);
   return `<div class="chip-row">${weapons(t).map((w) => btn('sfKey', `${esc(w.name)} <span class="muted small">${signed(w.acc)}</span>`, `data-id="${esc(w.id)}" aria-pressed="${s.key === w.id}"`, s.key === w.id ? 'primary' : '')).join('') || `<span class="muted small">${esc(c.name)} has no weapon ready.</span>`}</div>
@@ -325,12 +343,12 @@ function otherPanel() {
 // ---------- the end ----------
 function ending() {
   const f = F.fight(); const o = f.over;
-  const items = o.loot.filter((x) => x.items.length);
   return `<section class="card"><h3>${{ won: '🏆 You won', lost: 'You lost', fled: 'You got away', other: 'The fight is over' }[o.how]} after ${plural(o.rounds, 'round')}</h3>
     ${o.left.map((x) => `<p class="small">${esc(x)}</p>`).join('')}
     <p><b>${o.xp} XP</b> for each character${o.shards ? ` and <b>${plural(o.shards, 'Sword Shard')}</b>` : ''}</p>
     <p class="muted small">${f.quest ? 'The quest already counts these monsters. Tap "We won" there.' : 'Monster levels and shards wait for you in End of session, on the character\'s sheet.'}</p>
-    ${items.length ? `<h4>Loot</h4>${items.map((x) => `<p class="small"><b>${esc(x.name)}:</b> ${esc(x.items.join(', '))}</p>`).join('')}<p class="muted small">Add what you keep to a character's gear.</p>` : ''}</section>
+</section>
+  ${o.how === 'won' ? lootCard({ always: true }) : ''}
   <div class="row spread"><button data-act="sfUndo">↶ Not over yet</button><button class="primary" data-act="sfClose">${f.quest ? 'Back to the quest' : 'Close'} ›</button></div>`;
 }
 
@@ -428,7 +446,7 @@ function openFx(ids, by) {
 // ---------------------------------------------------------------
 // Taps
 // ---------------------------------------------------------------
-const show = (r) => { if (r) { ui.sfLast = { ...r, fight: F.fight().id }; emit(); toPanel(); } };
+const show = (r) => { if (r) { for (const k of ui.fightSums || []) if (k.startsWith('last:')) ui.fightSums.delete(k); ui.sfLast = { ...r, fight: F.fight().id }; emit(); toPanel(); } };
 /** On a phone the panel is under the field: bring it on screen. */
 function toPanel() {
   requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -472,12 +490,16 @@ function suggest(t, s) {
 const shuffled = (list) => list.map((x) => [crypto.getRandomValues(new Uint32Array(1))[0], x]).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
 const now = () => F.byId(F.fight()?.turn);
 
-function rollIt() {
+/** Going over what a turn allows only takes a yes. */
+const goAhead = async (t, kind) => { const why = F.tooMuch(t, kind); return !why || askConfirm(`${why} If a feat, a skill or your own ruling allows it, go ahead.`, 'Do it anyway'); };
+
+async function rollIt() {
   const t = now(); const s = pickState(t); const x = chosen(t, s);
   const list = x.max === 0 ? [t] : s.pick.map(F.byId).filter((y) => reachable(t, s, x).includes(y));
   if (x.max && list.length > x.max && !x.many) { toast(`Up to ${plural(x.max, 'target')}`); return; }
   const mp = s.mp ?? (x.mp || 0) * (x.many ? list.length : 1);
   const o = { acc: s.acc, dmg: s.dmg, safe: s.safe, mp };
+  if (!await goAhead(t, x.w ? 'attack' : t.pc ? F.spellTakes(x.e) : x.act.does)) return;
   const r = attempt(() => {
     if (t.pc && x.w) {
       if (x.heals) return F.shootHeal(t, x.w, x.bullet, list[0], o);
@@ -533,6 +555,7 @@ export const actions = {
   sfAct: (el) => { const t = now(); const s = pickState(t); if (s.act === el.dataset.id && !s.form) { s.act = ''; emit(); } else choose(t, el.dataset.id); },
   sfKey: (el) => { const t = now(); const s = pickState(t); Object.assign(s, { key: el.dataset.id, bullet: null, mp: null, roll: 0 }); suggest(t, s); emit(); },
   sfBullet: (el) => { const t = now(); const s = pickState(t); s.bullet = el.dataset.id; s.mp = null; suggest(t, s); emit(); },
+  sfAnyFar: () => { pickState(now()).anyFar = true; emit(); },
   sfFar: (el) => { const t = now(); const s = pickState(t); s.far = +el.dataset.id; suggest(t, s); emit(); },
   sfPick: (el) => {
     const t = now(); const s = pickState(t); const { id, many } = el.dataset;
@@ -565,8 +588,8 @@ export const actions = {
     emit();
   },
   sfUse: (el) => { F.write(`uses ${F.skillsOf(now())[+el.dataset.i].name}`); toast('Written in the log'); },
-  sfMove: (el) => { const t = now(); F.move(t, el.dataset.id, { full: !!el.dataset.full }); const s = pickState(t); s.act = ''; s.went = true; emit(); },
-  sfPrep: () => { F.prepare(now()); ui.sf.act = ''; emit(); },
+  sfMove: async (el) => { const t = now(); if (!await goAhead(t, el.dataset.full ? 'full' : 'move')) return; F.move(t, el.dataset.id, { full: !!el.dataset.full }); const s = pickState(t); s.act = ''; s.went = true; emit(); },
+  sfPrep: async () => { if (!await goAhead(now(), 'other')) return; F.prepare(now()); ui.sf.act = ''; emit(); },
   sfFx: () => openFx([...ui.sf.pick], now().id),
   sfNote: () => { const text = (ui.drafts.sfOther || '').trim(); if (!text) return; F.write(text); ui.drafts.sfOther = ''; ui.sf.act = ''; emit(); },
 };

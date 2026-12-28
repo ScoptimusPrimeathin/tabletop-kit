@@ -627,6 +627,9 @@ input[data-draft="logFind"] { margin-bottom: 8px; }
 .log-turns { margin-top: 6px; }
 .log-turn { border-top: 1px dashed var(--line); padding: 6px 0; font-size: 0.85rem; overflow-wrap: anywhere; }
 .log-turn .chip { margin-top: 4px; font-size: 0.78rem; }
+/* A fight result that opens to its sums (v0.8.30) */
+.fight-line { display: block; width: 100%; min-height: 36px; padding: 6px 0; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; }
+.fight-sums { margin: 0 0 8px; padding: 2px 0 2px 10px; border-left: 2px solid var(--line); font-size: 0.85rem; line-height: 1.5; overflow-wrap: anywhere; }
 .sf-enter { margin: 0 0 12px; }
 .sf-steps { margin: 0 0 8px; }
 .sf-list { max-height: 45vh; overflow-y: auto; }
