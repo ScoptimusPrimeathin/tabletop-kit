@@ -122,7 +122,7 @@ export const factionPath = (f) => `${cleanPath(vault().factionFolder) || 'Factio
 function aboutNote(who, level) {
   if (!hasAbout(who)) return [];
   const v = read(who);
-  const parts = groupsFor(who).slice(1).map(([name, lines]) => [name, lines.filter(([k]) => v[k]).map(([k, label]) => (LABELED.has(name) ? `${label}: ${v[k]}` : v[k])).join('; ')]).filter(([, t]) => t);
+  const parts = groupsFor(who).slice(1).map(([name, lines]) => [name, lines.filter(([k]) => v[k] && k !== 'motives').map(([k, label]) => (LABELED.has(name) ? `${label}: ${v[k]}` : v[k])).join('; ')]).filter(([, t]) => t);
   const basics = who.type === 'npc' ? [v.gender, v.age, v.species, v.origin && `from ${v.origin}`].filter(Boolean).join(', ') : v.origin ? `from ${v.origin}` : '';
   return [`${level} Looks and personality`, summary(v), '', ...(basics ? [`- **Basics:** ${basics}`] : []), ...parts.map(([name, t]) => `- **${name}:** ${t}`), ''];
 }

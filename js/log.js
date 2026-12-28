@@ -125,6 +125,7 @@ export function insertNote(afterId, text, mode = '', who = '') {
   }
   state.log.splice(i + 1, 0, note);
   save('log'); emit();
+  return note;
 }
 
 // ---------------------------------------------------------------

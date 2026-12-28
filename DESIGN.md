@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.30 (fight results with their sums)
+**Version:** 0.8.31 (simpler NPC cards)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -626,7 +626,7 @@ Third of the five journal releases. For NPCs, Sword World characters and charact
 - **Drafts** live in `ui.makers` until Save, so closing the pop-up loses nothing. On someone who already exists, filled lines start locked.
 - **Sword World:** races come from the imported data, without Barbarous. The `Sword World Traits` list is our own wording of how a race looks, with the race's name as column.
 - **Creeds:** `creedText()` turns "X (Y, Z): Take" into "Lives by x (or y, or z)." when shown. New rolls are saved as sentences.
-- The UNE identity roll stays as its own button, once its tables are set up.
+- The UNE identity roll stays as its own button, once its tables are set up. (Since v0.8.31 it is part of the generator.)
 
 ## v0.8.26 — A deeper generator
 Scott asked for more depth, with an online character generator as inspiration for which kinds of detail to have. All lists are our own.
@@ -683,6 +683,20 @@ The app does the arithmetic, the player decides what everyone does. There is no 
 - **Loot (per campaign):** `swPlay.loot`, shape at the top of `js/swloot.js`. A won fight adds to it, and "x 2d" is rolled there. The card shows at the end of a fight, on Rolls and
   above a character's gear while something waits. Giving it to a character makes an item with `sell`, so it sells for its full price. Material cards' kind ("Red A") is in its note.
   The first time, `loot()` reads the "Loot:" lines of fights already in the log. "Not over yet" takes a fight's loot back, also from the gear.
+
+## v0.8.31 — Simpler NPC cards
+Scott found the card confusing: four systems at once, under their own names.
+- **Card:** three buttons (Speak in the log, What do they say?, Have a conversation), attitude and notes, looks and personality, history. The rest is folded under "More tools",
+  and named after what it does. Results of those tools show on top of that part.
+- **Folding parts:** `fold(key, head, html)` in `js/ui.js`; `ui.folds` remembers what is open across redraws (not saved).
+- **Looks and personality:** `glance()` in `js/people.js` gives five labeled lines; every line is below, folded by subject, with its label in front. Also on Sword World sheets.
+- **UNE in the generator:** the lines `une` (modifier + noun), `power` and `motives` exist only for NPCs and are still stored in `npc.une`, so older cards need no change.
+  `une` and `motives` show only with the book's tables linked. `COVERS` lists what they replace (occupation and first impression, "wants now"), so nothing is rolled twice;
+  switching the UNE line off brings the other back. Without UNE, `power` rolls our own list `people-power`.
+- **Data (per campaign):** `social.disorder` = UNE's order-to-chaos level, for the power table. `dialogue.history[].entry` and `.lines` = ids of the log entries of an exchange.
+- **Data (global):** the table `people-power`; `settings.peoplePowerTables` remembers that it was added.
+- **Talk:** a box under each exchange writes speech into the log, taking turns between you and the NPC. On the last exchange a line goes at the end of the log; on an earlier one,
+  after that exchange. Text you typed but didn't add is written when you finish.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

@@ -58,6 +58,9 @@ export function missingSlots(group) {
   return SLOTS.filter((s) => !s.optional && (!group || s.id.startsWith(group) || s.id === group) && !slotTable(s.id));
 }
 
+/** Is there a table for everything this part of the generator needs? */
+export const has = (...slots) => slots.every((s) => slotTable(s));
+
 const roll = (slotId) => {
   const t = slotTable(slotId);
   if (!t) return null;

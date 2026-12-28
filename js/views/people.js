@@ -4,18 +4,18 @@
 // openMaker: one line per detail, each with its own 🎲 and lock.
 // Nothing is saved until you tap Save. Until then the draft is in
 // ui.makers, so closing the pop-up by accident loses nothing.
-// aboutCard: what was saved, for a card or a sheet.
+// aboutLines: what was saved, for a card or a sheet.
 // =============================================================
 
 import { ui, state, save as store } from '../state.js';
-import { groupsFor, read, write, rollAll, rollLine, optionsFor, summary, hasAbout, LABELED } from '../people.js';
-import { esc, sheet, closeSheet, toast } from '../ui.js';
+import { groupsFor, read, write, rollAll, rollLine, optionsFor, summary, glance, hasAbout, hasUne, linesOff, unlinked, coveredBy, COVERS, LABELS } from '../people.js';
+import { esc, fold, sheet, closeSheet, toast } from '../ui.js';
 
 const drafts = () => (ui.makers ??= {});
 /** In the short version: the lines to show anyway, because they're filled in. In the full one: null. */
 const short = (v) => (state.settings.makerShort ? new Set(Object.keys(v).filter((k) => v[k])) : null);
 /** The groups on screen now. A line you switched off still shows when it's filled in. */
-const shownFor = (who, v) => groupsFor(who, short(v), state.settings.makerOff, new Set(Object.keys(v).filter((k) => v[k])));
+const shownFor = (who, v) => groupsFor(who, short(v), linesOff(who), new Set(Object.keys(v).filter((k) => v[k])));
 const idOf = (who) => `${who.type}:${who.fresh ? 'new' : who.it.id}`;
 
 /**
@@ -40,7 +40,7 @@ export function openMaker(who, { title, save, saveLabel = 'Save' }) {
     return `<div class="maker-row">
       <button class="icon-btn" data-roll="${k}" aria-label="Roll ${esc(label)} again">🎲</button>
       <label><span class="small">${esc(label)}</span><textarea rows="1" data-line="${k}">${esc(d.v[k] || '')}</textarea></label>
-      ${k === 'name' ? '<span class="maker-pick"></span>' : `<span class="maker-pick">▾<select data-pick="${k}" aria-label="Pick ${esc(label)} from the list"><option value="">Pick from the list</option>${optionsFor(k, d.v).map((o) => `<option>${esc(o)}</option>`).join('')}</select></span>`}
+      ${['name', 'une', 'motives'].includes(k) ? '<span class="maker-pick"></span>' : `<span class="maker-pick">▾<select data-pick="${k}" aria-label="Pick ${esc(label)} from the list"><option value="">Pick from the list</option>${optionsFor(k, d.v).map((o) => `<option>${esc(o)}</option>`).join('')}</select></span>`}
       <button class="icon-btn lock ${on ? 'on' : ''}" data-lock="${k}" aria-pressed="${on}" aria-label="Keep ${esc(label)}">${on ? '🔒' : '🔓'}</button></div>`;
   };
   const grow = (t) => { t.style.height = 'auto'; t.style.height = `${t.scrollHeight + 2}px`; };
@@ -49,7 +49,7 @@ export function openMaker(who, { title, save, saveLabel = 'Save' }) {
   const drawLines = () => {
     const off = state.settings.makerOff;
     body.innerHTML = `<p class="muted small">For everyone you make, in every campaign. Switching a line off never deletes what someone already has.</p>
-      ${groupsFor(who).map(([name, lines]) => `<h3>${esc(name)}</h3>${lines.filter(([k]) => k !== 'name').map(([k, label]) => `<label class="toggle"><input type="checkbox" data-use="${k}" ${off.includes(k) ? '' : 'checked'}> ${esc(label)}</label>`).join('')}`).join('')}
+      ${groupsFor(who).map(([name, lines]) => `<h3>${esc(name)}</h3>${lines.filter(([k]) => k !== 'name' && !unlinked().includes(k)).map(([k, label]) => { const by = coveredBy(who, k); return `<label class="toggle"><input type="checkbox" data-use="${k}" ${off.includes(k) ? '' : 'checked'}> ${esc(label)}${by ? ` <span class="muted small">(“${esc(LABELS[by])}” takes its place)</span>` : ''}</label>`; }).join('')}`).join('')}
       <div class="row spread maker-end"><span></span><button class="primary" data-lines-done>Done</button></div>`;
     body.scrollTop = 0;
   };
@@ -86,6 +86,7 @@ export function openMaker(who, { title, save, saveLabel = 'Save' }) {
       state.settings.makerOff = e.target.checked ? off : [...off, use];
       store('settings');
       if (!d.locked.has(use) && !e.target.checked) d.v[use] = ''; // it was only rolled
+      if (use in COVERS) { const top = body.scrollTop; drawLines(); body.scrollTop = top; }
       return;
     }
     const k = e.target.dataset.pick;
@@ -143,22 +144,23 @@ export function openMaker(who, { title, save, saveLabel = 'Save' }) {
   });
 }
 
-/** The saved lines, by group, with a summary on top. Hooks stay folded, because they're
- * spoilers, and so do the longer groups. */
+/** Labels in front, so you can find one line without reading them all. */
+const table = (rows) => `<dl class="facts">${rows.map(([label, text]) => `<dt>${esc(label)}</dt><dd>${esc(text)}</dd>`).join('')}</dl>`;
+/** What is folded below the glance: [name, groups]. */
+const PARTS = [
+  ['Looks in detail', ['Face', 'Body', 'Style', 'Noticeable features']], ['Personality in detail', ['Personality']], ['How they talk', ['How they talk']],
+  ['Likes and dislikes', ['Likes and dislikes']], ['Views', ['Views']], ['Life', ['Life']], ['Hooks and secret', ['Hooks']],
+];
+
+/** The saved lines: the main ones at a glance, and every line below, folded by subject. */
 export function aboutLines(who) {
-  if (!hasAbout(who)) return '';
+  if (!hasAbout(who) && !hasUne(who)) return '';
   const v = read(who);
-  // Name and occupation, and a sheet's gender and age, are already on the card.
-  const skip = who.type === 'pc' ? ['gender', 'age', 'species'] : ['name', 'job'];
-  const part = ([name, lines]) => {
-    const some = lines.filter(([k]) => v[k] && !skip.includes(k));
-    if (!some.length) return '';
-    const list = LABELED.has(name)
-      ? some.map(([k, label]) => `<div><span class="muted">${esc(label)}:</span> ${esc(v[k])}</div>`).join('')
-      : `<div>${some.map(([k]) => (k === 'origin' ? 'from ' : '') + esc(v[k])).join(' · ')}</div>`;
-    const folded = { Hooks: 'Hooks and secret', Life: 'Life', Views: 'Views', 'Likes and dislikes': 'Likes and dislikes' }[name];
-    return folded ? `<details class="help"><summary>${folded}</summary><div class="small">${list}</div></details>`
-      : `<div class="about-part"><span class="muted small">${esc(name)}</span>${list}</div>`;
+  const g = glance(who);
+  const groups = Object.fromEntries(groupsFor(who));
+  const part = ([name, from]) => {
+    const rows = from.flatMap((x) => groups[x] || []).filter(([k]) => v[k]).map(([k, label]) => [label, v[k]]);
+    return rows.length ? fold(`about:${who.type}:${who.it.id}:${name}`, `${esc(name)} <span class="muted small">${rows.length}</span>`, table(rows), 'about-fold') : '';
   };
-  return `<p class="interp">${esc(summary(v))}</p>${groupsFor(who).map(part).join('')}`;
+  return `${g.line ? `<p class="about-line">${esc(g.line)}</p>` : ''}${g.rows.length ? table(g.rows) : ''}${PARTS.map(part).join('')}`;
 }

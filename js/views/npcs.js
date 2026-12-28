@@ -18,13 +18,14 @@ import * as OB from '../obsidian.js';
 import { toMarkdown, currentSession } from '../log.js';
 import { STYLES, nameSettings, saveNameSettings, randomNames } from '../names.js';
 import { visibleTables, folderPaths } from '../tables.js';
-import { addLog, addTableRoll } from '../log.js';
+import { addLog, addTableRoll, addTyped, insertNote } from '../log.js';
 import { rollGeneral, SAY_MOODS, moodForReaction, moodForAttitude } from '../general.js';
-import { openLook } from './looks.js';
+import { openLook, drawLine, personChip } from './looks.js';
 import { openMaker, aboutLines } from './people.js';
 import { historyCard, actions as recallActions } from './recall.js';
-import { hasAbout, read, summary } from '../people.js';
-import { esc, toast, sheet, closeSheet, askConfirm } from '../ui.js';
+import { hasAbout, hasUne, read, summary } from '../people.js';
+import { players, person } from '../voices.js';
+import { esc, fold, toast, sheet, closeSheet, askConfirm } from '../ui.js';
 
 export const title = 'NPCs';
 const maker = (n) => ({ type: 'npc', it: n }); // for the generator
@@ -52,11 +53,13 @@ export function render() {
     <p class="muted small">The overview is one note with every NPC, faction, thread and counter: one tap keeps the vault current.
       The .zip holds every NPC/faction note for unzipping into your vault (Files app) when you want them all at once.</p>
   </section>` : ''}
-  <section class="card">
+  ${sub === 'people' ? '' : updateCard()}`;
+}
+
+const updateCard = () => `<section class="card">
     <button class="wide" data-act="kcUpdate">⟳ Update relationships</button>
     <p class="muted small">Do this at natural pauses (making camp, long travel, a time skip), about twice a session. Only Stressed or Pleased relationships can change. ${esc(KC_CREDIT)}</p>
   </section>`;
-}
 
 const attBadge = (v) => `<span class="att att${v}">${esc(attitudeName(v))}</span>`;
 
@@ -80,7 +83,6 @@ function renderList() {
     </div>
     <div class="row spread">
       <button data-act="makeNpc">🎲 Generate NPC</button>
-      ${UNE.slotTable('modifier') && UNE.slotTable('noun') ? '<button data-act="generate">🎲 UNE identity</button>' : ''}
       <button data-act="toggleArchived">${showArchived ? '← Active NPCs' : `🗄 Archived (${state.npcs.filter((n) => n.archived).length})`}</button>
     </div>
     ${list.length ? list.map((n) => `
@@ -90,10 +92,12 @@ function renderList() {
         ${attBadge(n.attitude)}
       </button>`).join('') : `<p class="muted small">${showArchived ? 'No archived NPCs.' : 'No NPCs yet. Characters you add on Mythic → Lists show up here too.'}</p>`}
   </section>
+  ${fold('npcs:tools', '<b>More tools</b> <span class="muted small">relationships over time, conversation options, UNE</span>', `
+  ${updateCard()}
   <section class="card">
-    <div class="row spread"><button data-act="socialSetup">💬 Conversation options</button><button data-act="uneSetup">⚙︎ UNE setup</button></div>
-    <p class="muted small">🌀 = on Mythic's Characters list. ${esc(CREDIT)}</p>
-  </section>`;
+    <div class="row spread"><button data-act="socialSetup">🃏 Conversation options</button><button data-act="uneSetup">📖 UNE tables</button></div>
+    <p class="muted small">With your UNE tables pasted in, the generator uses them too. 🌀 = on Mythic's Characters list. ${esc(CREDIT)}</p>
+  </section>`, 'more-tools')}`;
 }
 
 // ---------------------------------------------------------------
@@ -102,72 +106,75 @@ function renderList() {
 function renderCard(n) {
   const res = ui.results.npcs;
   const u = n.une;
+  const result = (tools) => (res?.npcId === n.id && !!res.tools === tools ? `<div class="npc-result">${res.html}</div>` : '');
+  const talking = state.dialogue?.npcId === n.id;
+  const big = (act, icon, label, text, cls = '') => `<button class="big-act ${cls}" data-act="${act}"><span class="ico">${icon}</span><span><b>${label}</b><span class="small">${text}</span></span></button>`;
+  const moods = UNE.has('demeanor') || UNE.has('focus') || UNE.has(`mood:${relationshipOf(n)}`) || n.relationship;
   return `
   <div class="row"><button data-act="back">← All NPCs</button></div>
-  ${res && res.npcId === n.id ? `<section class="card result-card">${res.html}</section>` : ''}
   <section class="card">
-    <label>Name
-      <div class="row"><input type="text" data-npcfield="name" value="${esc(n.name)}">
-      <button class="icon-btn" data-act="nameGen" title="Random name">🎲</button></div></label>
-    <label>Role / short description <input type="text" data-npcfield="role" value="${esc(n.role)}" placeholder="e.g. Village herbalist"></label>
+    <h2 class="npc-title">${n.icon ? `${esc(n.icon)} ` : ''}${esc(n.name)}</h2>
+    ${n.role || u.modifier || u.noun ? `<p class="muted npc-role">${esc(n.role || [u.modifier, u.noun].filter(Boolean).join(' '))}</p>` : ''}
+    ${big('npcSpeak', '💬', 'Speak in the log', 'Write what they say, as them', 'primary')}
+    ${big('npcSay', '🎲', 'What do they say?', 'An idea for one line that fits their attitude')}
+    ${big('talk', '🃏', talking ? 'Continue the conversation' : 'Have a conversation', 'Pick your tone and see how they react')}
+    ${result(false)}
     <label>Attitude toward you
-      <div class="row"><select data-npcfield="attitude">${ATTITUDES.map((a) => `<option value="${a.v}" ${n.attitude === a.v ? 'selected' : ''}>${a.v > 0 ? '+' : ''}${a.v} ${a.name}</option>`).join('')}</select>
-      <button class="icon-btn" data-act="kcFirstImpression" title="Check your hunch (1d6) and roll a first impression">🎲</button></div></label>
-    <div class="row spread">
-      <button data-act="talk" class="primary">💬 Talk (Let's Talk)</button>
-      <button data-act="npcSay">🗣 What do they say?</button>
-    </div>
-    <div class="row spread">
-      <button data-act="mythicToggle">${inMythic(n.id) ? '🌀 Remove from Mythic list' : '🌀 Add to Mythic Characters'}</button>
-      <button data-act="npcLook">${n.icon ? esc(n.icon) : '🎨'} Color and emoji</button>
-    </div>
-    ${OB.obsidianOn() ? `<div class="row spread">
-      <button data-act="sendNpc">↗ ${OB.needsSend(n) ? 'Update' : 'Send'} note in Obsidian${OB.needsSend(n) && n.sentAt ? ' •' : ''}</button>
-      <span class="muted small">${esc(OB.npcPath(n))}</span>
-    </div>` : ''}
+      <select data-npcfield="attitude">${ATTITUDES.map((a) => `<option value="${a.v}" ${n.attitude === a.v ? 'selected' : ''}>${a.v > 0 ? '+' : ''}${a.v} ${a.name}</option>`).join('')}</select></label>
+    <label>Notes <textarea rows="3" data-npcfield="notes" placeholder="Anything you want to remember">${esc(n.notes)}</textarea></label>
+    ${fold(`npc:${n.id}:name`, '✎ Change name or description', `
+      <label>Name
+        <div class="row"><input type="text" data-npcfield="name" value="${esc(n.name)}">
+        <button class="icon-btn" data-act="nameGen" title="Random name" aria-label="Random name">🎲</button></div></label>
+      <label>Short description <input type="text" data-npcfield="role" value="${esc(n.role)}" placeholder="e.g. Village herbalist"></label>`)}
   </section>
 
   <section class="card">
     <h3>Looks and personality</h3>
-    ${aboutLines(maker(n)) || '<p class="muted small">Face, body, noticeable features, personality, how they talk, and hooks.</p>'}
-    <button class="wide" data-act="npcMaker">${hasAbout(maker(n)) ? '✎ Edit or reroll' : '🎲 Generate'}</button>
-  </section>
-
-  <section class="card">
-    <h3>Profile <span class="muted small">(UNE)</span></h3>
-    <div class="row"><input type="text" data-npcune="modifier" value="${esc(u.modifier)}" placeholder="Modifier">
-      <input type="text" data-npcune="noun" value="${esc(u.noun)}" placeholder="Noun">
-      <button class="icon-btn" data-act="uneIdentity" title="Roll modifier + noun">🎲</button></div>
-    <div class="row"><input type="text" data-npcune="power" value="${esc(u.power)}" placeholder="Power vs. you">
-      <select data-draft="uneR">${UNE.R_LEVELS.map((r) => `<option ${ (ui.drafts.uneR || 'standard') === r ? 'selected' : ''}>${r}</option>`).join('')}</select>
-      <button class="icon-btn" data-act="unePower" title="Roll power level">🎲</button></div>
-    <label>Motivations <button class="icon-btn" data-act="uneMotives" title="Roll 3 motivations">🎲</button>
-      <textarea rows="3" data-npcfield="motivationsText" placeholder="One per line">${esc(u.motivations.join('\n'))}</textarea></label>
-    <label>Relationship (for UNE conversation mood)
-      <select data-npcfield="relationship"><option value="">Match attitude (${esc(relationshipOf({ ...n, relationship: '' }))})</option>
-        ${RELATIONSHIPS.map((r) => `<option value="${r}" ${n.relationship === r ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
-    <div class="row spread">
-      <button data-act="uneMood">🎭 Conversation mood</button>
-      <button data-act="uneDiscuss">🗣 What do they want to discuss?</button>
-    </div>
+    ${aboutLines(maker(n)) || '<p class="muted small">Face, body, personality, how they talk and what they want. Roll it all, then change what you like.</p>'}
+    <button class="wide" data-act="npcMaker">${hasAbout(maker(n)) || hasUne(maker(n)) ? '✎ Edit or reroll' : '🎲 Generate'}</button>
   </section>
 
   ${historyCard(`npc:${n.id}`)}
 
+  ${fold(`npc:${n.id}:tools`, '<b>More tools</b> <span class="muted small">bond, quest, mood, color, archive</span>', `
+  ${result(true)}
   ${renderKc(n)}
-
   <section class="card">
-    <h3>Mood & notes</h3>
-    <label>Personality mood <span class="muted small">(optional; used when you start a talk with "personality")</span>
+    <h3>First impression and mood</h3>
+    <button class="wide" data-act="kcFirstImpression">🎲 Roll a first impression</button>
+    <p class="muted small">When you first meet: checks whether your hunch about their attitude was right, and may move it one step.</p>
+    <label>Usual mood in conversations <span class="muted small">(optional)</span>
       <select data-npcfield="mood"><option value="">— none —</option>${ALL_MOODS.map((m) => `<option ${n.mood === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
     ${n.flirtCooldown ? '<p class="small">😚 Flirting was used recently. <button data-act="clearCooldown" data-key="flirtCooldown">Allow again</button></p>' : ''}
     ${n.romanceCooldown ? '<p class="small">🥰 Romantic tone used recently. <button data-act="clearCooldown" data-key="romanceCooldown">Allow again</button></p>' : ''}
-    <label>Notes <textarea rows="4" data-npcfield="notes">${esc(n.notes)}</textarea></label>
+  </section>
+  ${moods ? `<section class="card">
+    <h3>Conversation ideas <span class="muted small">(from your UNE tables)</span></h3>
+    <div class="row spread">
+      <button data-act="uneMood">🎭 How do they act?</button>
+      <button data-act="uneDiscuss">🗣 What do they bring up?</button>
+    </div>
+    <label>Relationship these use
+      <select data-npcfield="relationship"><option value="">Match attitude (${esc(relationshipOf({ ...n, relationship: '' }))})</option>
+        ${RELATIONSHIPS.map((r) => `<option value="${r}" ${n.relationship === r ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
+  </section>` : ''}
+  <section class="card">
+    <h3>This card</h3>
+    <div class="row spread">
+      <button data-act="npcLook">${n.icon ? esc(n.icon) : '🎨'} Color and emoji</button>
+      <button data-act="mythicToggle">${inMythic(n.id) ? '🌀 Take off the Mythic list' : '🌀 Put on the Mythic list'}</button>
+    </div>
+    <p class="muted small">Mythic's random events can bring back anyone on its Characters list.</p>
+    ${OB.obsidianOn() ? `<div class="row spread">
+      <button data-act="sendNpc">↗ ${OB.needsSend(n) ? 'Update' : 'Send'} note in Obsidian${OB.needsSend(n) && n.sentAt ? ' •' : ''}</button>
+      <span class="muted small">${esc(OB.npcPath(n))}</span>
+    </div>` : ''}
     <div class="row spread">
       <button data-act="archiveNpc">${n.archived ? '↩︎ Unarchive' : '🗄 Archive'}</button>
       <button class="danger" data-act="deleteNpc">Delete</button>
     </div>
-  </section>`;
+  </section>`, 'more-tools')}`;
 }
 
 // ---------------------------------------------------------------
@@ -331,8 +338,9 @@ function renderTalk() {
     <div class="muted small">${esc(LEVEL_NAMES[h.level])}${h.roll != null ? ` · d10 ${h.roll}` : ''}${h.mod ? ` · attitude ${h.mod > 0 ? '+' : ''}${h.mod}` : ''}</div>
     <p class="small">${esc(REACTIONS[h.reaction]?.hint || '')}</p>
     ${h.says ? `<p class="interp">🗣 ${esc(h.says.text)}</p>` : ''}
-    <button class="link-btn small" data-act="ltSay" data-n="${h.n}">${h.says ? '↻ Something else' : '🗣 What do they say?'}</button>
+    <button class="link-btn small" data-act="ltSay" data-n="${h.n}">${h.says ? '↻ Another idea' : '🎲 What do they say?'}</button>
     ${h.notes.length ? `<p class="muted small">${h.notes.map(esc).join(' · ')}</p>` : ''}
+    ${renderLines(h)}
   </section>`).join('')}
 
   ${dl.ended ? renderAftermath(dl, n) : choice ? `
@@ -358,6 +366,44 @@ function renderTalk() {
     <div class="row spread"><span class="muted small">${dl.deck.length} cards left in the deck${dl.options.hardcore ? ' · Hardcore' : ''}</span>
       <button data-act="ltEnd">End conversation</button></div>
   </section>`}`;
+}
+
+// What is said in an exchange goes straight into the log. The exchange keeps
+// the ids: h.entry (its own result) and h.lines (the lines you wrote).
+const lineKey = (h) => `lt:${state.dialogue.id}:${h.n}`;
+const linesOf = (h) => (h.lines || []).map((id) => state.log.find((e) => e.id === id)).filter(Boolean);
+const isLast = (h) => h === state.dialogue.history.at(-1);
+/** Your side of the conversation: who spoke last in Play, or your first character. */
+const myKey = () => (players().find((p) => p.key === state.voice.who) || players()[0]).key;
+/** Who says the next line: whoever you picked, or else you take turns. */
+function speakerIn(h) {
+  const npc = `npc:${state.dialogue.npcId}`;
+  return ui.drafts[`${lineKey(h)}:who`] || (linesOf(h).at(-1)?.who === myKey() ? npc : myKey());
+}
+
+function renderLines(h) {
+  const key = lineKey(h), now = speakerIn(h);
+  const said = linesOf(h).map((e) => { const l = drawLine(e); return `<div class="log-entry ${l.cls}" style="${esc(l.style)}"><span class="line-text">${l.html}</span></div>`; }).join('');
+  if (!isLast(h) && !ui.drafts[`${key}:open`] && !ui.drafts[key]) return `${said}<button class="link-btn small" data-act="ltOpen" data-n="${h.n}">＋ Write another line here</button>`;
+  return `<div class="say-box">${said}
+    <div class="here-row">${[myKey(), `npc:${state.dialogue.npcId}`].map((k) => personChip(person(k), `data-act="ltWho" data-n="${h.n}" data-key="${esc(k)}"`, k === now)).join('')}</div>
+    <div class="row note-row"><textarea rows="2" data-draft="${esc(key)}" aria-label="What ${esc(person(now).name)} says" placeholder="What ${esc(person(now).name === 'Me' ? 'you say' : `${person(now).name} says`)}">${esc(ui.drafts[key] || '')}</textarea>
+      <button class="primary" data-act="ltAdd" data-n="${h.n}">Add</button></div>
+    ${said ? '' : '<p class="muted small">Optional. Write as many lines as you like, taking turns; each goes straight into your log.</p>'}</div>`;
+}
+
+/** Write the typed line into the log: at the end, or after its own exchange when the conversation has moved on. */
+function addLine(h) {
+  const key = lineKey(h), text = (ui.drafts[key] || '').trim();
+  if (!text) return false;
+  const who = speakerIn(h);
+  const ids = [h.entry, h.says?.entry, ...(h.lines || [])];
+  const after = !isLast(h) && state.log.findLast((e) => ids.includes(e.id));
+  const e = after ? insertNote(after.id, text, 'say', who) : addTyped('say', text, who);
+  (h.lines ??= []).push(e.id);
+  for (const k of [key, `${key}:who`]) delete ui.drafts[k];
+  save('dialogue'); emit();
+  return true;
 }
 
 function renderAftermath(dl, n) {
@@ -424,13 +470,15 @@ function openUneSetup() {
   const opts = (sel) => '<option value="">(auto by name)</option>' + visibleTables()
     .slice().sort((a, b) => (a.folder + a.name).localeCompare(b.folder + b.name))
     .map((t) => `<option value="${t.id}" ${sel === t.id ? 'selected' : ''}>${esc(t.folder)} › ${esc(t.name)}</option>`).join('');
-  const el = sheet('UNE setup', `
+  const el = sheet('UNE tables', `
     <p class="small">UNE's tables come from your copy of the book. Paste them with <b>Tables → Bulk paste</b> (e.g. folder <code>UNE</code>).
       If you name the tables like the slots below (e.g. <code># NPC Modifier</code>, <code># Mood: Friendly</code>, <code># Bearing: Scheming</code>),
-      they're linked automatically. Otherwise pick each one here.</p>
+      they're linked automatically. Otherwise pick each one here. After that the generator rolls them for "In two words", "Compared to you" and "Motivations".</p>
     <p class="small muted">Grid tables in the book (conversation mood, power level, bearing) become one small table per row: e.g. the
       "friendly" row of the mood table is its own table <code># Mood: Friendly</code> with lines like <code>1-2 withdrawn</code>.</p>
     <label>Look in folder <select id="une-folder"><option value="">All folders</option>${folderPaths().map((f) => `<option ${state.une.folder === f ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select></label>
+    <label>How orderly is this world? <span class="muted small">(this campaign, for how strong people are)</span>
+      <select id="une-order">${UNE.R_LEVELS.map((r) => `<option ${state.social.disorder === r ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
     ${UNE.SLOTS.map((s) => {
       const t = UNE.slotTable(s.id);
       return `<label>${esc(s.label)}${s.optional ? ' <span class="muted small">(optional)</span>' : ''} ${t ? '✓' : '<span class="warn">missing</span>'}
@@ -441,7 +489,8 @@ function openUneSetup() {
     if (!e.target.closest('[data-une="save"]')) return;
     state.une.folder = el.querySelector('#une-folder').value;
     el.querySelectorAll('[data-slot]').forEach((s) => UNE.setSlot(s.dataset.slot, s.value));
-    save('une'); closeSheet(); toast('UNE setup saved'); emit();
+    state.social.disorder = el.querySelector('#une-order').value;
+    save('une', 'social'); closeSheet(); toast('UNE tables saved'); emit();
   });
 }
 
@@ -558,10 +607,8 @@ export function onChange(el) {
   if (el.dataset.npcfield) {
     const f = el.dataset.npcfield;
     if (f === 'attitude') updateNpc(n.id, { attitude: +el.value });
-    else if (f === 'motivationsText') updateNpc(n.id, { une: { ...n.une, motivations: el.value.split('\n').map((x) => x.trim()).filter(Boolean) } });
     else updateNpc(n.id, { [f]: f === 'name' ? (el.value.trim() || n.name) : el.value });
   }
-  if (el.dataset.npcune) updateNpc(n.id, { une: { ...n.une, [el.dataset.npcune]: el.value.trim() } });
   if (el.dataset.npccheck) updateNpc(n.id, { [el.dataset.npccheck]: el.checked });
 }
 
@@ -579,14 +626,15 @@ function finishKc(h, title, r) {
   const bits = [r.roll ? `d6 ${r.roll}` : '', r.dice?.length ? `2d6 [${r.dice.join('+')}]${r.mod ? ` ${r.mod > 0 ? '+' : ''}${r.mod}` : ''} = ${r.total}` : '',
     r.after !== undefined ? `AR ${r.before} → ${r.after}` : '', ...(r.notes || []), r.text || ''].filter(Boolean);
   addLog('npc', title, bits.join(' · '), [...(r.notes || []), r.text || ''].filter(Boolean).join('\n'));
-  ui.results.npcs = h.level ? null : { npcId: h.id, html: `<div class="answer small-answer">${esc(title)}</div><p class="small">${bits.map(esc).join('<br>')}</p>` };
-  if (h.level) toast(bits.slice(-1)[0] || title);
+  ui.results.npcs = h.level ? null : { npcId: h.id, tools: true, html: `<div class="answer small-answer">${esc(title)}</div><p class="small">${bits.map(esc).join('<br>')}</p>` };
+  toast((bits.at(-1) || title).slice(0, 110));
   saveKc(); emit();
 }
-function show(n, html) { ui.results.npcs = { npcId: n.id, html }; emit(); }
+/** A result on the card: under the three big buttons, or on top of "More tools" for what is in there. */
+function show(n, html, tools = false) { ui.results.npcs = { npcId: n.id, html, tools }; emit(); }
 function needUne(group) {
   const miss = UNE.missingSlots(group);
-  if (miss.length) { toast(`UNE setup: missing ${miss.map((s) => s.label).slice(0, 2).join(', ')}${miss.length > 2 ? '…' : ''}`); return true; }
+  if (miss.length) { toast(`UNE tables: missing ${miss.map((s) => s.label).slice(0, 2).join(', ')}${miss.length > 2 ? '…' : ''}`); return true; }
   return false;
 }
 
@@ -598,7 +646,9 @@ export const actions = {
   historyAll: recallActions.historyAll,
   newNpc: () => {
     const n = addNpc(newNpc((ui.drafts.npcSearch || '').trim() || 'New NPC'));
-    ui.drafts.npcOpen = n.id; ui.drafts.npcSearch = ''; emit();
+    ui.drafts.npcOpen = n.id; ui.drafts.npcSearch = '';
+    (ui.folds ??= {})[`npc:${n.id}:name`] = true; // no name yet
+    emit();
   },
   makeNpc: () => {
     const n = newNpc('');
@@ -612,19 +662,6 @@ export const actions = {
     } });
   },
   npcMaker: () => { const n = current(); openMaker(maker(n), { title: n.name, save: () => updateNpc(n.id, { name: n.name }) }); },
-  generate: () => {
-    if (needUne('modifier') || needUne('noun')) return;
-    const id = UNE.rollIdentity();
-    const motivations = UNE.slotTable('motVerb') && UNE.slotTable('motNoun') ? UNE.rollMotivations() : [];
-    const p = UNE.rollPower('standard');
-    const n = newNpc(`${cap(id.modifier)} ${id.noun}`.trim());
-    n.une = { modifier: id.modifier, noun: id.noun, power: p?.text || '', motivations };
-    addNpc(n);
-    ui.drafts.npcOpen = n.id;
-    addLog('npc', `New NPC: ${id.modifier} ${id.noun}`, [p ? `Power: ${p.text}` : '', ...motivations.map((m) => `Motivation: ${m}`)].filter(Boolean).join('\n'));
-    show(n, `<div class="answer">${esc(id.modifier)} ${esc(id.noun)}</div>${p ? `<div class="muted small">${esc(p.text)}</div>` : ''}
-      ${motivations.length ? `<p class="small">Wants to ${motivations.map(esc).join(', ')}.</p>` : ''}<p class="muted small">Rename them and decide the why behind each term.</p>`);
-  },
   toggleArchived: () => { ui.drafts.npcArchived = !ui.drafts.npcArchived; emit(); },
   openNpc: (el) => { ui.drafts.npcOpen = el.dataset.id; ui.results.npcs = null; emit(); },
   back: () => { ui.drafts.npcOpen = null; emit(); },
@@ -781,48 +818,39 @@ export const actions = {
   },
 
   // ----- UNE -----
-  uneIdentity: () => {
-    if (needUne('modifier') || needUne('noun')) return;
-    const n = current(); const id = UNE.rollIdentity();
-    updateNpc(n.id, { une: { ...n.une, modifier: id.modifier, noun: id.noun } });
-    addLog('npc', `${n.name}: ${id.modifier} ${id.noun}`);
-  },
-  unePower: () => {
-    const n = current(); const r = ui.drafts.uneR || 'standard';
-    const p = UNE.rollPower(r);
-    if (!p) return toast(`UNE setup: Power level: ${r} table missing`);
-    updateNpc(n.id, { une: { ...n.une, power: p.text } });
-    addLog('npc', `${n.name} power (${r}): ${p.text}`);
-  },
-  uneMotives: () => {
-    if (needUne('motVerb') || needUne('motNoun')) return;
-    const n = current(); const m = UNE.rollMotivations();
-    updateNpc(n.id, { une: { ...n.une, motivations: m } });
-    addLog('npc', `${n.name} motivations`, m.join('\n'));
-  },
   uneMood: () => {
     const n = current(); const rel = relationshipOf(n);
     const m = UNE.conversationMood(rel);
-    if (!m) return toast(`UNE setup: Conversation mood: ${rel} table missing`);
+    if (!m) return toast(`UNE tables: Conversation mood: ${rel} table missing`);
     addLog('npc', `${n.name} is ${m.text} (UNE mood, ${rel})`);
-    show(n, `<div class="muted">${esc(rel)} relationship</div><div class="answer">${esc(m.text)}</div><div class="muted small">d100 ${m.roll}</div>`);
+    show(n, `<div class="muted">${esc(rel)} relationship</div><div class="answer">${esc(m.text)}</div><div class="muted small">d100 ${m.roll}</div>`, true);
+    toast(m.text);
   },
   uneDiscuss: () => {
     if (needUne('focus')) return;
     const n = current(); const x = UNE.discussion('');
-    if (!x.bearing) return toast(`UNE setup: Bearing: ${x.demeanor} table missing`);
+    if (!x.bearing) return toast(`UNE tables: Bearing: ${x.demeanor} table missing`);
     const text = UNE.discussionText(x, n.name);
     addLog('npc', text);
-    show(n, `<div class="muted">${esc(x.demeanor)}</div><div class="answer">${esc(x.bearing.text)} · ${esc(x.focus.text)}</div><p class="small">${esc(text)}</p>`);
+    show(n, `<div class="muted">${esc(x.demeanor)}</div><div class="answer">${esc(x.bearing.text)} · ${esc(x.focus.text)}</div><p class="small">${esc(text)}</p>`, true);
+    toast(text);
   },
 
+  /** To Play, with Say and this NPC already chosen. */
+  npcSpeak: () => {
+    Object.assign(state.voice, { mode: 'say', who: `npc:${current().id}` });
+    save('voice');
+    Object.assign(ui, { tab: 'log', logSession: null, logRead: false, logPick: null });
+    emit();
+    requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector('#main [data-draft="note"]')?.focus()));
+  },
   npcLook: () => openLook({ who: `npc:${current().id}` }),
 
   // ----- What they say (general table) -----
   npcSay: () => sayOnCard(moodForAttitude(current().attitude)),
   npcSayAs: (el) => sayOnCard(el.dataset.mood, ui.results.npcs?.entry),
   ltSay: (el) => {
-    const h = state.dialogue.history.find((x) => x.n === +el.dataset.n);
+    const h = exchange(el);
     const r = rollGeneral('general-npc-says', moodForReaction(h.reaction));
     const entry = addTableRoll(r, sayTitle(getNpc(state.dialogue.npcId)), h.says && { id: h.says.entry });
     h.says = { text: r.text, entry: entry.id };
@@ -835,6 +863,9 @@ export const actions = {
   },
 
   // ----- Let's Talk -----
+  ltWho: (el) => { ui.drafts[`${lineKey(exchange(el))}:who`] = el.dataset.key; emit(); focusLine(exchange(el)); },
+  ltOpen: (el) => { ui.drafts[`${lineKey(exchange(el))}:open`] = true; emit(); focusLine(exchange(el)); },
+  ltAdd: (el) => { const h = exchange(el); if (!addLine(h)) toast('Type a line first'); focusLine(h); },
   talk: () => {
     const n = current();
     if (state.dialogue && !state.dialogue.ended && state.dialogue.npcId !== n.id) {
@@ -868,6 +899,7 @@ export const actions = {
   ltPersuade: (el) => { ui.drafts.ltPersuade = LT.persuade(+el.dataset.adj); emit(); },
   ltKeepMood: () => { const dl = state.dialogue; updateNpc(dl.npcId, { mood: dl.mood.name }); toast('Saved as personality mood'); },
   ltFinish: () => {
+    state.dialogue.history.forEach(addLine); // a line you typed but didn't add
     const s = LT.summary();
     const p = ui.drafts.ltPersuade;
     const n = getNpc(state.dialogue.npcId);
@@ -881,6 +913,9 @@ export const actions = {
   },
 };
 
+const exchange = (el) => state.dialogue.history.find((x) => x.n === +el.dataset.n);
+/** Keep the keyboard up for the next line. */
+const focusLine = (h) => requestAnimationFrame(() => document.querySelector(`[data-draft="${CSS.escape(lineKey(h))}"]`)?.focus());
 const sayTitle = (n) => `What ${n?.name || 'the NPC'} says`;
 /** Roll what the open card's NPC says, and offer the other moods. */
 function sayOnCard(mood, replace = null) {
@@ -896,8 +931,8 @@ function sayOnCard(mood, replace = null) {
 function logExchange(r) {
   ui.drafts.ltLie = false;
   const n = getNpc(state.dialogue.npcId);
-  addLog('npc', `${n?.name || 'NPC'}: ${r.tone} → **${r.reaction}**`,
-    [`${LEVEL_NAMES[r.level]}${r.roll != null ? ` (d10 ${r.roll})` : ''}`, ...r.notes].join(' · '), r.notes.join('\n'));
+  r.entry = addLog('npc', `${n?.name || 'NPC'}: ${r.tone} → **${r.reaction}**`,
+    [`${LEVEL_NAMES[r.level]}${r.roll != null ? ` (d10 ${r.roll})` : ''}`, ...r.notes].join(' · '), r.notes.join('\n')).id;
+  save('dialogue');
 }
 
-function cap(s) { return s ? s[0].toUpperCase() + s.slice(1) : s; }

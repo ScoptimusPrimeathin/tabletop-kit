@@ -46,6 +46,7 @@ const DEFAULT_SETTINGS = {
   peopleMoreTables: false,  // and for the longer version's lists
   peopleLifeTables: false,  // and for the lists that came in v0.8.27
   peopleLoveTables: false,  // and for the one of v0.8.28
+  peoplePowerTables: false, // and for the one of v0.8.31
   makerOff: [],             // lines of the generator you switched off
   swHideStats: false,       // Sword World fights: a failed knowledge check hides a monster's numbers (the book's rule)
   readAsk: true,            // oracle answers in the log's reading view
@@ -89,6 +90,7 @@ const DEFAULT_SOCIAL = {
   hardcore: false,       // only the 3 tone cards drawn at the start
   flirting: true,        // include the Flirting card when allowed
   porting: true,         // Keeping Contact's rule for shifting past the ends of the attitude scale
+  disorder: 'standard',  // UNE: how orderly this world is (order … chaos), for an NPC's power
   volatility: 3,         // Update relationships: d6 result that changes Attitude (3 normal, 4–5 more volatile)
 };
 

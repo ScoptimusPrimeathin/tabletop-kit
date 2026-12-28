@@ -204,6 +204,12 @@ document.addEventListener('change', (e) => {
   if (el.hasAttribute('data-rerender') || el.hasAttribute('data-rerender-blur')) emit();
 });
 
+// Remember which folding parts are open (see fold in ui.js).
+document.addEventListener('toggle', (e) => {
+  const key = e.target.dataset?.fold;
+  if (key) (ui.folds ??= {})[key] = e.target.open;
+}, true);
+
 // Enter key in a text box triggers its data-enter action.
 document.addEventListener('keydown', (e) => {
   const el = e.target;

@@ -2,6 +2,8 @@
 // ui.js — small shared helpers for drawing the screen
 // =============================================================
 
+import { ui } from './state.js';
+
 /**
  * Escape text before putting it inside HTML. ALWAYS use this on
  * anything the user typed or that came from a table, otherwise a
@@ -99,6 +101,14 @@ export function time(ts) {
 /** Format a timestamp as a short date, e.g. "Sat, Dec 27, 2026". */
 export function date(ts) {
   return new Date(ts).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+/**
+ * A folding part that stays open (or closed) when the screen is redrawn.
+ * key: remembers which one it is · head: HTML of the line you tap
+ */
+export function fold(key, head, html, cls = '') {
+  return `<details class="fold ${cls}" data-fold="${esc(key)}" ${ui.folds?.[key] ? 'open' : ''}><summary>${head}</summary>${html}</details>`;
 }
 
 /** Show a modal sheet. `html` is the body; returns the sheet element. */

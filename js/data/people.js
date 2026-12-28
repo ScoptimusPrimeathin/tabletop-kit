@@ -1188,6 +1188,15 @@ const LOVE_TABLES = asTables([['orientation', 'Sexuality', weighted(`
     2: asexual
     1: still figuring it out`)]]);
 
+// How strong they are next to you (v0.8.31). UNE's own tables take over once they're linked.
+const POWER_TABLES = asTables([['power', 'Strength Compared to You', weighted(`
+    2: far weaker than you
+    5: a little weaker than you
+    7: about as strong as you
+    4: stronger than you
+    1: stronger than you, and hiding it
+    1: far stronger than you`)]]);
+
 // What shows that someone is of this people. The column is the name of
 // the race. Only the looks, in our own words.
 const TRAITS = grid({
@@ -1292,4 +1301,4 @@ const SW_TABLES = [{
   notes: 'What shows that someone is of this race. Used by the character generator. Written for Tabletop Kit. Edit it as you like.',
 }];
 
-export { PEOPLE_TABLES, MORE_TABLES, LIFE_TABLES, LOVE_TABLES, SW_TABLES };
+export { PEOPLE_TABLES, MORE_TABLES, LIFE_TABLES, LOVE_TABLES, POWER_TABLES, SW_TABLES };
