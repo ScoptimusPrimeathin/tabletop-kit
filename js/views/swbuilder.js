@@ -343,6 +343,7 @@ export function itemLine(item) {
 export const priceOf = (item) => (item.price == null ? item.priceText || 'No price' : `${G(item.price)}${item.priceFrom ? ' and up' : ''}`) + (item.rep ? ` + ${item.rep} reputation` : '');
 export const itemBody = (item) => `<p class="small">${esc(itemLine(item))}</p>
   ${[item.note, ...(item.notes || []), item.detail].filter(Boolean).map((t) => `<p class="small">${para(t)}</p>`).join('')}
+  ${item.id === B.GEM && !item.grade ? `<p class="small">Each gem by Fairy Tamer level: ${B.stock().filter((g) => g.id === B.GEM).map((g) => `${B.gradeText(g.grade).slice(6)} ${G(g.price)}`).join(', ')}.</p>` : ''}
   <p class="muted small">${esc([item.group, item.src, item.detailSrc].filter(Boolean).join(' · '))}</p>`;
 
 function gearRow(b, d, g) {
@@ -401,7 +402,7 @@ export function openShop(o = {}) {
     const left = how.purse ? I.bag().g : m.left;
     if (party) $('#swb-purse-g').textContent = `(${G(I.bag().g)})`;
     $('#swb-money').innerHTML = `${how.purse ? 'In the purse' : `${party ? `${esc(c.name)}'s money` : 'Money left'}`}: <b class="${left < 0 ? 'warn' : ''}">${G(left)}</b>`;
-    const stock = B.book().gear.filter((g) => !g.natural && shown(g));
+    const stock = B.stock().filter((g) => !g.natural && shown(g));
     const inKind = stock.filter((g) => g.kind === f.kind);
     const groups = [...new Set(inKind.flatMap(groupOf))];
     if (!groups.includes(f.group)) f.group = '';
@@ -411,8 +412,8 @@ export function openShop(o = {}) {
       .map((g) => ({ g, no: S.gearBlock(b, g), why: B.equipProblems(b, { id: g.id }, d) }))
       .map((x) => ({ ...x, why: x.no ? [x.no, ...x.why] : x.why }))
       .filter(({ g, no, why }) => !f.fits || (!(how.bag ? no : why.length) && (g.price || 0) <= left && (g.rep || 0) <= m.repLeft));
-    $('#swb-list').innerHTML = found.slice(0, limit).map(({ g, no, why }) => `<details class="ref"><summary><span class="row spread swb-buy"><span><b>${esc(g.name)}</b> <span class="small">${esc(priceOf(g))}</span></span><button class="chip primary" data-buy="${esc(g.id)}" aria-label="Buy ${esc(g.name)}" ${no ? 'disabled' : ''}>Buy</button></span>
-        <span class="muted small">${esc(itemLine(g) || g.note || '')}</span>${why.length ? `<br><span class="warn small">${esc(why.join('; '))}</span>` : ''}</summary>${itemBody(g)}</details>`).join('')
+    $('#swb-list').innerHTML = found.slice(0, limit).map(({ g, no, why }) => `<details class="ref"><summary><span class="row spread swb-buy"><span><b>${esc(g.name)}</b> <span class="small">${esc(priceOf(g))}</span></span><button class="chip primary" data-buy="${esc(B.stockKey(g))}" aria-label="Buy ${esc(g.name)}" ${no ? 'disabled' : ''}>Buy</button></span>
+        <span class="muted small">${esc(itemLine(g) || g.note || '')}${g.grade && b.classes[FAIRY] && g.grade === B.gradeFor(b.classes[FAIRY]) ? ` · <b>right for ${esc(c.name)} now</b>` : ''}</span>${why.length ? `<br><span class="warn small">${esc(why.join('; '))}</span>` : ''}</summary>${itemBody(g)}</details>`).join('')
       + (found.length > limit ? `<button class="wide" data-more>Show more (${found.length - limit})</button>` : '') || '<p class="muted">Nothing matches. Turn off "Only what I can use and afford" to see everything.</p>';
     if (found.length <= limit) $('#swb-list').innerHTML += offHint(true);
   };
@@ -426,7 +427,7 @@ export function openShop(o = {}) {
     if (!t) return;
     e.preventDefault(); // the button sits inside a <summary>
     if (t.disabled) return;
-    const item = B.book().gear.find((g) => g.id === t.dataset.buy);
+    const item = B.fromStock(t.dataset.buy);
     const no = I.buy(c, item, how);
     if (no) { toast(no); return; }
     changed(c);

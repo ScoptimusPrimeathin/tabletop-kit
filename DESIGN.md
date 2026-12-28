@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.51 (a Fairy Tamer's types of the day)
+**Version:** 0.8.52 (Fairy Tamer's Gems by level)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -896,8 +896,17 @@ From a review of the whole app. **Data:** nothing new, and nothing saved changes
   The Library shows every spell, with "What … can cast today" as a filter that the sheet's button sets. A cantrip's type is read from its text.
 - **A new day** (Rest, or the morning in Daemon's Line) sets `old`. Rest opens the picker. Until you choose, yesterday's types go on, because Core II says you *may* select new ones. Changing them at any time is possible.
 - **Gems** (per campaign, `gear.fairy` = the element): each belongs to one element (Magus Arts p. 137), missing = not set, as for older gems. `gemCheck()` says for each element whether its gem is ready, owned but not worn, missing, or possibly one of those without an element.
-  It only warns. Loose gems count as inside a worn case; Ornate Jewelry counts as holding its six. Whether a gem is good enough for your level isn't checked.
+  Loose gems count as inside a worn case; Ornate Jewelry counts as holding its six.
 - **By hand:** choosing a summoned fairy that fits. Summon Fairy only names today's types.
+
+## v0.8.52 — Fairy Tamer's Gems by level
+- **Data (per campaign):** `gear.grade` 1 to 8 on a gem bought or added since this version. Without it, `gemGrade()` goes by the price paid, so older gems whose price was changed by hand get the right grade, and ones at the book's 50G are level 1-2. 0 = unknown.
+- The data file still has one entry. `B.stock()` lists it grade by grade for the shop and the party bag, `stockKey()` and `fromStock()` carry the grade through a button. The Library shows the one entry with all prices. No new private data file.
+- **Gems now hide spells** (0.8.51 only warned): `block()` asks the day's contract first, then `noGem()`. Core II p. 95: a gem equipped, and a pricier one for higher spells.
+  - A spell needs a gem of its element for its rank, but never above your class level, so the right gem for your level also covers the higher ranks of three elements (Core III p. 113 goes by class level).
+  - Basic Fairy Magic takes any gem, of a grade for the spell. Chaos spells take one of all six elements. Both are readings: the books only say that a gem must be equipped.
+  - A gem without an element counts for every element that has none, and one of unknown grade (found, no price) reaches everything. Ornate Jewelry has no grade either. So nothing hides by mistake.
+- `fairyLine()` says how many spells the gems hide and what to get, on the sheet, in the Library and in fights. The Library can still show every spell, with the reason.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

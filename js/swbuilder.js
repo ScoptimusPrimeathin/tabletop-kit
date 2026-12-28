@@ -129,12 +129,37 @@ function dropBackground(b) {
 }
 export const classByName = (name) => lookup().cls.get(name) || null;
 export const featById = (id) => lookup().feat.get(id) || null;
+// ---------- Fairy Tamer's Gems ----------
+// One entry in the books, in a pricier grade for every two levels: 50G more
+// each time (II p. 95, III from level 11). A grade is a number from 1 to 8.
+//   gear.grade = the one bought since v0.8.52. Without it the price paid tells.
+export const GEM = 'fairy-tamers-gem';
+const GEM_GRADES = 8;
+export const gemReach = (grade) => Math.min(15, grade * 2); // the highest level it is good for
+export const gradeFor = (level) => Math.ceil(level / 2);
+export const gradeText = (grade) => (grade === GEM_GRADES ? 'level 15' : `level ${grade * 2 - 1}–${grade * 2}`);
+/** The grade of a gem you own, or 0 when nothing tells. A gem from loot goes by what it sells for, half its price. */
+export function gemGrade(g) {
+  if (g.grade) return g.grade;
+  const base = gearById(GEM)?.price;
+  const paid = g.custom ? (g.custom.sell || 0) * 2 : g.paid ?? base;
+  return base ? Math.min(GEM_GRADES, Math.floor(paid / base)) : 0;
+}
+/** The entry as one grade, or as it stands in the book for grade 0. */
+export const gemOf = (item, grade) => (grade ? { ...item, grade, name: `${item.name} (${gradeText(grade)})`, price: item.price * grade, priceFrom: false, priceText: '', note: `Fairy Magic up to Fairy Tamer level ${gemReach(grade)}` } : item);
+/** The items to buy or add: everything in the books, with the gems grade by grade. */
+export const stock = () => book().gear.flatMap((g) => (g.id === GEM ? Array.from({ length: GEM_GRADES }, (_, i) => gemOf(g, i + 1)) : [g]));
+/** One of them by the key its button carries. */
+export const stockKey = (g) => (g.grade ? `${g.id}#${g.grade}` : g.id);
+export const fromStock = (key) => { const [id, grade] = key.split('#'); const g = gearById(id); return grade ? gemOf(g, +grade) : g; };
+
 /** The data for something a character owns (typed-in items carry their own). */
 export const gearById = (id) => lookup().gear.get(id) || null;
 export const itemOf = (g) => A.enhanced(plainItem(g), g);
 const plainItem = (g) => {
   const item = g.custom || gearById(g.id) || { id: g.id, name: g.id, kind: 'item', missing: true };
   if (g.flex && flexRule()) return { ...item, name: `${item.name} with Flex Grip`, min: (item.min || 0) + flexRule().min };
+  if (item.id === GEM) return gemOf(item, gemGrade(g));
   if (item.mimic && g.as) return shaped(item, gearById(g.as));
   return g.sword && !item.missing ? F.swordItem(item, g) : item;
 };
@@ -482,7 +507,8 @@ export function money(b) {
 export function buy(b, item, d = derive(b)) {
   const g = { uid: uid(), id: item.id, qty: 1 };
   if (item.custom) g.custom = item;
-  const stack = !item.custom && ['item', 'ammo'].includes(item.kind) && b.gear.find((x) => x.id === item.id && !x.eq && x.paid == null && x.pts == null && !x.fairy);
+  if (item.grade) g.grade = item.grade;
+  const stack = !item.custom && ['item', 'ammo'].includes(item.kind) && b.gear.find((x) => x.id === item.id && !x.eq && x.paid == null && x.pts == null && !x.fairy && (!item.grade || gemGrade(x) === item.grade));
   if (stack) { stack.qty = (stack.qty || 1) + 1; return stack; }
   b.gear.push(g);
   // Put weapons, armor and shields straight on when nothing is in the way.
