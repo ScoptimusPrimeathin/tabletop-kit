@@ -8,6 +8,8 @@ import { getNpc } from '../npcs.js';
 import { randomName } from '../names.js';
 import { esc, fold, sheet, closeSheet, toast, askConfirm } from '../ui.js';
 import * as J from '../jobs.js';
+import { offered } from '../jobsw.js';
+import * as SWV from './jobsw.js';
 
 export const title = 'Jobs';
 export const visible = () => J.on();
@@ -27,8 +29,9 @@ export function render() {
 // The board
 // ---------------------------------------------------------------
 function renderBoard() {
-  const { board } = J.data(), jobs = J.running(), ends = J.openEnds(), old = J.finished();
+  const board = J.data().board.filter(offered), jobs = J.running(), ends = J.openEnds(), old = J.finished();
   return `
+  ${J.openArcs().map(arcCard).join('')}
   ${jobs.length ? `<section class="card"><h3>Your ${jobs.length === 1 ? 'job' : 'jobs'}</h3>
     ${jobs.map((j) => jobRow(j, J.nowPart(j)?.kind || '')).join('')}</section>` : ''}
   <section class="card">
@@ -49,11 +52,12 @@ const jobRow = (j, right) => `<button class="npc-row" data-act="jobOpen" data-id
   <span class="npc-name">${j.link ? '🔗 ' : ''}${esc(j.title)}</span><span class="muted small">${byline(j)}</span>${right ? `<span class="att">${esc(right)}</span>` : ''}</button>`;
 
 function notice(n) {
-  const id = `data-id="${n.id}"`, end = J.looseById(n.link);
+  const id = `data-id="${n.id}"`, end = J.looseById(n.link), book = !!n.sw;
   return fold(`job:${n.id}`, `<b>${end ? '🔗 ' : ''}${esc(n.title)}</b><br><span class="small">${known(n) ? '👤 ' : ''}${byline(n)}</span>`, `
-    ${facts([['Why', esc(n.why)], ['Where', esc(n.where)], ['Offers', esc(n.offer)], ['Follows from', end && esc(end.text)], ['The catch', n.catch && '<span class="muted">Sealed until the trouble starts</span>']])}
-    <button class="primary wide" data-act="jobTake" ${id}>Take this job</button>
-    <div class="chip-row">${chip('jobReroll', '🎲 Another one', id)}${chip('jobWrite', '✎ Change', id)}${chip('jobDrop', 'Take it down', id)}</div>`, 'job-notice');
+    ${facts([['Why', esc(n.why)], ['Where', esc(n.where)], ['Offers', esc(n.offer)], ...SWV.noticeFacts(n), ['Follows from', end && esc(end.text)], ['The catch', n.catch && '<span class="muted">Sealed until the trouble starts</span>']])}
+    ${SWV.noticeText(n)}
+    <button class="primary wide" data-act="jobTake" ${id}>${book ? SWV.takeLabel(n) : 'Take this job'}</button>
+    <div class="chip-row">${chip('jobReroll', '🎲 Another one', id)}${book ? '' : chip('jobWrite', '✎ Change', id)}${chip('jobDrop', 'Take it down', id)}</div>`, 'job-notice');
 }
 
 // ---------------------------------------------------------------
@@ -61,7 +65,7 @@ function notice(n) {
 // ---------------------------------------------------------------
 function renderJob(j) {
   const { from, to } = J.chain(j), end = J.looseById(j.loose), came = J.looseById(j.link);
-  const id = `data-id="${j.id}"`, next = J.nextPart(j);
+  const id = `data-id="${j.id}"`, next = J.nextPart(j), arc = J.arcOf(j);
   const link = (x) => chip('jobOpen', esc(x.title), `data-id="${x.id}"`);
   return `
   <div class="row">${act('jobBack', '← Job board')}</div>
@@ -69,15 +73,17 @@ function renderJob(j) {
     <h2 class="npc-title">${esc(j.title)}</h2>
     ${facts([
     ['Posted by', known(j) ? chip('jobClient', `👤 ${esc(J.clientOf(j).name)}`, id) + ` <span class="muted small">${esc(J.clientOf(j).role)}</span>` : byline(j)],
-    ['Why', esc(j.why)], ['Where', esc(j.where)], ['Offers', esc(j.offer)],
+    ['Why', esc(j.why)], ['Where', esc(j.where)], ['Offers', esc(j.offer)], ...(j.done ? [] : SWV.noticeFacts(j)),
     ['The catch', j.catch && (j.opened ? esc(j.catch) : chip('jobCatch', '🔒 Sealed. Open it now?', id))],
     ['Follows from', came && `${esc(came.text)}${from ? `<br>${link(from)}` : ''}`],
+    ['Behind it', arc?.say === 'yes' && `${esc(J.nameBehind(arc))} ${chip('jobArcNo', 'Change', `data-id="${arc.id}"`)}`],
   ])}
   </section>
+  ${arc && !arc.say ? arcCard(arc) : ''}
   ${j.done ? `<section class="card"><h3>${esc(j.outcome)}</h3>
     ${facts([['Loose end', end ? esc(end.text) : 'None'], ['Led to', to && link(to)]])}
     ${j.parts.filter((p) => p.state).map((p) => partText(p)).join('')}
-  </section>` : `${j.parts.map((p, i) => part(j, p, i, next)).join('')}`}
+  </section>${SWV.rewardCard(j)}` : `${j.parts.map((p, i) => part(j, p, i, next)).join('')}`}
   <section class="card">
     <label>Notes <textarea rows="3" data-job="notes" placeholder="Names, clues, promises made">${esc(j.notes)}</textarea></label>
     ${j.done ? `<div class="row spread">${act('jobReopen', '↩︎ Not over yet', id)}${act('jobRemove', 'Delete', id, 'danger')}</div>` : `
@@ -86,7 +92,7 @@ function renderJob(j) {
       <p class="muted small">More parts make it longer. You can skip a part you haven't reached.</p>`)}`}
   </section>`;
 }
-const partText = (p) => `<p class="small"><b>${esc(p.kind)}.</b> ${esc(p.prompt)}${p.words.length ? ` <span class="muted">(${esc(p.words.join('; '))})</span>` : ''}</p>`;
+const partText = (p) => `<p class="small"><b>${esc(p.kind)}.</b> ${esc(p.prompt)}${p.words.length ? ` <span class="muted">(${esc(p.words.join('; '))})</span>` : ''}${SWV.foesMet(p)}</p>`;
 
 function part(j, p, i, next) {
   const id = `data-id="${j.id}"`;
@@ -97,8 +103,16 @@ function part(j, p, i, next) {
     <p class="interp">${esc(p.prompt)}</p>
     ${p.words.map((w) => `<p class="small">🌀 ${esc(w)}</p>`).join('')}
     <div class="chip-row">${chip('jobPrompt', '🎲 Another prompt', id)}${J.hasWords() ? chip('jobWords', '🌀 Word pair', id) : ''}</div>
+    ${SWV.foesBox(j, p)}
     ${next ? `<button class="primary wide" data-act="jobNext" ${id}>Go on: ${esc(next.kind.toLowerCase())}</button>` : ''}</section>`;
 }
+
+/** Two linked jobs are done: is someone behind them? */
+const arcCard = (a) => `<section class="card"><h3>Someone behind it all?</h3>
+  <p class="small">${J.jobsBehind(a).map((j) => esc(j.title)).join(' → ')}</p>
+  <p>What if <b>${esc(J.nameBehind(a))}</b> is behind these jobs?</p>
+  <div class="chip-row">${act('jobArcYes', 'Yes, that fits', `data-id="${a.id}"`, 'chip primary')}${chip('jobArcRoll', '🎲 Someone else', `data-id="${a.id}"`)}${chip('jobArcNo', 'No one', `data-id="${a.id}"`)}</div>
+  <p class="muted small">If yes, they can turn up in the catch of jobs that follow from these.</p></section>`;
 
 // ---------------------------------------------------------------
 // Pop-ups
@@ -206,15 +220,21 @@ export function askAboutWork(npc) {
   openFold(n.id);
 }
 
+const withArc = (fn) => (el) => { const a = J.arcById(el.dataset.id); if (a) fn(a); };
 const withJob = (fn) => (el) => { const j = J.jobById(el.dataset.id); if (j) return fn(j, el); };
 const undoBoard = (old, text) => toast(text, { label: 'Undo', run: () => J.putBoard(old) });
 
 export const actions = {
+  ...SWV.actions,
+  jobArcYes: withArc((a) => J.answerArc(a, 'yes')),
+  jobArcRoll: withArc((a) => J.rerollArc(a)),
+  // "Change" on a job asks again, "No one" on the card settles it.
+  jobArcNo: withArc((a) => J.answerArc(a, a.say === 'yes' ? '' : 'no')),
   jobRoll: () => { const old = J.rollBoard(); if (old.length) undoBoard(old, 'New board'); },
   jobReroll: (el) => { const n = J.reroll(el.dataset.id); if (n) openFold(n.id); },
   jobDrop: (el) => { const old = J.data().board; J.dropNotice(el.dataset.id); undoBoard(old, 'Taken down'); },
   jobWrite: (el) => openWrite(J.noticeById(el.dataset.id)),
-  jobTake: (el) => { const n = J.noticeById(el.dataset.id); if (n) openTake(n); },
+  jobTake: (el) => { const n = J.noticeById(el.dataset.id); if (n?.sw) SWV.takeFromBook(n); else if (n) openTake(n); },
   jobLetGo: async (el) => { if (await askConfirm('Let this loose end go? It won\'t come back on the board.', 'Let go')) J.letGo(el.dataset.id); },
   jobOpen: (el) => show(el.dataset.id),
   jobBack: () => show(''),
@@ -236,5 +256,6 @@ export const actions = {
 
 export function onChange(el) {
   const j = el.dataset.job && J.jobById(ui.drafts.jobOpen);
-  if (j) J.setNotes(j, el.value);
+  if (j && el.dataset.job === 'pay') SWV.setPay(j, el.value);
+  else if (j) J.setNotes(j, el.value);
 }

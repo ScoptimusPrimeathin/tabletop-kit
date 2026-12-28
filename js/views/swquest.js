@@ -212,6 +212,16 @@ function begin(q) {
   ui.questRoll = null; document.getElementById('main').scrollTop = 0; emit();
 }
 
+/** From the job board: start this request, or show where the Shallow Abyss starts. */
+export function openQuests({ request = '', shallow: abyss = false } = {}) {
+  Object.assign(ui, { tab: 'swordworld', swTab: 'quest', questTab: 'quests', monId: null, monFrom: null });
+  const r = request && Q.data().requests.find((x) => x.id === request);
+  // Always at the party's own level: the boxes on the Quests screen may still hold an older one.
+  if (r) return begin(Q.start(r, { al: Q.partyLevel(), n: Math.max(1, B.builtPcs().length) }));
+  document.getElementById('main').scrollTop = 0; emit();
+  if (abyss) requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById('sh-start')?.scrollIntoView({ block: 'start' })));
+}
+
 export const actions = {
   ...shallow.actions,
   questTab: (el) => { ui.questTab = el.dataset.id; document.getElementById('main').scrollTop = 0; emit(); },

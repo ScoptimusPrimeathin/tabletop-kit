@@ -79,6 +79,7 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/log.js` | Session log, sessions, scenes, deleting with Undo, backup reminder, Markdown export, what still needs sending |
 | `js/lonelog.js` | Log entries and typed lines → Lonelog notation for scene notes |
 | `js/jobs.js`, `js/views/jobs.js` | Job board: notices, jobs played in parts, loose ends that lead to the next job |
+| `js/jobsw.js`, `js/views/jobsw.js` | Sword World on the job board: enemies, pay, notices from Raxia Life and the Shallow Abyss |
 | `js/data/jobs.js` | What the board rolls from, original to this app |
 | `js/voices.js` | Who speaks, what kind of line it is, colors and emojis |
 | `js/views/composer.js` | The log's text box: modes, speaker, who's here, quick rolls |
@@ -777,7 +778,6 @@ Quests for any game: roll five notices, take one, play it over a few sessions. N
 - **Playing:** parts are Find out, Trouble, The heart of it. A prompt is rolled when a part starts, and the catch opens with the first part that isn't Find out.
 - **Log:** kind `job` (its color and emoji can be changed like the others). Another prompt changes the part's line, unless you edited it.
 - **Loose ends:** the columns of Job Loose Ends and Linked Jobs belong together. A loose end is used up when its job is taken, not when it shows on a board.
-- Next: Sword World enemies and rewards, Raxia Life and Shallow Abyss notices, and someone behind several linked jobs.
 
 ## v0.8.41 — Inventory and the party bag
 - **Data (per campaign):** `swPlay.bag` = `{ gear, g, log, off }`, shape at the top of `js/swbag.js`. Missing = never used, so older campaigns need no change. Its switch is in Settings, on by default.
@@ -802,6 +802,18 @@ Quests for any game: roll five notices, take one, play it over a few sessions. N
   Double 1s on the Power roll restore nothing and give 50 XP, as with healing spells. A Unicorn Horn counts one use for each one in the gear.
 - **By hand:** throwing a Potion Ball, handing an item over in a fight, Repair Tape, Fairy Drops, the poison and petrification an antidote cures, stones for Arcane Magic outside fights ("Use its points").
 - **Data (per campaign):** `gear[].pts` and `gear[].left` on a stone, `build.now.plus` (raised maximum HP), `token.did.potion`, `mod.mdef` and `plus` on reminders, `hist[].took`.
+
+## v0.8.44 — Job board: Sword World, and someone behind it all
+Planned as 0.8.40. 0.8.42 and 0.8.43 are other releases.
+- **Data (per campaign):** new optional fields on `state.jobs`: `arcs`, `reqs`, and on a job or part `party`, `pay`, `paid`, `foes`, `fight`. Shapes at the top of `js/jobs.js` and `js/jobsw.js`. Older boards need no change.
+- **Data (shared):** none. Monsters, requests and pay are read from the private data file. Everything here hides when the Sword World module is off.
+- **Enemies** follow Core Rulebook I, p. 359-360: as many as the characters and of their level, one of them a level higher; a boss is 1 or 2 levels higher. Sections count as enemies. All of one type, only from
+  books that are on. Left out: friendly and neutral monsters, bosses with a story, and Daemon's Line. The last part of a job gets a boss, with Sword Shards by Raxia Life p. 125 when that book is on, else none.
+- **Fights** from a job (`fight.job`) count like any other fight: levels and shards wait in `pc.won`, so End of session works after each session of a long job. "We won without the app" adds the same.
+- **Pay:** the Raxia Life reward at the party's level, or blank without the book. Half when the goal wasn't fully met (Core Rulebook I, p. 362), nothing after walking away. Always yours to change.
+- **Notices from books:** at most one request (1 in 2) and one Shallow Abyss (1 in 3) on a new board, when a character is finished and no scenario is running. Taking one opens the Quests screen; it isn't a job on
+  the list and leaves no loose end. A request you took doesn't come back on the board. With its book off, the notice is hidden.
+- **Someone behind it all:** offered once two linked jobs are finished. An NPC or faction you have, twice as likely if they dislike you. After a yes they are in half the catches of jobs that follow from that chain.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.
