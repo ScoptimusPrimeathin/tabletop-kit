@@ -34,6 +34,7 @@ import { arcaneCard, actions as arcaneActions } from './swarcane.js';
 import { favCard, star, actions as favActions } from './swfavs.js';
 import * as questView from './swquest.js';
 import * as fightView from './swfight.js';
+import { lootCard, actions as lootActions } from './swloot.js';
 
 export const title = 'Sword World';
 export const visible = () => gameOn('swordworld');
@@ -59,6 +60,7 @@ function renderRolls() {
   const c = SW.pc();
   return `
   ${fightView.fightCard()}
+  ${lootCard()}
   <section class="card">
     <div class="chip-row">
       ${SW.party().map((x) => `<button class="chip ${x.id === c.id ? 'primary' : ''}" data-act="pickPc" data-id="${x.id}">${esc(x.name)}</button>`).join('')}
@@ -163,6 +165,7 @@ export const actions = {
   ...rollActions,
   ...favActions,
   ...fightView.actions,
+  ...lootActions,
   swTab: (el) => { ui.swTab = el.dataset.id; ui.monId = ui.monFrom = null; ui.swbEdit = false; document.getElementById('main').scrollTop = 0; emit(); },
   pickPc: (el) => { SW.play().active = el.dataset.id; ui.results.swordworld = null; ui.swbEdit = false; save('swPlay'); emit(); },
   addPc: async () => {

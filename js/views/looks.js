@@ -31,6 +31,13 @@ function words(line, icon) {
 
 /** How an entry looks: { cls, style, html } for the box around it and its text. */
 export function drawLine(entry) { return draw(lineOf(entry)); }
+
+/** A result of a fight: one short line, and the sums behind it once you tap it. key: remembers which are open. */
+export function fightLine(text, more, key) {
+  if (!more?.length) return `<div>${richText(text)}</div>`;
+  const open = !!ui.fightSums?.has(key);
+  return `<button class="fight-line" data-act="fightSums" data-key="${esc(key)}" aria-expanded="${open}">${richText(text)} <span class="muted small">${open ? '▴' : '▾'}</span></button>${open ? `<div class="fight-sums">${more.map((x) => `<div>${richText(x)}</div>`).join('')}</div>` : ''}`;
+}
 function draw(line) {
   const look = lookOf(line);
   return {

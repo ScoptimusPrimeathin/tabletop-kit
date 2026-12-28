@@ -96,6 +96,8 @@ function add() {
 const setWho = (key) => { voice()[voice().mode === 'do' ? 'doer' : 'who'] = key; save('voice'); emit(); };
 
 export const actions = {
+  /** Open or close the sums behind a line of a fight, in the log and on the fight screen. */
+  fightSums: (el) => { const open = (ui.fightSums ??= new Set()); if (!open.delete(el.dataset.key)) open.add(el.dataset.key); emit(); },
   mode: (el) => { voice().mode = el.dataset.mode; save('voice'); emit(); },
   who: (el) => setWho(el.dataset.key),
   moreWho: () => openPeople({ title: voice().mode === 'do' ? 'Who acts?' : 'Who speaks?', pick: setWho }),

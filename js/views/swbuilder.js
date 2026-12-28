@@ -36,6 +36,8 @@ import { CLS as ARCANIST } from '../swarcane.js';
 import * as S from '../swschools.js';
 import { schoolCard, bonusRow, vagrantBox, flexToggle, schoolActions } from './swschools.js';
 
+import { waiting } from '../swloot.js';
+import { lootCard } from './swloot.js';
 import { favCard, star } from './swfavs.js';
 import { openMaker, aboutLines } from './people.js';
 import { hasAbout } from '../people.js';
@@ -315,6 +317,7 @@ function gearStep(c, b, d) {
   return `<section class="card"><div class="row spread"><span>Money left: <b class="${m.left < 0 ? 'warn' : ''}">${G(m.left)}</b> of ${G(m.start)}</span>${m.rep || m.repSpent ? `<span>Reputation: <b>${m.repLeft}</b></span>` : `<span class="muted small">Hands in use: ${B.handsUsed(b)}</span>`}</div>
     <div class="row"><button class="grow primary" data-act="swbShop">＋ Buy from the book</button><button class="grow" data-act="swbCustom">＋ Something else</button></div></section>
   ${swordCard(b)}
+  ${b.done && waiting().length ? lootCard() : ''}
   ${worn.length ? `<section class="card"><h3>Weapons and armor</h3>${worn.map((g) => gearRow(b, d, g)).join('')}</section>` : ''}
   ${rest.length ? `<section class="card"><h3>Other things</h3>${rest.map((g) => gearRow(b, d, g)).join('')}</section>` : ''}`;
 }

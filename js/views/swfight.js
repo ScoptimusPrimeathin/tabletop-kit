@@ -11,6 +11,8 @@
 
 import { state, ui, save, emit } from '../state.js';
 import { esc, richText, toast, sheet, closeSheet, askConfirm } from '../ui.js';
+import { fightLine } from './looks.js';
+import { lootCard } from './swloot.js';
 import * as SW from '../swordworld.js';
 import * as B from '../swbuilder.js';
 import * as M from '../swmonsters.js';
@@ -138,7 +140,7 @@ function reminders() {
 function lastResult() {
   const r = ui.sfLast;
   if (!r || r.fight !== F.fight().id) return '';
-  return `<section class="card sf-result" aria-live="polite"><b>${esc(r.who)}: ${esc(r.name)}</b>${r.lines.map((l) => `<div>${richText(l)}</div>`).join('')}</section>`;
+  return `<section class="card sf-result" aria-live="polite"><b>${esc(r.who)}: ${esc(r.name)}</b>${r.lines.map((l, i) => fightLine(l, r.more?.[i], `last:${i}`)).join('')}</section>`;
 }
 
 /** On a wide screen the log and its text box are beside the fight already. */
@@ -325,12 +327,12 @@ function otherPanel() {
 // ---------- the end ----------
 function ending() {
   const f = F.fight(); const o = f.over;
-  const items = o.loot.filter((x) => x.items.length);
   return `<section class="card"><h3>${{ won: '🏆 You won', lost: 'You lost', fled: 'You got away', other: 'The fight is over' }[o.how]} after ${plural(o.rounds, 'round')}</h3>
     ${o.left.map((x) => `<p class="small">${esc(x)}</p>`).join('')}
     <p><b>${o.xp} XP</b> for each character${o.shards ? ` and <b>${plural(o.shards, 'Sword Shard')}</b>` : ''}</p>
     <p class="muted small">${f.quest ? 'The quest already counts these monsters. Tap "We won" there.' : 'Monster levels and shards wait for you in End of session, on the character\'s sheet.'}</p>
-    ${items.length ? `<h4>Loot</h4>${items.map((x) => `<p class="small"><b>${esc(x.name)}:</b> ${esc(x.items.join(', '))}</p>`).join('')}<p class="muted small">Add what you keep to a character's gear.</p>` : ''}</section>
+</section>
+  ${o.how === 'won' ? lootCard({ always: true }) : ''}
   <div class="row spread"><button data-act="sfUndo">↶ Not over yet</button><button class="primary" data-act="sfClose">${f.quest ? 'Back to the quest' : 'Close'} ›</button></div>`;
 }
 
@@ -428,7 +430,7 @@ function openFx(ids, by) {
 // ---------------------------------------------------------------
 // Taps
 // ---------------------------------------------------------------
-const show = (r) => { if (r) { ui.sfLast = { ...r, fight: F.fight().id }; emit(); toPanel(); } };
+const show = (r) => { if (r) { for (const k of ui.fightSums || []) if (k.startsWith('last:')) ui.fightSums.delete(k); ui.sfLast = { ...r, fight: F.fight().id }; emit(); toPanel(); } };
 /** On a phone the panel is under the field: bring it on screen. */
 function toPanel() {
   requestAnimationFrame(() => requestAnimationFrame(() => {

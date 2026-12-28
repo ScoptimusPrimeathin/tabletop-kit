@@ -23,7 +23,7 @@ import { esc, richText, copy, time, date, toast, sheet, closeSheet, askText, ask
 import { openSendPicker } from './send.js';
 import { backupNow, lastBackupText } from './settings.js';
 import { openStartScene, openSceneSheet, openLineSheet, openSymbols } from './scenes.js';
-import { drawLine, openLooks } from './looks.js';
+import { drawLine, fightLine, openLooks } from './looks.js';
 import { renderFind, renderRead, openStorySoFar, hasStory, actions as recallActions } from './recall.js';
 import { splitRound } from '../swfight.js';
 import { MODES, players, npcPeople } from '../voices.js';
@@ -133,7 +133,7 @@ function renderEntries(entries) {
 /** The turns of a round, under its title once you open it. */
 function renderTurns(e) {
   if (!ui.logFights?.has(e.id)) return '';
-  return `<div class="log-turns">${e.turns.map((t) => `<div class="log-turn"><b>${esc(t.who || 'Changes')}</b>${t.lines.map((l) => `<div>${richText(l)}</div>`).join('')}
+  return `<div class="log-turns">${e.turns.map((t) => `<div class="log-turn"><b>${esc(t.who || 'Changes')}</b>${t.lines.map((l, i) => fightLine(l, t.more?.[i], `${e.id}:${t.seq}:${i}`)).join('')}
     <button class="chip ghost" data-act="fightAdd" data-id="${e.id}" data-seq="${t.seq}">＋ Add a line here</button></div>`).join('')}</div>`;
 }
 
