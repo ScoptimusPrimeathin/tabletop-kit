@@ -39,6 +39,7 @@ import * as fightView from './swfight.js';
 import { openBooks } from './swbooks.js';
 import { lootCard, actions as lootActions } from './swloot.js';
 import * as bagView from './swbag.js';
+import { actions as useActions } from './swuse.js';
 
 export const title = 'Sword World';
 export const visible = () => gameOn('swordworld');
@@ -170,6 +171,7 @@ export const actions = {
   ...rollActions,
   ...favActions,
   ...fightView.actions,
+  ...useActions,
   ...lootActions,
   ...bagView.actions,
   swTab: (el) => { ui.swTab = el.dataset.id; ui.monId = ui.monFrom = null; ui.swbEdit = false; document.getElementById('main').scrollTop = 0; emit(); },

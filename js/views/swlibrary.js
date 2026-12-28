@@ -27,6 +27,8 @@ import { trapBar, trapBody } from './swtraps.js';
 import { comparePage } from './swplan.js';
 import { arcaneBar, arcaneBody, arcaneTables } from './swarcane.js';
 import { star } from './swfavs.js';
+import { choosePay, stoneChip } from './swuse.js';
+import * as U from '../swuse.js';
 import { CLS as ARCANIST } from '../swarcane.js';
 import { shown } from '../swbooks.js';
 import { offHint } from './swbooks.js';
@@ -245,7 +247,7 @@ export function entryBody(e) {
     ${rolls.length ? `<p class="small">${rolls.map((x) => `${x.label ? `<b>${esc(x.label)}:</b> ` : ''}Power ${x.power}, ${/^\d/.test(x.crit) || critOf(x) == null ? `Crit Value ${esc(x.crit)}` : 'never crits'}${x.mp ? `, MP ${x.mp}` : ''}`).join('<br>')}</p>` : ''}
     ${e.npc ? '<p class="warn small">For Barbarous priests. Player characters cannot choose this.</p>' : ''}
     ${spellBox(can && c.build, e)}${plan?.missing ? `<p class="warn small">You have no ${esc(plan.missing)} for this.</p>` : ''}
-    ${can ? `<div class="chip-row"><button class="chip primary" data-act="libCast" data-id="${esc(e.id)}">🎲 Cast${cost ? ` (${cost} MP)` : ''}</button>${powerChips}${e.table ? `<button class="chip" data-act="libTable" data-id="${esc(e.id)}">💥 2d damage</button>` : ''}${(e.gain || []).map((x, i) => `<button class="chip" data-act="libGain" data-id="${esc(e.id)}" data-i="${i}">🎲 ${esc(x.label)} (Power ${x.power})</button>`).join('')}</div>
+    ${can ? `<div class="chip-row"><button class="chip primary" data-act="libCast" data-id="${esc(e.id)}">🎲 Cast${cost ? ` (${cost} MP)` : ''}</button>${stoneChip(c, e.id, cost)}${powerChips}${e.table ? `<button class="chip" data-act="libTable" data-id="${esc(e.id)}">💥 2d damage</button>` : ''}${(e.gain || []).map((x, i) => `<button class="chip" data-act="libGain" data-id="${esc(e.id)}" data-i="${i}">🎲 ${esc(x.label)} (Power ${x.power})</button>`).join('')}</div>
       <p class="muted small">Rolls for ${esc(c.name)}: casting ${SW.signed(can.cast)}, Magic Power ${can.power}.${can.castParts.length ? ` ${esc(can.castParts.map(([label, n]) => `${label} ${SW.signed(n)}`).join(', '))}.` : ''}</p>` : ''}
     ${sing && powerChips ? `<div class="chip-row">${powerChips}</div><p class="muted small">Rolls for ${esc(c.name)}: Bardic Power ${sing.power}. Play the Performance check from the sheet.</p>` : ''}
     <p class="muted small">${esc(`${L.KIND_NAMES[e.kind]}${e.lvl ? `, level ${e.lvl}` : ` · ${e.cls}`} · ${e.src}`)}</p>`;
@@ -324,10 +326,12 @@ export const actions = {
     }
     const useless = D.spellBlock(c.build, e);
     if (useless) { toast(useless); return; }
-    if (!P.spendMp(c.build, mp)) { toast('Not enough MP'); return; }
+    const pays = await choosePay(c, e, mp, !!el.dataset.stone);
+    if (!pays) return;
+    const stone = U.stoneWords(pays, U.pay(c.build, mp, pays));
     if (plan) A.payMaterials(c.build, e, chosen(e), plan);
     B.touch(c);
-    const r = doCheck(`${e.name} (${mp} MP)`, can.cast, 'contest');
+    const r = doCheck(`${e.name} (${[`${mp} MP`, stone].filter(Boolean).join(', ')})`, can.cast, 'contest');
     if (r.auto !== 'failure') D.afterSpell(c.build, e);
     emit();
   },
