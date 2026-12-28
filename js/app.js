@@ -3,6 +3,7 @@
 // -------------------------------------------------------------
 // Layout:
 //   phone  → one screen at a time, four groups in the bottom bar
+//   (⚙ and 🔍 are in the top bar on both)
 //   iPad   → sidebar tabs, the screen in the middle, and the log
 //            on the right (wide screens only). The Play tab is the
 //            log over the full width.
@@ -124,8 +125,9 @@ function drawNav() {
   if (now) lastIn[now.name] = ui.tab;
   const full = (list) => list.map((t) => button(t, t.id === ui.tab, t.icon, t.view.title)).join('');
   document.getElementById('nav').innerHTML = wide.matches
-    ? groups.map((g) => (g.tabs.length > 1 ? `<span class="nav-group">${g.name}</span>` : '') + full(g.tabs)).join('') + full([tabById('settings')])
+    ? groups.map((g) => (g.tabs.length > 1 ? `<span class="nav-group">${g.name}</span>` : '') + full(g.tabs)).join('')
     : groups.map((g) => { const t = g.tabs.find((x) => x.id === lastIn[g.name]) || g.tabs[0]; return button(t, g === now, g.icon || t.icon, g.name); }).join('');
+  document.getElementById('settings-btn').classList.toggle('on', ui.tab === 'settings');
   document.getElementById('subnav').innerHTML = !wide.matches && now?.tabs.length > 1 ? full(now.tabs) : '';
 }
 

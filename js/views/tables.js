@@ -14,6 +14,13 @@ import { esc, toast, sheet, closeSheet, saveJSON, openJSON, askConfirm, askText 
 
 export const title = 'Tables';
 
+/** Open a folder and the ones it is in, so you can see what is there. */
+export function openFolder(path) {
+  const open = (ui.drafts.openFolders ||= {});
+  const parts = path.split('/');
+  parts.forEach((_, i) => { open[parts.slice(0, i + 1).join('/')] = true; });
+}
+
 export function render() {
   if (ui.drafts.editing) return renderEditor();
   const q = (ui.drafts.tableSearch || '').toLowerCase();
@@ -59,11 +66,12 @@ export function render() {
 // ---------------------------------------------------------------
 // Folder tree. Folder names can contain "/" for sub-folders, e.g.
 // "Mythic/Elements". Parent folders show even if they hold no
-// tables directly. Closing a folder hides everything inside it.
+// tables directly. Folders start closed, and closing one hides
+// everything inside it.
 // ---------------------------------------------------------------
 function renderTree(list, q, open) {
   const paths = folderPaths();
-  const isOpen = (p) => q || open[p] !== false;
+  const isOpen = (p) => q || !!open[p];
   return paths.map((path) => {
     const parts = path.split('/');
     // Hidden if any ancestor is closed.
@@ -223,7 +231,7 @@ export const actions = {
   toggleFolder: (el) => {
     const open = (ui.drafts.openFolders ||= {});
     const f = el.dataset.folder;
-    open[f] = open[f] === false; // flip (default is open)
+    open[f] = !open[f];
     emit();
   },
   new: () => {
@@ -242,6 +250,7 @@ export const actions = {
     const t = collectEdit();
     if (!t.entries.length) return toast('Add at least one entry');
     saveTable(t);
+    openFolder(t.folder);
     clearEditDrafts();
     toast('Saved');
     emit();
@@ -269,6 +278,7 @@ export const actions = {
     const from = el.dataset.folder;
     const to = await askText('Rename / move folder (use / for sub-folders)', from);
     if (to == null || !to.trim() || to.trim() === from) return;
+    openFolder(to.split('/').map((p) => p.trim()).filter(Boolean).join('/'));
     const n = renameFolder(from, to);
     toast(`Moved ${n} table${n === 1 ? '' : 's'}`);
   },
@@ -334,6 +344,8 @@ function openBulk() {
     if (!found.length) return toast('No tables found');
     const n = importPack({ format: 'tabletop-kit-pack', version: 1, name: folder,
       tables: found.map((t) => ({ ...t, folder })) }, scope);
+    openFolder(folder);
+    emit();
     closeSheet();
     toast(`Imported ${n} table${n === 1 ? '' : 's'} into ${folder}`);
   });

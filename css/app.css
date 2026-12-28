@@ -96,7 +96,7 @@ body {
   }
   #nav button { flex: 0 0 auto; padding: 12px 0; }
   #nav .lbl { font-size: 0.75rem; }
-  #settings-btn { display: none; }
+  @media (max-height: 900px) { #nav button { padding: 8px 0; } } /* every tab fits on an iPad held sideways */
   #side-log {
     grid-area: side; display: flex; flex-direction: column;
     border-left: 1px solid var(--line); padding: 10px; min-height: 0;
@@ -219,6 +219,8 @@ ul.list li span { flex: 1; }
 .log-entry.sent { opacity: 0.7; }
 .log-head { display: flex; justify-content: space-between; gap: 6px; align-items: flex-start; }
 .log-meta { white-space: nowrap; color: var(--muted); font-size: 0.75rem; }
+.log-meta .star { min-width: 40px; min-height: 36px; margin: -7px -10px -7px 0; font-size: 1rem; }
+.line-acts { justify-content: space-between; margin: 4px 0 8px; }
 .log-body { color: var(--muted); margin-top: 4px; font-size: 0.85rem; }
 .log-session { font-weight: 700; color: var(--accent); margin: 14px 0 6px; }
 .log-scene { font-weight: 600; margin: 10px 0 4px; border-bottom: 1px solid var(--line); }
@@ -309,7 +311,6 @@ input[type=color].on { border-color: var(--text); }
 .hit { display: block; width: 100%; text-align: left; min-height: 42px; }
 .hit .line-text, .hit .log-body, .hit > .muted { display: block; }
 .find-title { margin: 4px 0 8px; }
-input[data-draft="logFind"] { margin-bottom: 8px; }
 .found { outline: 2px solid var(--accent); outline-offset: -2px; }
 .history { margin: 10px 0; }
 .read-view { line-height: 1.6; font-size: 1.05rem; max-width: 42rem; margin: 0 auto; width: 100%; }
@@ -325,7 +326,10 @@ input[data-draft="logFind"] { margin-bottom: 8px; }
 .fav-weapon b { flex: 1 1 60px; }
 .fav-card summary { min-height: 44px; line-height: 44px; padding-top: 0; padding-bottom: 0; }
 .fav-card summary button { float: right; line-height: 1.3; }
-.fav-side { float: right; }
+.swb-attack { align-items: flex-start; flex-wrap: nowrap; }
+.swb-attack .swb-link { flex: 1; min-width: 0; }
+.swb-attack .star { flex: 0 0 auto; }
+#settings-btn.on { color: var(--accent); }
 .ref > summary .star { float: right; margin: -4px 0; padding: 6px 10px; min-height: 36px; }
 .lib-star { margin: 4px 0; }
 
@@ -426,7 +430,9 @@ input[data-draft="logFind"] { margin-bottom: 8px; }
 .interp { text-align: left; background: var(--panel-2); border-left: 3px solid var(--accent); padding: 6px 10px; border-radius: 6px; font-size: 0.92rem; }
 .chip.primary { background: var(--accent); color: var(--accent-text); border-color: transparent; }
 .segmented button { font-size: 0.92rem; }
-.mythic-list li { gap: 6px; }
+.mythic-list { list-style: none; padding: 0; }
+.mythic-list li { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.mythic-list li > span:not(.lnum) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .mythic-list .lnum { flex: 0 0 22px; color: var(--muted); font-size: 0.8rem; text-align: right; }
 .mythic-list li.section-end { border-bottom: 2px solid var(--accent); }
 .ptrack { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin: 6px 0; }

@@ -1,7 +1,7 @@
 // =============================================================
 // recall.js — looking back in the log (v0.8.28)
 // -------------------------------------------------------------
-// Search, starred lines, the reading view, "Story so far" and what an
+// Starred lines, the reading view, "Story so far" and what an
 // NPC did and said. Nothing here changes the log.
 //   Per campaign : star: true on a log entry
 //   Global       : settings.readAsk (oracle answers in the reading view)
@@ -11,7 +11,6 @@ import { state } from './state.js';
 import { sessions, sceneById } from './log.js';
 import { lineOf } from './voices.js';
 
-const fold = (s) => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const isScene = (e) => e.kind === 'scene' && e.n !== undefined;
 
 /** Everything an entry says, in one text. */
@@ -27,12 +26,6 @@ function collect(test) {
   return sessions().flatMap((s) => s.entries.filter(test).map((entry) => ({ entry, session: s }))).reverse();
 }
 
-/** Entries with all of these words, in any order. */
-export function search(q) {
-  const words = fold(q).split(/\s+/).filter(Boolean);
-  if (!words.length) return [];
-  return collect((e) => { const t = fold(textOf(e)); return words.every((w) => t.includes(w)); });
-}
 export const starred = () => collect((e) => e.star);
 
 // ---------------------------------------------------------------

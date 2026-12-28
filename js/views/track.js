@@ -1,6 +1,7 @@
 // =============================================================
 // views/track.js — counters and lists (HP, clocks, supplies,
-// NPCs, rumours…). Mythic's threads/characters live here too.
+// rumours…). Mythic's Threads and Characters are kept in the same
+// place but only shown on Mythic → Lists.
 // =============================================================
 
 import { state, ui, save, emit } from '../state.js';
@@ -11,7 +12,8 @@ import { esc, toast, askConfirm } from '../ui.js';
 export const title = 'Track';
 
 export function render() {
-  const { counters, lists } = state.trackers;
+  const { counters } = state.trackers;
+  const lists = state.trackers.lists.filter((l) => !l.id.startsWith('mythic-'));
   return `
   <section class="card">
     <h3>Counters</h3>
@@ -36,7 +38,7 @@ export function render() {
   <section class="card">
     <div class="row spread"><h3>${esc(l.name)} <span class="muted">(${l.items.length})</span></h3>
       <span><button data-act="pickList" data-id="${l.id}" ${l.items.length ? '' : 'disabled'}>🎲</button>
-      ${l.id.startsWith('mythic-') ? '' : `<button class="icon-btn" data-act="rmList" data-id="${l.id}" aria-label="Delete list">✕</button>`}</span></div>
+      <button class="icon-btn" data-act="rmList" data-id="${l.id}" aria-label="Delete list">✕</button></span></div>
     <ul class="list">${l.items.map((it) => `<li><span>${esc(it.text)}</span>
       <button class="icon-btn" data-act="rmItem" data-id="${l.id}" data-item="${it.id}" aria-label="Remove">✕</button></li>`).join('')}</ul>
     <div class="row"><input type="text" placeholder="Add item" data-draft="li-${l.id}" value="${esc(ui.drafts['li-' + l.id] || '')}" data-enter="addItem" data-id="${l.id}">
@@ -46,6 +48,7 @@ export function render() {
   <section class="card">
     <div class="row"><input type="text" placeholder="New list name" data-draft="newList" value="${esc(ui.drafts.newList || '')}" data-enter="addList">
       <button data-act="addList">＋ List</button></div>
+    <p class="muted small">Threads and Characters are on Mythic → Lists.</p>
   </section>`;
 }
 

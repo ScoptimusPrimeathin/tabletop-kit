@@ -1,9 +1,9 @@
 // =============================================================
-// views/recall.js — looking back: search, starred lines, reading
+// views/recall.js — looking back: starred lines, reading
 // view, "Story so far" and an NPC's history (v0.8.28)
 // -------------------------------------------------------------
 // The rules are in ../recall.js. The log screen (views/log.js) shows
-// the lists when ui.logSession is 'find' or 'stars', and the reading
+// the starred lines when ui.logSession is 'stars', and the reading
 // view when ui.logRead is on.
 // =============================================================
 
@@ -13,7 +13,7 @@ import * as R from '../recall.js';
 import { drawLine } from './looks.js';
 import { esc, richText, date, sheet, closeSheet } from '../ui.js';
 
-const MOST = 200; // results on screen
+const MOST = 200; // lines on screen
 const where = (e, s) => [s.title, e.kind !== 'scene' && e.scene && sceneById(e.scene) && sceneTitle(sceneById(e.scene))].filter(Boolean).join(' · ');
 
 /** A line as a button that opens the log there. */
@@ -25,19 +25,15 @@ function hit(entry, label = '') {
     ${label ? `<span class="muted small">${esc(label)}</span>` : ''}<span class="line-text">${entry.star ? '★ ' : ''}${look.html}</span>${more ? `<span class="log-body">${richText(more)}</span>` : ''}</button>`;
 }
 
-export function renderFind() {
-  const stars = ui.logSession === 'stars';
-  const q = ui.drafts.logFind || '';
-  const found = stars ? R.starred() : R.search(q);
-  const empty = stars ? 'No stars yet. Tap ☆ on a line to keep a moment, a clue or a promise here.' : q.trim() ? 'Nothing found.' : 'Type a word, a name or a place. It looks in every session of this campaign.';
+export function renderStars() {
+  const found = R.starred();
   return `<div class="log-tools"><button data-act="logList">‹ Sessions</button>
-    ${stars ? '<button data-act="logFind">🔍 Search</button>' : '<button data-act="logStars">★ Starred</button>'}
     <button data-act="logNow">Current session ›</button></div>
-  ${stars ? '<h3 class="find-title">Starred lines</h3>' : `<input type="search" data-draft="logFind" data-live value="${esc(q)}" placeholder="Search every session" aria-label="Search every session">`}
-  <div class="log-entries" data-key="${stars ? 'stars' : `find ${esc(q)}`}">
+  <h3 class="find-title">Starred lines</h3>
+  <div class="log-entries" data-key="stars">
     ${found.length > 1 ? `<p class="muted small">${found.length} lines, newest first</p>` : ''}
-    ${found.slice(0, MOST).map(({ entry, session }) => hit(entry, where(entry, session))).join('') || `<p class="muted">${empty}</p>`}
-    ${found.length > MOST ? `<p class="muted small">Showing the newest ${MOST}. Add a word to narrow it down.</p>` : ''}</div>`;
+    ${found.slice(0, MOST).map(({ entry, session }) => hit(entry, where(entry, session))).join('') || '<p class="muted">No stars yet. Tap ☆ on a line to keep a moment, a clue or a promise here.</p>'}
+    ${found.length > MOST ? `<p class="muted small">Showing the newest ${MOST}.</p>` : ''}</div>`;
 }
 
 // ---------------------------------------------------------------
@@ -148,7 +144,6 @@ function read(id) {
 
 const go = (to) => { ui.logSession = to; ui.logPick = null; ui.logRead = false; emit(); };
 export const actions = {
-  logFind: () => go('find'),
   logStars: () => go('stars'),
   openAt: (el) => openAt(el.dataset.id),
   readDone: () => { ui.logRead = false; emit(); },

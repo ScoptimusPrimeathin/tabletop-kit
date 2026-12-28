@@ -6,7 +6,7 @@
 //   null   the current session, where new lines arrive
 //   'list' every session
 //   an id  one older session, to read and edit
-//   'find' or 'stars'  search and starred lines (views/recall.js)
+//   'stars'  starred lines (views/recall.js); searching is the 🔍 in the top bar
 // ui.logRead shows a session as a story, without the dice.
 // ui.logPick is a Set of entry ids while you select lines to delete.
 // The Obsidian buttons only show when they're on in Settings.
@@ -24,7 +24,7 @@ import { openSendPicker } from './send.js';
 import { backupNow, lastBackupText } from './settings.js';
 import { openStartScene, openSceneSheet, openLineSheet, openSymbols } from './scenes.js';
 import { drawLine, fightLine, openLooks } from './looks.js';
-import { renderFind, renderRead, openStorySoFar, hasStory, actions as recallActions } from './recall.js';
+import { renderStars, renderRead, openStorySoFar, hasStory, actions as recallActions } from './recall.js';
 import { splitRound } from '../swfight.js';
 import { MODES, players, npcPeople } from '../voices.js';
 import { renderComposer, renderHere, actions as composerActions } from './composer.js';
@@ -33,7 +33,7 @@ export const title = 'Play';
 
 /** The older session on screen, or null for the current one. */
 function openedSession() {
-  if (!ui.logSession || ['list', 'find', 'stars'].includes(ui.logSession)) return null;
+  if (!ui.logSession || ['list', 'stars'].includes(ui.logSession)) return null;
   const all = sessions();
   const s = all.find((x) => x.id === ui.logSession);
   return s && s !== all.at(-1) ? s : null;
@@ -41,7 +41,7 @@ function openedSession() {
 
 export function render() {
   if (ui.logSession === 'list') return renderList();
-  if (['find', 'stars'].includes(ui.logSession)) return renderFind();
+  if (ui.logSession === 'stars') return renderStars();
   const old = openedSession();
   if (!old) ui.logSession = null;
   if (ui.logRead && !ui.logPick) return renderRead(old || sessions().at(-1) || { id: 'first', entries: [] });
@@ -56,7 +56,6 @@ export function render() {
   <div class="log-tools">
     <button data-act="logList">‹ Sessions</button>
     <button data-act="read">👓 Read</button>
-    <button data-act="copySession">⧉ Copy</button>
     ${obsidianOn() ? '<button data-act="sendSessionTo">↗ Send…</button>' : ''}
     <button data-act="logMenu" aria-label="More">⋯</button>
   </div>
@@ -68,7 +67,7 @@ export function render() {
   return `
   <div class="log-tools">
     <button data-act="logList">‹ Sessions</button>
-    <button data-act="copySession">⧉ Copy</button>
+    <button data-act="read">👓 Read</button>
     <button data-act="newSession">＋ Session</button>
     <button data-act="logMenu" aria-label="More">⋯</button>
   </div>
@@ -109,7 +108,7 @@ function renderList() {
     <button data-act="newSession">＋ Session</button>
     <button data-act="logMenu" aria-label="More">⋯</button>
   </div>
-  <div class="log-tools"><button data-act="logFind">🔍 Search</button><button data-act="logStars">★ Starred</button></div>${list}`;
+  <div class="log-tools"><button data-act="logStars">★ Starred lines</button></div>${list}`;
 }
 
 // ---------------------------------------------------------------
@@ -134,7 +133,8 @@ function renderEntries(entries) {
 function renderTurns(e) {
   if (!ui.logFights?.has(e.id)) return '';
   return `<div class="log-turns">${e.turns.map((t) => `<div class="log-turn"><b>${esc(t.who || 'Changes')}</b>${t.lines.map((l, i) => fightLine(l, t.more?.[i], `${e.id}:${t.seq}:${i}`)).join('')}
-    <button class="chip ghost" data-act="fightAdd" data-id="${e.id}" data-seq="${t.seq}">＋ Add a line here</button></div>`).join('')}</div>`;
+    <button class="chip ghost" data-act="fightAdd" data-id="${e.id}" data-seq="${t.seq}">＋ Add a line here</button></div>`).join('')}
+    <div class="chip-row"><button class="chip" data-act="copyEntry" data-id="${e.id}">⧉ Copy this round</button><button class="chip danger" data-act="rmEntry" data-id="${e.id}">Delete this round</button></div></div>`;
 }
 
 /** A line of speech, an action or a note after one turn of a round. */
@@ -177,9 +177,7 @@ function renderEntry(e) {
       <span class="log-meta">${time(e.ts)}
         <button class="icon-btn small star ${e.star ? 'on' : ''}" data-act="starEntry" data-id="${e.id}" aria-pressed="${!!e.star}" aria-label="Star">${e.star ? '★' : '☆'}</button>
         ${e.scene && (vault || e.skip) ? `<button class="icon-btn small" data-act="skipEntry" data-id="${e.id}" aria-label="${e.skip ? 'Put back in the scene note' : 'Leave out of the scene note'}">${e.skip ? '↺' : '⊘'}</button>` : ''}
-        <button class="icon-btn small" data-act="copyEntry" data-id="${e.id}" aria-label="Copy">⧉</button>
         ${vault ? `<button class="icon-btn small" data-act="sendEntry" data-id="${e.id}" aria-label="Send to Obsidian">→</button>` : ''}
-        <button class="icon-btn small" data-act="rmEntry" data-id="${e.id}" aria-label="Delete">✕</button>
       </span>
     </div>
     ${e.turns ? renderTurns(e) : e.body ? `<div class="log-body">${richText(e.body)}</div>` : ''}
@@ -239,8 +237,7 @@ function openMenu() {
     ${canUndo() ? '<button class="wide" data-do="undo">↶ Undo the last delete</button>' : ''}
     <button class="wide" data-do="pick" ${count ? '' : 'disabled'}>☑ Select ${list ? 'sessions' : 'lines'} to delete</button>
     ${s ? '<button class="wide" data-do="rename">✎ Rename this session</button>' : ''}
-    ${s ? '<button class="wide" data-do="read">👓 Read it as a story</button>' : ''}
-    <button class="wide" data-do="find">🔍 Search every session</button>
+    ${s ? '<button class="wide" data-do="copy">⧉ Copy this session</button>' : ''}
     <button class="wide" data-do="stars">★ Starred lines</button>
     ${hasStory() ? '<button class="wide" data-do="story">📖 Story so far</button>' : ''}
     <button class="wide" data-do="looks">🎨 Colors and emojis</button>
@@ -255,8 +252,8 @@ function openMenu() {
     if (act === 'undo') undo();
     if (act === 'pick') { ui.logPick = new Set(); emit(); }
     if (act === 'rename') rename(s.id);
-    if (act === 'read') actions.read();
-    if (act === 'find' || act === 'stars') go(act);
+    if (act === 'copy') actions.copySession();
+    if (act === 'stars') go(act);
     if (act === 'story') openStorySoFar();
     if (act === 'looks') openLooks();
     if (act === 'symbols') openSymbols();
@@ -355,7 +352,7 @@ export const actions = {
   editScene: (el) => openSceneSheet(el.dataset.id, !!el.dataset.end),
   fightOpen: (el) => { const open = (ui.logFights ??= new Set()); if (!open.delete(el.dataset.id)) open.add(el.dataset.id); emit(); },
   fightAdd: (el) => openInsert(el.dataset.id, +el.dataset.seq),
-  editLine: (el) => openLineSheet(byId(el.dataset.id)),
+  editLine: (el) => { const e = byId(el.dataset.id); openLineSheet(e, { copy: () => copy(toMarkdown([e], { single: true })), remove: () => remove([e.id]) }); },
   skipEntry: (el) => {
     const e = byId(el.dataset.id);
     updateEntry(e.id, { skip: !e.skip });
