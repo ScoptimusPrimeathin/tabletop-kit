@@ -287,6 +287,34 @@ export function grownWeapons(b) {
   return [{ uid: id, id, eq: true, plus: { acc: w.acc, dmg: w.dmg, name: race(b).name } }];
 }
 
+// ---------- speech ----------
+// Casting takes speech (Core Rulebook I p. 157). A Lykant in Beast Form only
+// speaks Lycant, which is enough for magic in any language: Divine Magic (I
+// p. 69) and Nature Magic (Monstrous Lore p. 16). The two herbivore kinds can't
+// cast anything that needs speech (Arcane Relic p. 42-43). No other form of a
+// playable race takes speech away.
+const BEAST = 'beast';
+const ANY_LANGUAGE = ['Priest', 'Druid'];
+const beast = (b) => states(b).find((s) => s.id === BEAST && s.on) || null;
+const anyLanguage = (s) => s.name === 'Beast Form';
+const SAYS = (s) => (anyLanguage(s) ? `in ${s.name} only Lycant can be spoken, so only Divine and Nature Magic work` : `in ${s.name} no spell that needs speech can be cast`);
+/** Why the present form keeps a class from casting, or ''. With `e`, the spell may say it needs no speech. */
+export function speechBlock(b, cls, e = null) {
+  const s = b?.done && beast(b);
+  if (!s || (anyLanguage(s) && ANY_LANGUAGE.includes(cls))) return '';
+  return /does not require vocalization/i.test(e?.text || '') ? '' : SAYS(s);
+}
+/** The same for all the magic someone has, as a sentence, or '' when nothing is lost. */
+export function speechLine(b) {
+  const lost = b?.done && beast(b) ? B.derive(b).magic.filter((m) => speechBlock(b, m.cls)) : [];
+  if (!lost.length) return '';
+  const why = SAYS(beast(b));
+  return `${why[0].toUpperCase()}${why.slice(1)}. Not now: ${lost.map((m) => m.magic).join(', ')}.`;
+}
+
+/** Stratagems only reach those who share a language with the Tactician (Magus Arts p. 31). */
+export const orderLine = (b) => (b?.done && b.classes.Tactician && beast(b) ? 'Your Stratagems only reach those who speak Lycant now.' : '');
+
 // ---------- the other sections (p. 54–57) ----------
 /**
  * Every section besides the main one, worked out from `d` (see derive).

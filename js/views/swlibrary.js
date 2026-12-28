@@ -15,7 +15,7 @@ import { resultCard, doCheck, rollDmg, rollTable, rollGain } from './swrolls.js'
 import { itemBody, priceOf, itemLine } from './swbuilder.js';
 import { personBody, bookText } from './swextras.js';
 import { extras } from '../swextras.js';
-import { kindText, speciesText } from './swforms.js';
+import { kindText, speciesText, speechNote } from './swforms.js';
 import { data as barbarous } from '../swforms.js';
 import * as S from '../swschools.js';
 import { schoolBody, secretBody } from './swschools.js';
@@ -150,7 +150,7 @@ function list(s, q) {
   // A Fairy Tamer can hide what today's types leave out.
   const tamer = sec === 'spells' && f.cls === Y.CLS && SW.pc().build?.done && Y.levelOf(SW.pc().build) > 0;
   if (f.group === L.MINE && god) f.god = god;
-  else if (f.group === L.MINE && tamer) { f.group = ''; f.can = (e) => !Y.block(SW.pc().build, e); }
+  else if (f.group === L.MINE && tamer) { f.group = ''; f.can = (e) => !L.castBlock(SW.pc().build, e); }
   else if (!groups.includes(f.group)) f.group = '';
   const leveled = cls.length > 0 && sec !== 'uniques';
   if (!leveled) f.min = f.max = null;
@@ -164,6 +164,7 @@ function list(s, q) {
   const filters = [cls.length > 1 && select('libCls', sec === 'uniques' ? 'Race' : 'Class', cls, 'All'), groups.length > 1 && select('libGroup', { spells: 'God or element', arcane: 'Rank', items: 'Category', mounts: 'Type', people: 'Race', work: 'Where', traps: 'Where', infusions: 'Who can learn it', tactics: 'Type', schools: 'Where', abyss: 'Type', secrets: 'School' }[sec] || 'Kind', groups, 'All', (god || tamer) && `<option value="${L.MINE}" ${f.god || f.can ? 'selected' : ''}>What ${esc(SW.pc().name)} can ${tamer ? 'cast today' : 'use'}</option>`),
     leveled && level('libMin', 'Level from'), leveled && level('libMax', 'Level to')].filter(Boolean);
   return `${filters.length ? `<section class="card"><div class="sw-fields">${filters.join('')}</div>${DRAFTS.some((k) => ui.drafts[k]) ? '<button class="chip" data-act="libClear">Clear</button>' : ''}</section>` : ''}
+  ${sec === 'spells' && speechNote(SW.pc()) ? `<section class="card">${speechNote(SW.pc())}</section>` : ''}
   ${tamer ? `<section class="card">${fairyLine(SW.pc())}</section>` : ''}
   ${sec === 'traps' ? trapBar() : sec === 'arcane' ? arcaneBar() : ''}
   <section class="card"><h3>${N(found.length + pages.length)} ${sec ? `in ${secName(sec)}` : 'found'}</h3>
@@ -240,7 +241,8 @@ export function entryBody(e) {
   if (e.kind === 'arcane') return arcaneBody(e);
   const c = SW.pc();
   const can = L.caster(c.build, e);
-  const notNow = c.build?.done && Y.block(c.build, e);
+  const mine = e.cls === Y.CLS || (c.build?.done && B.derive(c.build).magic.some((m) => m.cls === e.cls && m.level >= e.lvl));
+  const notNow = mine && c.build?.done && L.castBlock(c.build, e);
   const base = L.mpCost(e);
   const plan = can && e.enh ? A.castWith(c.build, e, chosen(e), base) : null;
   const cost = plan ? plan.mp : base;
