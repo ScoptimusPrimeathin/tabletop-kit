@@ -18,6 +18,8 @@ import * as F from '../swfight.js';
 import * as T from '../swline.js';
 import { toFight, eventButton } from './swswarm.js';
 import { fateButton, askFate } from './swfate.js';
+import { fairyLine } from './swfairy.js';
+import { due } from '../swfairy.js';
 import { btn, wide, small, page, dice, cityCard, questCard, wipedCard, atSea, actions as cityActions } from './swcity.js';
 
 const pages = () => T.book().pages;
@@ -90,11 +92,14 @@ function mapCard(t) {
 const canMove = (t) => t.step === 'move' && !t.met && !T.blind(t);
 const NAMES = { move: 'Move', lord: 'The Lord', event: 'Event', free: 'Free activities', end: 'Time passes' };
 
+/** A Fairy Tamer who still has to choose for today. */
+const fairies = () => T.travelers().filter((c) => due(c.build)).map((c) => `<p class="small"><b>${esc(c.name)}</b></p>${fairyLine(c)}`).join('');
+
 function now(t) {
   const n = T.areaOf(t.at);
   const steps = n ? `<p class="muted small sf-steps">${['move', 'event', 'free', 'end'].map((k) => (k === t.step ? `<b>${NAMES[k]}</b>` : NAMES[k])).join(' › ')}</p>` : '';
   const body = !T.travelers().length ? wipedCard(t) : t.met ? meeting(t) : !n ? (t.sea ? atSea(t) : t.step === 'end' ? ending(t) : cityCard(t, leave(t))) : { move: moving, event: eventStep, free, end: ending }[t.step](t);
-  return `<section class="card" id="sl-now">${clock(t)}${steps}${n && !t.met ? told(t) : ''}${body}</section>`;
+  return `<section class="card" id="sl-now">${clock(t)}${steps}${n && !t.met ? told(t) : ''}${fairies()}${body}</section>`;
 }
 
 /** What happened earlier in this half-day. */

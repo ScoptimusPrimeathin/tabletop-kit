@@ -142,7 +142,7 @@ export function step(fn) {
   const t = trip();
   const { hist, ...before } = t;
   posts = []; spent = null;
-  hist.push(structuredClone({ t: before, pcs: SW.play().pcs.map((c) => ({ id: c.id, now: c.build?.now, scars: c.build?.scars, left: charges(c), ...Object.fromEntries(PARTS.map((k) => [k, c[k]])) })), log: state.log.at(-1)?.id }));
+  hist.push(structuredClone({ t: before, pcs: SW.play().pcs.map((c) => ({ id: c.id, now: c.build?.now, scars: c.build?.scars, fairy: c.build?.fairy, left: charges(c), ...Object.fromEntries(PARTS.map((k) => [k, c[k]])) })), log: state.log.at(-1)?.id }));
   if (hist.length > UNDO) hist.shift();
   const out = fn(t);
   if (posts.length && hist.length) hist.at(-1).posts = posts;
@@ -162,12 +162,13 @@ export function undo() {
   const { hist } = trip();
   const last = hist.pop();
   if (!last) return;
+  const newDay = last.t.day !== trip().day;
   SW.play().line = { ...last.t, hist };
   for (const p of last.pcs) {
     const c = SW.play().pcs.find((x) => x.id === p.id);
     if (!c) continue;
     for (const k of PARTS) if (p[k] === undefined) delete c[k]; else c[k] = p[k];
-    if (c.build) { if (p.now) c.build.now = p.now; else delete c.build.now; if (p.scars) c.build.scars = p.scars; else delete c.build.scars; for (const [id, n] of p.left || []) { const g = c.build.gear.find((x) => x.uid === id); if (g) g.left = n; } }
+    if (c.build) { if (p.now) c.build.now = p.now; else delete c.build.now; if (p.scars) c.build.scars = p.scars; else delete c.build.scars; if (newDay && p.fairy) c.build.fairy = p.fairy; for (const [id, n] of p.left || []) { const g = c.build.gear.find((x) => x.uid === id); if (g) g.left = n; } }
     touch(c);
   }
   if (last.spent) BAG.refund(last.spent);

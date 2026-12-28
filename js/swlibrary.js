@@ -30,6 +30,7 @@ import { state, save } from './state.js';
 import * as B from './swbuilder.js';
 import * as S from './swschools.js';
 import * as AR from './swarcane.js';
+import * as Y from './swfairy.js';
 import { shown, on, bookOf } from './swbooks.js';
 
 export const library = () => state.sw.library || null;
@@ -116,15 +117,16 @@ export function listed(keep = null) {
  *   sec   section id, or '' for all
  *   max   highest level (rows without a level always pass)
  *   keep  ids to show even when their book is off
+ *   can   a test each thing itself has to pass
  *   group a group name, or MINE with `god` for what a Priest of that god can use
  */
-export function search({ q = '', sec = '', cls = '', group = '', god = '', min = null, max = null, keep = null } = {}) {
+export function search({ q = '', sec = '', cls = '', group = '', god = '', min = null, max = null, keep = null, can = null } = {}) {
   const other = group === MINE ? otherGod(god) : null;
   const words = fold(q).split(/\s+/).filter(Boolean);
   const inName = (r) => { const n = fold(r.name); return words.every((w) => n.includes(w)); };
   const found = listed(keep).filter((r) => (!sec || r.sec === sec) && (!cls || r.cls === cls) && (!group || (other ? !other(r) : r.group === group))
     && (r.lvl == null || ((min == null || r.lvl >= min) && (max == null || r.lvl <= max)))
-    && words.every((w) => r.find.includes(w)));
+    && (!can || can(r.of)) && words.every((w) => r.find.includes(w)));
   const by = (r) => (words.length && !inName(r) ? 1 : 0);
   return found.sort((a, b) => by(a) - by(b) || (a.lvl ?? 99) - (b.lvl ?? 99));
 }
@@ -187,11 +189,11 @@ export const mark = (e) => (e.mark || '').replace(/[⏩►]/g, '$&\uFE0E');
 /** Plain MP cost of a spell, or null when it varies or costs more than MP. */
 export const mpCost = (e) => { const m = /^MP(\d+)(?: \+ Mako Stone \d+ pts\.)?$/.exec(e.cost || ''); return m ? +m[1] : null; };
 
-/** Can this build cast the spell? Gods and fairies are left to you. */
+/** Can this build cast the spell? Gods are left to you; a Fairy Tamer needs the right types today (swfairy.js). */
 export function caster(b, e) {
   if (e.school && !S.knows(b || {}, e.id)) return null; // a school's own spell has to be learned
   if (e.kind !== 'spell' || !b?.done) return null;
-  return B.derive(b).magic.find((m) => m.cls === e.cls && m.level >= e.lvl) || null;
+  return B.derive(b).magic.find((m) => m.cls === e.cls && (m.cls === Y.CLS ? !Y.block(b, e) : m.level >= e.lvl)) || null;
 }
 /** Bardic Power for a Finale: the same number as the Performance check (Core Rulebook II p. 100). */
 export function bardic(b, e) {

@@ -141,7 +141,7 @@ function recharge(b) {
   const empty = b.gear.filter((g) => g.left != null && g.left < g.pts && /charge crystal/i.test(B.itemOf(g).name));
   if (empty.length) delete pick(empty).left;
 }
-export function newDay(b) { recharge(b); if (b.now?.plus) lower(b); const n = now(b); n.slept = 0; n.extra = []; n.converted = 0; delete n.uses; delete n.fate; }
+export function newDay(b) { recharge(b); if (b.now?.plus) lower(b); const n = now(b); n.slept = 0; n.extra = []; n.converted = 0; delete n.uses; delete n.fate; if (b.fairy) b.fairy.old = true; }
 /** Everything back to full. A transformed character stays transformed, and a Daemon stays summoned. */
 export function fullRecovery(b) {
   const { form, on, fell, swap, daemon, shallow } = b.now || {};

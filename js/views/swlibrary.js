@@ -32,6 +32,8 @@ import * as U from '../swuse.js';
 import { CLS as ARCANIST } from '../swarcane.js';
 import { shown } from '../swbooks.js';
 import { offHint } from './swbooks.js';
+import * as Y from '../swfairy.js';
+import { fairyLine } from './swfairy.js';
 
 const PAGE = 50; // rows shown before "Show more"
 const para = (s) => esc(s).replace(/\n/g, '<br>');
@@ -145,7 +147,10 @@ function list(s, q) {
   if (!cls.includes(f.cls)) f.cls = '';
   // A Priest can hide what other gods grant.
   const god = sec === 'spells' && f.cls === 'Priest' ? L.godOf(SW.pc().build) : '';
+  // A Fairy Tamer can hide what today's types leave out.
+  const tamer = sec === 'spells' && f.cls === Y.CLS && SW.pc().build?.done && Y.levelOf(SW.pc().build) > 0;
   if (f.group === L.MINE && god) f.god = god;
+  else if (f.group === L.MINE && tamer) { f.group = ''; f.can = (e) => !Y.block(SW.pc().build, e); }
   else if (!groups.includes(f.group)) f.group = '';
   const leveled = cls.length > 0 && sec !== 'uniques';
   if (!leveled) f.min = f.max = null;
@@ -156,9 +161,10 @@ function list(s, q) {
     ...B.raceList().filter((r) => L.fold(r.name).includes(words)).map((r) => card('race', r.id, r.name, 'Race'))];
   const select = (key, label, options, all, first = '') => `<label>${label}<select data-draft="${key}" data-rerender><option value="">${all}</option>${first}${options.map((o) => `<option ${ui.drafts[key] === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
   const level = (key, label) => `<label>${label}<input type="number" inputmode="numeric" min="1" max="15" data-draft="${key}" data-rerender value="${esc(ui.drafts[key] || '')}"></label>`;
-  const filters = [cls.length > 1 && select('libCls', sec === 'uniques' ? 'Race' : 'Class', cls, 'All'), groups.length > 1 && select('libGroup', { spells: 'God or element', arcane: 'Rank', items: 'Category', mounts: 'Type', people: 'Race', work: 'Where', traps: 'Where', infusions: 'Who can learn it', tactics: 'Type', schools: 'Where', abyss: 'Type', secrets: 'School' }[sec] || 'Kind', groups, 'All', god && `<option value="${L.MINE}" ${f.group === L.MINE ? 'selected' : ''}>What ${esc(SW.pc().name)} can use</option>`),
+  const filters = [cls.length > 1 && select('libCls', sec === 'uniques' ? 'Race' : 'Class', cls, 'All'), groups.length > 1 && select('libGroup', { spells: 'God or element', arcane: 'Rank', items: 'Category', mounts: 'Type', people: 'Race', work: 'Where', traps: 'Where', infusions: 'Who can learn it', tactics: 'Type', schools: 'Where', abyss: 'Type', secrets: 'School' }[sec] || 'Kind', groups, 'All', (god || tamer) && `<option value="${L.MINE}" ${f.god || f.can ? 'selected' : ''}>What ${esc(SW.pc().name)} can ${tamer ? 'cast today' : 'use'}</option>`),
     leveled && level('libMin', 'Level from'), leveled && level('libMax', 'Level to')].filter(Boolean);
   return `${filters.length ? `<section class="card"><div class="sw-fields">${filters.join('')}</div>${DRAFTS.some((k) => ui.drafts[k]) ? '<button class="chip" data-act="libClear">Clear</button>' : ''}</section>` : ''}
+  ${tamer ? `<section class="card">${fairyLine(SW.pc())}</section>` : ''}
   ${sec === 'traps' ? trapBar() : sec === 'arcane' ? arcaneBar() : ''}
   <section class="card"><h3>${N(found.length + pages.length)} ${sec ? `in ${secName(sec)}` : 'found'}</h3>
     ${pages.join('')}${found.slice(0, s.shown).map((r) => row(r)).join('')}
@@ -234,6 +240,7 @@ export function entryBody(e) {
   if (e.kind === 'arcane') return arcaneBody(e);
   const c = SW.pc();
   const can = L.caster(c.build, e);
+  const notNow = c.build?.done && Y.block(c.build, e);
   const base = L.mpCost(e);
   const plan = can && e.enh ? A.castWith(c.build, e, chosen(e), base) : null;
   const cost = plan ? plan.mp : base;
@@ -246,6 +253,7 @@ export function entryBody(e) {
     ${(e.ranks || []).map((x) => `<p class="small">${x.rank ? `<b>${/^(B|A|S|SS)$/.test(x.rank) ? 'Rank ' : ''}${esc(x.rank)}:</b> ` : ''}${esc(x.sum)}${x.mp ? ` <span class="muted">(${x.mp} MP${x.each ? ' for each target' : ''})</span>` : x.hp ? ` <span class="muted">(${x.hp} HP)</span>` : ''}<br>${para(x.text)}</p>`).join('')}
     ${rolls.length ? `<p class="small">${rolls.map((x) => `${x.label ? `<b>${esc(x.label)}:</b> ` : ''}Power ${x.power}, ${/^\d/.test(x.crit) || critOf(x) == null ? `Crit Value ${esc(x.crit)}` : 'never crits'}${x.mp ? `, MP ${x.mp}` : ''}`).join('<br>')}</p>` : ''}
     ${e.npc ? '<p class="warn small">For Barbarous priests. Player characters cannot choose this.</p>' : ''}
+    ${notNow ? `<p class="warn small">${esc(c.name)} can't cast this now: ${esc(notNow)}.</p>` : ''}${can && Y.summons(e) ? `<p class="small">Only fairies of today's elements will come: ${esc(Y.today(c.build)?.types.join(', ') || 'none chosen yet')}. One with several elements needs all of them.</p>` : ''}
     ${spellBox(can && c.build, e)}${plan?.missing ? `<p class="warn small">You have no ${esc(plan.missing)} for this.</p>` : ''}
     ${can ? `<div class="chip-row"><button class="chip primary" data-act="libCast" data-id="${esc(e.id)}">🎲 Cast${cost ? ` (${cost} MP)` : ''}</button>${stoneChip(c, e.id, cost)}${powerChips}${e.table ? `<button class="chip" data-act="libTable" data-id="${esc(e.id)}">💥 2d damage</button>` : ''}${(e.gain || []).map((x, i) => `<button class="chip" data-act="libGain" data-id="${esc(e.id)}" data-i="${i}">🎲 ${esc(x.label)} (Power ${x.power})</button>`).join('')}</div>
       <p class="muted small">Rolls for ${esc(c.name)}: casting ${SW.signed(can.cast)}, Magic Power ${can.power}.${can.castParts.length ? ` ${esc(can.castParts.map(([label, n]) => `${label} ${SW.signed(n)}`).join(', '))}.` : ''}</p>` : ''}
@@ -265,6 +273,7 @@ export function openList(sec, { cls = '', max = '' } = {}) {
   Object.assign(lib(), { sec, page: null, back: [], shown: PAGE, open: new Set() });
   ui.drafts.libCls = cls; ui.drafts.libMax = String(max);
   if (cls === 'Priest' && L.godOf(SW.pc().build)) ui.drafts.libGroup = L.MINE;
+  if (cls === Y.CLS) { ui.drafts.libGroup = L.MINE; ui.drafts.libMax = ''; } // today's types set the levels
   goTop(); emit();
 }
 /** Open the library at one row (used by the character sheet and quests). */

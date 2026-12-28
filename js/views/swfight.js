@@ -27,6 +27,8 @@ import * as Feats from '../swdeclare.js';
 import * as U from '../swuse.js';
 import * as I from '../swbag.js';
 import { askPoints } from './swuse.js';
+import * as Y from '../swfairy.js';
+import { fairyLine } from './swfairy.js';
 import * as T from '../swline.js';
 import { guardSetup, swarmFacts, swarmPanel, guardChips, guardTurn, fleeButton, actions as lineActions } from './swswarm.js';
 
@@ -204,7 +206,7 @@ const bullets = (c) => L.listed().filter((r) => r.sec === 'spells' && /bullet/i.
 const spellById = (id) => L.rows().find((r) => r.sec === 'spells' && r.id === id)?.of;
 function spellsOf(c) {
   const d = B.derive(c.build);
-  const all = d.magic.flatMap((m) => { const god = m.cls === 'Priest' ? L.godOf(c.build) : ''; return L.search({ sec: 'spells', cls: m.cls, max: m.level, ...(god ? { group: L.MINE, god } : {}) }); })
+  const all = d.magic.flatMap((m) => { const god = m.cls === 'Priest' ? L.godOf(c.build) : ''; return L.search({ sec: 'spells', cls: m.cls, ...(m.cls === Y.CLS ? { can: (e) => !Y.block(c.build, e) } : { max: m.level }), ...(god ? { group: L.MINE, god } : {}) }); })
     .map((r) => r.of).filter((e) => !/bullet/i.test(e.tar || ''));
   const fav = new Set(favorites(c).filter((x) => x.spell).map((x) => x.spell.id));
   return all.map((e) => ({ e, fav: fav.has(e.id) })).sort((a, b) => b.fav - a.fav);
@@ -241,7 +243,7 @@ function plain(t, s) {
     return { name: w.name, w, r: weaponReach(c, w), max: 1, bullet, list, power, mp: bullet ? L.mpCost(bullet) || 0 : 0, magic: w.magic, heals: bullet && F.heals(bullet, bullet.rolls[0]), type: bullet?.type || '' };
   }
   if (s.act === 'attack') { const p = F.partOf(t) || {}; return { name: p.attack || 'Attack', r: { n: farOf(t, s) }, max: 1, act: { name: p.attack || 'Attack', does: 'attack', sv: p.acc ?? 0, kind: 'eva', damage: p.dmg == null ? '2d' : `2d${p.dmg ? signed(p.dmg) : ''}` } }; }
-  if (s.act === 'spell' && t.pc) { const e = spellById(s.key); return e ? { name: e.name, e, r: F.reach(e.range), ...F.spread(e), mp: L.mpCost(e), magic: !e.table, type: e.type || '' } : null; }
+  if (s.act === 'spell' && t.pc) { const e = spellById(s.key); return e && !Y.block(F.pcOf(t).build, e) ? { name: e.name, e, r: F.reach(e.range), ...F.spread(e), mp: L.mpCost(e), magic: !e.table, type: e.type || '' } : null; }
   if (s.act === 'spell') { const x = F.foeSpells(F.skillsOf(t)[s.skill].magic).find((y) => y.e.id === s.key); return x ? { name: x.e.name, e: x.e, act: x.act, r: F.reach(x.act.range), ...F.spread(x.e), mp: x.act.mp } : null; }
   if (s.act === 'item') { const g = U.findAt(F.pcOf(t).build, s.key); const use = g && U.useOf(g); return use ? { name: use.item.name, g, use, r: { n: 0 }, max: 1, heals: true } : null; }
   if (s.act === 'skill' && s.form) return { name: s.form.name, r: F.reach(s.form.range), max: s.form.area ? 99 : 1, area: !!s.form.area, act: s.form, mp: num(s.form.mp) };
@@ -332,14 +334,14 @@ function spellPanel(t, s) {
   const x = chosen(t, s);
   if (x) {
     return `<div class="row spread"><b>${esc(x.name)}</b>${btn('sfKey', 'Other spell', 'data-id=""')}</div><p class="muted small">${esc(factsOf(x.e))}</p>
-      <details class="help"><summary>${esc(x.e.sum || 'What it does')}</summary><p class="small">${richText(x.e.text || '')}</p></details>${aim(t, s, x)}`;
+      <details class="help"><summary>${esc(x.e.sum || 'What it does')}</summary><p class="small">${richText(x.e.text || '')}</p></details>${t.pc && Y.summons(x.e) ? fairyLine(F.pcOf(t)) : ''}${aim(t, s, x)}`;
   }
   const q = L.fold(ui.drafts.sfSpell || '');
   let all;
   if (t.pc) all = spellsOf(F.pcOf(t));
   else { all = F.foeSpells(F.skillsOf(t)[s.skill].magic); }
   const found = all.filter(({ e }) => L.fold(`${e.name} ${e.sum} ${e.cls}`).includes(q));
-  return `<input type="search" data-draft="sfSpell" data-live placeholder="Search spells" aria-label="Search spells" value="${esc(ui.drafts.sfSpell || '')}">
+  return `${t.pc ? fairyLine(F.pcOf(t)) : ''}<input type="search" data-draft="sfSpell" data-live placeholder="Search spells" aria-label="Search spells" value="${esc(ui.drafts.sfSpell || '')}">
     <div class="sf-list">${found.slice(0, LIST).map(({ e, fav }) => `<button class="mon-row" data-act="sfKey" data-id="${esc(e.id)}"><span class="mon-level">${e.lvl}</span><span class="grow"><b>${fav ? '★ ' : ''}${esc(e.name)}</b> <span class="muted small">${esc(e.cost || '')}</span><br><span class="muted small">${esc(e.sum || '')}</span></span></button>`).join('') || '<p class="muted small">Nothing matches.</p>'}</div>
     ${found.length > LIST ? `<p class="muted small">${found.length - LIST} more. Search for them.</p>` : ''}
     ${t.pc ? '' : '<p class="muted small">Damage spells of its class and level from your library. For anything else, use Other or a reminder.</p>'}`;
