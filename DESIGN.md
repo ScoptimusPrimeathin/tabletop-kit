@@ -85,6 +85,7 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/views/swfight.js` | The fight screen, from setup to loot |
 | `js/swfate.js`, `js/views/swfate.js` | Change Fate: who has it, used today, the button and its preview |
 | `js/swdeclare.js` | Declared combat feats as numbers: which fit an attack or spell, what they add up to |
+| `js/swbag.js`, `js/views/swbag.js` | Inventory: party bag, purse, moving things between characters, everything by type |
 | `js/swloot.js`, `js/views/swloot.js` | Loot from fights: what waits, who took what, into the gear |
 | `js/views/swfavs.js` | Favorites of a Sword World character |
 | `js/swbooks.js` | Which Sword World books a campaign uses: the list, the switches, `shown()` for everything on offer |
@@ -110,6 +111,7 @@ Every piece of data is either **global** or **per-campaign**. A new feature MUST
 | Per-campaign overrides | Mythic method, chaos variant (`campaign.overrides`, '' = use global) | in `campaigns` |
 | Per-campaign books | Sword World books switched on (`campaign.books`, missing = a campaign from before v0.8.33) | in `campaigns` |
 | Per-campaign travel | Daemon's Line: day, place, Lords, supplies (`swPlay.line`), Fatigue on each character (`tired`, `awake`) | in `c:<id>` |
+| Per-campaign party bag | Sword World: shared things and purse, and its switch (`swPlay.bag`) | in `c:<id>` |
 | Per-campaign vault | `campaign.vault` = { name, npcFolder, factionFolder, logMode, logNote, overviewNote, pinned, recent } | in `campaigns` |
 
 In memory, `state.log/decks/trackers/dice` always hold the current campaign; `state.mythic` is global setup and current play
@@ -759,6 +761,17 @@ only after it is rolled, and the scene is read in the book.
 - **Readings of the book:** 24 hours without rest cost a level, then one more every 12 hours. A failed Camping check costs one level in all, so it also restarts those 24 hours. Meria lose a level at
   daybreak and need no rest. A Lord on a path that joins itself further on stays in that loop. Where a square's text and the map disagree, both ways are offered and the button says so.
 - Not here yet: what cities offer (0.8.37), Combat Events and Guardian Fellows (0.8.38).
+
+## v0.8.41 — Inventory and the party bag
+- **Data (per campaign):** `swPlay.bag` = `{ gear, g, log, off }`, shape at the top of `js/swbag.js`. Missing = never used, so older campaigns need no change. Its switch is in Settings, on by default.
+- **Money is worked out from gear**, so nothing may just change lists. Whoever gives an item away keeps its cost in `build.used`, and whoever gets it has the same taken off theirs (`settle()`), so `used`
+  can be negative. The item stays an ordinary one: it stacks, sells and refunds as before. Always go through `move()`.
+- **Purse:** a payment is a ledger line with `purse`. Removing that line puts the money back. A copied character loses the marks, because the purse got that money only once.
+- **Screen:** behind a button on Characters, not a tab of its own. Everything (by type, with who has it), the bag, or one character. Rows with the same name are one row; a tap asks which one.
+- **Can't move:** things in use, a character's own magic sword, what a transformation will put back on, and what brought Abyss Corruption.
+- **Loot** can go in the bag. "Not over yet" takes it back from there too, and Abyss Shards also from whoever has them now.
+- **Undo** compares everything it would change first, and does nothing when more has happened since.
+- **The book:** each item is carried by one character (Core I p. 140, 147), and lending money is up to the GM (p. 79). Using things straight from the bag, who carries it and hand-overs in fights come next.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

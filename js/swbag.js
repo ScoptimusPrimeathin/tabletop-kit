@@ -1,0 +1,216 @@
+// =============================================================
+// swbag.js — the party bag and what everyone carries (v0.8.41)
+// -------------------------------------------------------------
+// The bag holds things that no single character keeps, and a purse
+// for shared money. No screen code here.
+//
+//   Campaign : state.swPlay.bag = { gear: [same shape as build.gear, never
+//                worn], g: money in the purse, log: [{ ts, what, g }],
+//                off: true when the bag is switched off }
+//              missing = never used
+//   On a character's ledger, `purse` is what a line put in the purse.
+//
+// A character's money is the sum of what they earned minus what their
+// gear cost, so an item can't simply change lists. Whoever gives it away
+// keeps its cost in `build.used`, and whoever gets it has the same
+// amount taken off theirs: nobody's money or reputation changes.
+//
+// A place is 'bag' or the id of a character.
+// =============================================================
+
+import { state, save, emit } from './state.js';
+import { uid } from './rng.js';
+import * as SW from './swordworld.js';
+import * as B from './swbuilder.js';
+import * as P from './swplay.js';
+import { stuck } from './swabyss.js';
+
+const KEEP = 60; // lines of purse history
+
+const EMPTY = { gear: [], g: 0, log: [] };
+/** The bag, to look at. */
+export const bag = () => SW.play().bag || EMPTY;
+/** The bag, to change. */
+const open = () => (SW.play().bag ??= { gear: [], g: 0, log: [] });
+export const isOn = () => !bag().off;
+export function setOn(value) {
+  if (value) delete open().off; else open().off = true;
+  save('swPlay'); emit();
+}
+
+/** Characters who can carry something. */
+export const people = () => SW.party().filter((c) => c.build?.done);
+const pcOf = (place) => SW.play().pcs.find((c) => c.id === place);
+/** What has a gear list: the bag itself, or a character's sheet. */
+const holder = (place) => (place === 'bag' ? open() : pcOf(place)?.build);
+export const placeName = (place) => (place === 'bag' ? 'Party bag' : pcOf(place)?.name || '');
+export const places = () => [...(isOn() ? ['bag'] : []), ...people().map((c) => c.id)];
+export const find = (place, id) => (place === 'bag' ? bag() : pcOf(place)?.build)?.gear.find((g) => g.uid === id) || null;
+
+// ---------- lists ----------
+const TYPES = [
+  ['use', 'To use up'], ['weapon', 'Weapons'], ['ammo', 'Ammunition'], ['armor', 'Armor and shields'], ['accessory', 'Accessories'],
+  ['tool', 'Tools and other things'], ['material', 'Materials'], ['mount', 'Mounts'], ['loot', 'Loot to sell'],
+];
+const GROUPS = {
+  Herbs: 'use', Potions: 'use', 'Adventure Tools (Consumables)': 'use', Chemicals: 'use', 'Food/Drink': 'use',
+  'Enhancement Materials': 'material', 'Golem Materials': 'material', 'Golem Enhancing Items': 'material',
+  Mounts: 'mount', 'Mount Armor': 'mount', 'Mount Items': 'mount', 'Mount Weapons': 'mount', 'Work Animals': 'mount',
+};
+export function typeOf(item) {
+  if (item.sell && GROUPS[item.group] !== 'material') return 'loot'; // Abyss Shards sell too, but they are mostly for using
+  if (item.kind === 'shield') return 'armor';
+  if (item.kind !== 'item') return item.kind;
+  return /^Mako Stone/.test(item.name) ? 'use' : GROUPS[item.group] || 'tool';
+}
+/**
+ * What these places hold, by type and name:
+ * [{ type, label, rows: [{ name, n, held: [{ place, g, n }] }] }]
+ */
+export function listed(where) {
+  const all = new Map();
+  for (const place of where) {
+    for (const g of (place === 'bag' ? bag() : pcOf(place)?.build)?.gear || []) {
+      const item = B.itemOf(g); const type = typeOf(item); const n = g.qty || 1;
+      const key = `${type} ${item.name}`;
+      if (!all.has(key)) all.set(key, { type, name: item.name, n: 0, held: [] });
+      const row = all.get(key);
+      row.n += n; row.held.push({ place, g, n });
+    }
+  }
+  const rows = [...all.values()].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
+  return TYPES.map(([type, label]) => ({ type, label, rows: rows.filter((r) => r.type === type) })).filter((t) => t.rows.length);
+}
+
+// ---------- moving ----------
+/** Why this can't leave where it is ('' = it can). */
+export function blocked(place, g) {
+  if (place === 'bag') return '';
+  const b = pcOf(place).build;
+  if (g.sword) return 'This magic sword belongs to its owner.';
+  if (stuck(b, g)) return "It brought Abyss Corruption, so it can't go until all of that is removed.";
+  if (g.eq) return 'In use. Take it off first.';
+  if (JSON.stringify(b.now || {}).includes(g.uid)) return 'It fell off when this character transformed. Put it back on or change back first.';
+  return '';
+}
+/** Add to (sign 1) or take off (−1) what a character has spent on things they no longer have. */
+function settle(b, g, n, sign) {
+  b.used = { ...b.used, g: (b.used?.g || 0) + sign * B.unitPrice(g) * n, rep: (b.used?.rep || 0) + sign * (B.itemOf(g).rep || 0) * n };
+}
+const keep = (place) => { if (place === 'bag') save('swPlay'); else B.touch(pcOf(place)); };
+
+/** Move n of something. Returns false when it can't. */
+export function move(from, to, id, n = Infinity) {
+  const g = find(from, id); const a = holder(from); const z = holder(to);
+  if (!g || !z || from === to || blocked(from, g)) return false;
+  const have = g.qty || 1; const k = Math.max(1, Math.min(n, have));
+  const it = { ...structuredClone(g), qty: k };
+  if (from !== 'bag') settle(a, g, k, 1);
+  if (k === have) a.gear = a.gear.filter((x) => x !== g); else { g.qty = have - k; it.uid = uid(); }
+  delete it.eq;
+  z.gear.push(it);
+  if (to !== 'bag') settle(z, it, k, -1);
+  B.restack(z, it);
+  keep(from); keep(to);
+  return true;
+}
+
+/** A character stops wearing or holding something. */
+export function takeOff(place, id) {
+  const g = find(place, id); if (!g) return;
+  g.eq = null;
+  B.restack(pcOf(place).build, g);
+  keep(place);
+}
+
+/** Put something found straight in the bag. */
+export function add(g) {
+  const it = { uid: uid(), qty: 1, found: true, paid: 0, ...g };
+  open().gear.push(it);
+  B.restack(open(), it);
+  save('swPlay');
+}
+/** Something with a name of its own. worth: what it sells for. */
+export function addOwn(name, qty, worth) {
+  const id = `own-${uid()}`;
+  add({ id, qty, custom: { id, name, kind: 'item', group: 'Other', ...(worth ? { sell: worth } : {}), src: 'Your own' } });
+}
+/** Take up to n of an item out of the bag. Returns how many there were. */
+export function takeOut(itemId, n) {
+  let left = n;
+  for (const g of bag().gear.filter((x) => x.id === itemId)) { const k = Math.min(left, g.qty || 1); if (k) remove('bag', g.uid, k); left -= k; }
+  return n - left;
+}
+
+/** Used up, lost or thrown away. */
+export function remove(place, id, n = 1) {
+  const g = find(place, id); if (!g) return;
+  if (place !== 'bag') { P.part(pcOf(place).build, g, n, 'used'); keep(place); return; }
+  if (n >= (g.qty || 1)) open().gear = bag().gear.filter((x) => x !== g); else g.qty -= n;
+  save('swPlay');
+}
+/** What one brings when sold. */
+export const price = (g) => Math.floor(B.saleValue(g) / 2);
+/** Sell. From the bag the money goes in the purse. Returns the money. */
+export function sell(place, id, n = 1) {
+  const g = find(place, id); if (!g) return 0;
+  const k = Math.min(n, g.qty || 1); const got = price(g) * k;
+  if (place !== 'bag') { P.part(pcOf(place).build, g, k, 'sold'); keep(place); return got; }
+  note(`Sold ${B.itemOf(g).name}${k > 1 ? ` ×${k}` : ''}`, got);
+  remove('bag', id, k);
+  return got;
+}
+export const lootInBag = () => bag().gear.filter((g) => typeOf(B.itemOf(g)) === 'loot');
+export const sellLoot = () => lootInBag().reduce((n, g) => n + sell('bag', g.uid, g.qty || 1), 0);
+
+// ---------- the purse ----------
+function note(what, g) {
+  const b = open();
+  b.g += g;
+  b.log = [...b.log, { ts: Date.now(), what, g }].slice(-KEEP);
+}
+/** Money from a character into the purse; below zero it goes the other way. Returns why not, or ''. */
+export function pay(place, n) {
+  const c = pcOf(place);
+  if (!n || !c?.build) return '';
+  if (n > 0 && B.money(c.build).left < n) return `${c.name} doesn't have that much`;
+  if (n < 0 && bag().g < -n) return "The purse doesn't have that much";
+  note(n > 0 ? `From ${c.name}` : `To ${c.name}`, n);
+  P.post(c.build, { what: n > 0 ? 'Into the party purse' : 'From the party purse', g: -n, purse: n });
+  keep(place);
+  return '';
+}
+/** Share the purse equally. What doesn't divide stays. Returns the share. */
+export function share() {
+  const who = people(); const each = who.length ? Math.floor(bag().g / who.length) : 0;
+  if (each > 0) who.forEach((c) => pay(c.id, -each));
+  return Math.max(0, each);
+}
+/** Found or lost money that goes straight in or out. */
+export function purseChange(n) {
+  if (!n) return '';
+  if (bag().g + n < 0) return "The purse doesn't have that much";
+  note(n > 0 ? 'Added' : 'Spent', n); save('swPlay');
+  return '';
+}
+
+// ---------- undo ----------
+const PARTS = ['gear', 'used', 'ledger'];
+const now = () => JSON.stringify([SW.play().bag ?? null, SW.play().pcs.map((c) => [c.id, c.build ? PARTS.map((k) => c.build[k] ?? null) : null])]);
+/** Do something, and return a function that takes it back. That one returns false when more has changed since. */
+export function withUndo(run) {
+  const before = now(); run(); const after = now(); const at = state.campaigns.active;
+  return () => {
+    if (state.campaigns.active !== at || now() !== after) return false;
+    const [b, pcs] = JSON.parse(before);
+    if (b) SW.play().bag = b; else delete SW.play().bag;
+    for (const [id, parts] of pcs) {
+      const c = pcOf(id);
+      if (!parts || !c?.build) continue;
+      PARTS.forEach((k, i) => { if (parts[i] == null) delete c.build[k]; else c.build[k] = parts[i]; });
+      B.touch(c);
+    }
+    save('swPlay'); emit();
+    return true;
+  };
+}

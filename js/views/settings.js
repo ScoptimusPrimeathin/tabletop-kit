@@ -11,6 +11,8 @@ import { openLooks } from './looks.js';
 import { requestPersistence } from '../store.js';
 import { GAMES } from '../games.js';
 import { bookCard } from './swbooks.js';
+import { bagSwitch } from './swbag.js';
+import { setOn } from '../swbag.js';
 import { setBook } from '../swbooks.js';
 import { installGeneralTables } from '../general.js';
 
@@ -38,6 +40,7 @@ export function render() {
   </section>
 
   ${bookCard()}
+  ${bagSwitch()}
 
   <section class="card">
     <h3>Log</h3>
@@ -121,6 +124,7 @@ export const actions = {
     save('settings');
     emit();
   },
+  bagSwitch: (el) => setOn(el.checked),
   toggleBook: (el) => setBook(el.dataset.book, el.checked),
   testObsidian: () => {
     window.location.href = obsidianURI(`> [!example] Tabletop Kit test: ${new Date().toLocaleString()}\n`);
