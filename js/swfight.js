@@ -12,6 +12,7 @@
 //     seq, who   number and name of the last turn in the log
 //     pre        lines from before the fight (knowledge, initiative), for the log
 //     quest      started from a quest, which counts the monsters itself
+//     job        { id, entry } of the job (jobs.js) and part it began from
 //     tokens     [{ id, side, name, area ('pc' | 'front' | 'foe'), pc | mon,
 //                   group, part, main, hp, maxHp, mp, maxMp, shards, dice,
 //                   began, acted, moved, prep, fled, out, fx,
@@ -324,8 +325,8 @@ export function changeFate(x) {
 // ---------------------------------------------------------------
 // Setting up
 // ---------------------------------------------------------------
-export function start(foes = [], quest = false) {
-  SW.play().fight = { id: uid(), step: 'setup', round: 0, side: 'pc', first: null, turn: null, seq: 0, who: null, pre: [], tokens: [], hist: [], ...(quest ? { quest } : {}) };
+export function start(foes = [], quest = false, job = null) {
+  SW.play().fight = { id: uid(), step: 'setup', round: 0, side: 'pc', first: null, turn: null, seq: 0, who: null, pre: [], tokens: [], hist: [], ...(quest ? { quest } : {}), ...(job ? { job } : {}) };
   for (const c of B.builtPcs().slice(0, 2)) togglePc(c.id);
   const left = foes.filter((f) => !addMonster(f.id, f.n || 1, f.shards || 0));
   store(); emit();

@@ -18,6 +18,7 @@ import * as B from '../swbuilder.js';
 import * as M from '../swmonsters.js';
 import * as L from '../swlibrary.js';
 import * as F from '../swfight.js';
+import { backToJob, fightEnded } from './jobsw.js';
 import { fieldCards } from './swfield.js';
 import { favorites } from './swfavs.js';
 import { renderComposer, actions as composerActions } from './composer.js';
@@ -404,7 +405,7 @@ function ending() {
     <p class="muted small">${f.quest ? 'The quest already counts these monsters. Tap "We won" there.' : 'Monster levels and shards wait for you in End of session, on the character\'s sheet.'}</p>
 </section>
   ${fateButton(F.fates().length, 'sfFate')}${o.how === 'won' ? lootCard({ always: true }) : ''}
-  <div class="row spread"><button data-act="sfUndo">↶ Not over yet</button><button class="primary" data-act="sfClose">${f.quest ? 'Back to the quest' : 'Close'} ›</button></div>`;
+  <div class="row spread"><button data-act="sfUndo">↶ Not over yet</button><button class="primary" data-act="sfClose">${f.quest ? 'Back to the quest' : f.job ? 'Back to the job' : 'Close'} ›</button></div>`;
 }
 
 function openEnd() {
@@ -436,7 +437,7 @@ function openJoin() {
   el.addEventListener('input', draw);
   el.addEventListener('click', (e) => { const id = e.target.closest('[data-mon]')?.dataset.mon; if (!id) return; closeSheet(); if (!F.join(id)) toast(`No room: up to ${F.MAX_SIDE} on a side`); });
 }
-function leave() { F.cancel(); ui.sf = ui.sfLast = null; ui.swTab = 'rolls'; top(); emit(); }
+function leave() { const { job } = F.fight(); F.cancel(); ui.sf = ui.sfLast = null; ui.swTab = 'rolls'; if (job) backToJob(job.id); top(); emit(); }
 
 // ---------- one token's pop-up ----------
 function openToken(id) {
@@ -608,7 +609,7 @@ export const actions = {
   sfWrite: () => { ui.sfWrite = !ui.sfWrite; emit(); if (ui.sfWrite) toPanel(); },
   sfMenu: () => openMenu(),
   sfEnd: () => openEnd(),
-  sfClose: () => { const { quest } = F.fight(); F.cancel(); ui.sfLast = ui.sf = null; ui.swTab = quest ? 'quest' : 'rolls'; top(); emit(); },
+  sfClose: () => { const { quest, job, over } = F.fight(); F.cancel(); ui.sfLast = ui.sf = null; ui.swTab = quest ? 'quest' : 'rolls'; if (job) fightEnded(job, over?.how); top(); emit(); },
 
   sfAct: (el) => { const t = now(); const s = pickState(t); if (s.act === el.dataset.id && !s.form) { s.act = ''; emit(); } else choose(t, el.dataset.id); },
   sfKey: (el) => { const t = now(); const s = pickState(t); Object.assign(s, { key: el.dataset.id, bullet: null, mp: null, roll: 0 }); suggest(t, s); emit(); },
