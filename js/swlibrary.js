@@ -185,7 +185,7 @@ const plain = (s) => fold(s).replace(/^\W*(finale:)?\s*/, '').replace(/[^a-z0-9]
 export const mark = (e) => (e.mark || '').replace(/[⏩►]/g, '$&\uFE0E');
 
 /** Plain MP cost of a spell, or null when it varies or costs more than MP. */
-export const mpCost = (e) => { const m = /^MP(\d+)$/.exec(e.cost || ''); return m ? +m[1] : null; };
+export const mpCost = (e) => { const m = /^MP(\d+)(?: \+ Mako Stone \d+ pts\.)?$/.exec(e.cost || ''); return m ? +m[1] : null; };
 
 /** Can this build cast the spell? Gods and fairies are left to you. */
 export function caster(b, e) {

@@ -21,6 +21,7 @@ import { fatigueLine } from './swline.js';
 import { showCheck, takeGrace, endGrace } from './swrolls.js';
 import { fateLine } from './swfate.js';
 import * as Fate from '../swfate.js';
+import { canUse } from './swuse.js';
 
 const { signed, num } = SW;
 const G = (n) => `${Number(n).toLocaleString('en-US')}G`;
@@ -50,7 +51,8 @@ export function vitals(c) {
     <div class="row"><input type="number" inputmode="numeric" min="0" data-draft="swpAmt" value="${esc(ui.drafts.swpAmt ?? '')}" placeholder="Amount" aria-label="Amount"></div>
     <div class="chip-row">${btn('swpHit', 'Physical hit')}${btn('swpHitM', 'Magic hit')}${btn('swpHeal', 'Heal')}
       ${v.mp == null ? '' : btn('swpSpend', 'Spend MP') + btn('swpGain', 'Regain MP')}
-      ${race?.convert ? btn('swpConvert', `${esc(race.convert)}`) : ''}${btn('swpRest', '😴 Rest')}</div>
+      ${race?.convert ? btn('swpConvert', `${esc(race.convert)}`) : ''}${canUse(c) ? btn('swuItems', '🧪 Use an item') : ''}${btn('swpRest', '😴 Rest')}</div>
+    ${b.now?.plus ? `<div class="row spread"><span class="small">Maximum HP +${b.now.plus} for 1 minute</span>${btn('swuPlus', 'It ended')}</div>` : ''}
     ${fateLine(c)}
     <p class="muted small">A physical hit subtracts Defense (${d.stats.def.value}) for you.</p>`}
   </section>`;

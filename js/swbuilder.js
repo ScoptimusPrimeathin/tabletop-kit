@@ -466,8 +466,9 @@ export const unitPrice = (g) => (g.sword ? 0 : (g.paid ?? itemOf(g).price ?? 0) 
 /** What selling is based on: treasure cost nothing, but it is worth its price. Loot (`sell`) brings its full price. */
 export function saleValue(g) {
   const item = itemOf(g);
-  if (item.sell) return item.sell * 2;
-  return (g.found ? (item.price || 0) + A.fees(g) : unitPrice(g)) * A.saleFactor(g);
+  const part = g.left != null && g.pts && !/charge crystal/i.test(item.name) ? g.left / g.pts : 1; // a Mako Stone with points used up
+  if (item.sell) return Math.floor(item.sell * part) * 2;
+  return part * (g.found ? (item.price || 0) + A.fees(g) : unitPrice(g)) * A.saleFactor(g);
 }
 export function money(b) {
   const start = (highRow(b)?.money ?? book()?.startMoney ?? 0) + earned(b, 'g') + (b.adj.money || 0);
@@ -481,7 +482,7 @@ export function money(b) {
 export function buy(b, item, d = derive(b)) {
   const g = { uid: uid(), id: item.id, qty: 1 };
   if (item.custom) g.custom = item;
-  const stack = !item.custom && ['item', 'ammo'].includes(item.kind) && b.gear.find((x) => x.id === item.id && !x.eq && x.paid == null);
+  const stack = !item.custom && ['item', 'ammo'].includes(item.kind) && b.gear.find((x) => x.id === item.id && !x.eq && x.paid == null && x.pts == null);
   if (stack) { stack.qty = (stack.qty || 1) + 1; return stack; }
   b.gear.push(g);
   // Put weapons, armor and shields straight on when nothing is in the way.

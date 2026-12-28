@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.39 (job board)
+**Version:** 0.8.42 (potions, herbs and Mako Stones that can be used)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -86,6 +86,7 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/swfight.js` | Sword World fights: tokens, turns, reach, attacks, spells, reminders, undo, the log lines, the end |
 | `js/views/swfight.js` | The fight screen, from setup to loot |
 | `js/swfate.js`, `js/views/swfate.js` | Change Fate: who has it, used today, the button and its preview |
+| `js/swuse.js`, `js/views/swuse.js` | Using items up: what each does, taking it out of the gear and back, Mako Stones paying for spells |
 | `js/swdeclare.js` | Declared combat feats as numbers: which fit an attack or spell, what they add up to |
 | `js/swbag.js`, `js/views/swbag.js` | Inventory: party bag, purse, moving things between characters, everything by type |
 | `js/swloot.js`, `js/views/swloot.js` | Loot from fights: what waits, who took what, into the gear |
@@ -759,7 +760,7 @@ only after it is rolled, and the scene is read in the book.
 - **Data (shared):** `state.sw.line` from the private file: cities, areas (event table, Lord, its moves), squares (page, ways out, event phase), the camping table, and the nine maps
   as small PNGs with the place of each square as a fraction of the picture. Its header in `js/swline.js` has every field.
 - **Data (per campaign):** `swPlay.line`, and `tired` / `awake` on a character. Its switch `line` is `late`: off everywhere until you turn it on. With the switch off, Fatigue shows nowhere and costs nothing.
-- **Every change goes through `step()`**, which keeps the last 12 states for Undo (place, clock, HP, MP, Fatigue, failures) and removes the log lines that step wrote.
+- **Every change goes through `step()`**, which keeps the last 12 states for Undo (place, clock, HP, MP, Fatigue, failures, points in Mako Stones) and removes the log lines that step wrote.
 - **Fatigue in checks:** `SW.rollCheck` subtracts it (`tiredMod`), so every 2d roll of a character has it, and `r.tired` tells the screens to show it. Damage rolls don't.
 - **Change Fate** also works on the camping check: `campFate()` undoes the check and does it again with one roll turned over and every other die kept. Daybreak on the road gives it back.
 - The step buttons ignore a second tap until the screen is redrawn, because the same button would act on the next step.
@@ -779,7 +780,7 @@ Quests for any game: roll five notices, take one, play it over a few sessions. N
 - **Playing:** parts are Find out, Trouble, The heart of it. A prompt is rolled when a part starts, and the catch opens with the first part that isn't Find out.
 - **Log:** kind `job` (its color and emoji can be changed like the others). Another prompt changes the part's line, unless you edited it.
 - **Loose ends:** the columns of Job Loose Ends and Linked Jobs belong together. A loose end is used up when its job is taken, not when it shows on a board.
-- Next (0.8.40): Sword World enemies and rewards, Raxia Life and Shallow Abyss notices, and someone behind several linked jobs.
+- Next: Sword World enemies and rewards, Raxia Life and Shallow Abyss notices, and someone behind several linked jobs.
 
 ## v0.8.41 — Inventory and the party bag
 - **Data (per campaign):** `swPlay.bag` = `{ gear, g, log, off }`, shape at the top of `js/swbag.js`. Missing = never used, so older campaigns need no change. Its switch is in Settings, on by default.
@@ -791,6 +792,19 @@ Quests for any game: roll five notices, take one, play it over a few sessions. N
 - **Loot** can go in the bag. "Not over yet" takes it back from there too, and Abyss Shards also from whoever has them now.
 - **Undo** compares everything it would change first, and does nothing when more has happened since.
 - **The book:** each item is carried by one character (Core I p. 140, 147), and lending money is up to the GM (p. 79). Using things straight from the bag, who carries it and hand-overs in fights come next.
+
+## v0.8.42 — Usable items
+- **What can be used:** everything in the groups Herbs, Potions and "(Consumables)" of the data file, and Mako Stones and Charge Crystals, which are known by their name. Loot with the same name as a
+  shop item works too. Power and HP or MP come from the data file. `SPECIAL` in `js/swuse.js` has what isn't a number there (perfume, awake potion, reminders). Anything else is only taken away and written down.
+- **From the sheet:** "Use an item" beside HP and MP, or "Use" on the item. Choose who gets it and whose Ranger skill counts. The result has its sums, Change Fate and Undo.
+- **In a fight:** an Item tab. A major action, or a minor one with Potion Master once a round. Only what can be sprinkled goes to a friend in the same area. A herb asks first, because it takes 10 minutes.
+- **Mako Stones** pay MP of a spell or a bullet, chosen while casting: one stone, or two with Mako Stones Master. Your own MP pay the rest. An empty one shatters, a Charge Crystal refills with a new day.
+  Summon Fairy uses up a whole stone, and what is above its 5 points can pay MP. A stone that is only sold as "1-5 pts." asks once how many points it has, and can set its price to match.
+- **Undo:** taking something returns a record (`take`, `drain`), and `putBack` restores the same entry with the same `uid`. In a fight the records are on the Undo snapshot (`hist[].took`).
+- **Assumptions:** without the Ranger class nothing is added, not even the ability modifier (straight rolls, Core I p. 91). When someone else helps with a potion, the better bonus counts, not both.
+  Double 1s on the Power roll restore nothing and give 50 XP, as with healing spells. A Unicorn Horn counts one use for each one in the gear.
+- **By hand:** throwing a Potion Ball, handing an item over in a fight, Repair Tape, Fairy Drops, the poison and petrification an antidote cures, stones for Arcane Magic outside fights ("Use its points").
+- **Data (per campaign):** `gear[].pts` and `gear[].left` on a stone, `build.now.plus` (raised maximum HP), `token.did.potion`, `mod.mdef` and `plus` on reminders, `hist[].took`.
 
 ## v0.8.43 — Daemon's Line: cities, quests and ★
 - **Data (shared):** in `state.sw.line`, new fields on each city and `towns` (prices, the information table, Regional Quests, relics). Header of `js/swcity.js`. With an older

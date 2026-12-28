@@ -9,6 +9,7 @@
 //     now    = { hurt, spent, out, dead, slept, extra: [names] }
 //              hurt/spent are the HP/MP MISSING, so raising the
 //              maximum (level up, new gear) raises what you have.
+//              plus: maximum HP raised for a while (swuse.js);
 //              form, on, parts, fell, swap, uses: see swforms.js; weave,
 //              shallow, enh: see swabyss.js
 //     ledger = [{ id, ts, what, xp, g, rep, shards, growths, rank,
@@ -22,7 +23,7 @@
 // Page numbers are Core Rulebook I.
 // =============================================================
 
-import { rollDie, uid } from './rng.js';
+import { rollDie, uid, pick } from './rng.js';
 import { num, play, rollCheck, XP_PER_FAIL } from './swordworld.js';
 import * as B from './swbuilder.js';
 import { forgetCrit } from './swarcane.js';
@@ -39,7 +40,7 @@ export const now = (b) => (b.now ??= { hurt: 0, spent: 0, out: false, dead: fals
 /** Current and maximum HP and MP. MP is null for races without any. */
 export function vitals(b, d = B.derive(b)) {
   const n = b.now || {};
-  const maxHp = d.stats.hp.value;
+  const maxHp = d.stats.hp.value + (n.plus || 0);
   const maxMp = d.stats.mp.value;
   return {
     hp: maxHp - (n.hurt || 0), maxHp,
@@ -130,7 +131,17 @@ export function extraRest(b, name) {
   heal(b, got.hp); gainMp(b, got.mp);
   return got;
 }
-export function newDay(b) { const n = now(b); n.slept = 0; n.extra = []; n.converted = 0; delete n.uses; delete n.fate; }
+/** The maximum rises for a while (Scarlet Potion, III p. 235). It doesn't heal, and doing it again changes nothing. */
+export function raise(b, to) { const n = now(b); const more = Math.max(0, to - (n.plus || 0)); n.plus = (n.plus || 0) + more; n.hurt = (n.hurt || 0) + more; }
+/** Back to the usual maximum: only what is above it goes. */
+export function lower(b) { const n = now(b); n.hurt = Math.max(0, (n.hurt || 0) - (n.plus || 0)); delete n.plus; }
+
+/** An empty Mako Charge Crystal is full again after a day, one of them if there are several (Epic Treasury p. 140). */
+function recharge(b) {
+  const empty = b.gear.filter((g) => g.left != null && g.left < g.pts && /charge crystal/i.test(B.itemOf(g).name));
+  if (empty.length) delete pick(empty).left;
+}
+export function newDay(b) { recharge(b); if (b.now?.plus) lower(b); const n = now(b); n.slept = 0; n.extra = []; n.converted = 0; delete n.uses; delete n.fate; }
 /** Everything back to full. A transformed character stays transformed, and a Daemon stays summoned. */
 export function fullRecovery(b) {
   const { form, on, fell, swap, daemon, shallow } = b.now || {};

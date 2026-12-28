@@ -36,6 +36,7 @@ import { CLS as ARCANIST } from '../swarcane.js';
 import * as S from '../swschools.js';
 import { on, shown } from '../swbooks.js';
 import { offHint } from './swbooks.js';
+import { useChip, stoneNote } from './swuse.js';
 import { schoolCard, bonusRow, vagrantBox, flexToggle, schoolActions } from './swschools.js';
 
 import { waiting } from '../swloot.js';
@@ -534,7 +535,7 @@ function sheetPage(c) {
     ${(d.race?.abilities || []).concat((d.race?.enhanced || []).filter((a) => a.level <= d.level)).map((a) => `<details class="ref"><summary><b>${esc(a.name)}</b>${star('ability', a.name, a.name)}</summary><p class="small">${para(a.text)}</p></details>`).join('')}
     <p class="small">${B.languages(b).list.map((l) => `${esc(l.name)}${l.speak && l.write ? '' : l.speak ? ' (speak)' : ' (write)'}`).join(', ')}</p></section>
   <section class="card"><div class="row spread"><h3>Gear</h3>${editChip('gear')}</div>
-    ${b.gear.map((g) => { const item = B.itemOf(g); return `<details class="ref"><summary>${esc(item.name)}${g.qty > 1 ? ` ×${g.qty}` : ''}${g.eq ? ` <span class="muted small">${g.eq === true ? 'in use' : esc(g.eq)}</span>` : ''}${star('gear', g.uid, item.name)}</summary>${itemBody(item)}${g.sword ? '' : `<button class="chip" data-act="swbSell" data-id="${g.uid}">Use up, sell or remove</button> ${enhanceChip(g)}`}</details>`; }).join('') || '<p class="muted small">Nothing yet.</p>'}</section>
+    ${b.gear.map((g) => { const item = B.itemOf(g); return `<details class="ref"><summary>${esc(item.name)}${g.qty > 1 ? ` ×${g.qty}` : ''}${g.eq ? ` <span class="muted small">${g.eq === true ? 'in use' : esc(g.eq)}</span>` : ''}${stoneNote(g) ? ` <span class="muted small">${stoneNote(g)}</span>` : ''}${star('gear', g.uid, item.name)}</summary>${itemBody(item)}${useChip(g)}${g.sword ? '' : `<button class="chip" data-act="swbSell" data-id="${g.uid}">${useChip(g) ? 'Sell or remove' : 'Use up, sell or remove'}</button> ${enhanceChip(g)}`}</details>`; }).join('') || '<p class="muted small">Nothing yet.</p>'}</section>
   <section class="card"><div class="row spread"><h3>About</h3>${editChip('finish')}</div>
     <p class="small">${b.bg ? `Background: ${esc(b.bg.name)}<br>` : ''}${[...INFO, ...PERSONALITY].filter(([k]) => b.info[k]).map(([k, l]) => `${l}: ${esc(k === 'creed' ? ST.creedText(b.info.creed) : b.info[k])}<br>`).join('')}</p>
     ${aboutLines(who(c))}

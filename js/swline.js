@@ -133,12 +133,14 @@ const touch = (c) => { if (c.build) B.touch(c); else save('swPlay'); };
 
 // ---------- taking a step back ----------
 const PARTS = ['tired', 'awake', 'fails'];
+/** Points left in Mako Stones and Charge Crystals, which a new day fills up: [[uid, points]] */
+const charges = (c) => (c.build?.gear || []).filter((g) => g.left != null).map((g) => [g.uid, g.left]);
 /** Run one step, so that it can be undone as a whole. */
 export function step(fn) {
   const t = trip();
   const { hist, ...before } = t;
   posts = []; spent = null;
-  hist.push(structuredClone({ t: before, pcs: SW.play().pcs.map((c) => ({ id: c.id, now: c.build?.now, scars: c.build?.scars, ...Object.fromEntries(PARTS.map((k) => [k, c[k]])) })), log: state.log.at(-1)?.id }));
+  hist.push(structuredClone({ t: before, pcs: SW.play().pcs.map((c) => ({ id: c.id, now: c.build?.now, scars: c.build?.scars, left: charges(c), ...Object.fromEntries(PARTS.map((k) => [k, c[k]])) })), log: state.log.at(-1)?.id }));
   if (hist.length > UNDO) hist.shift();
   const out = fn(t);
   if (posts.length && hist.length) hist.at(-1).posts = posts;
@@ -163,7 +165,7 @@ export function undo() {
     const c = SW.play().pcs.find((x) => x.id === p.id);
     if (!c) continue;
     for (const k of PARTS) if (p[k] === undefined) delete c[k]; else c[k] = p[k];
-    if (c.build) { if (p.now) c.build.now = p.now; else delete c.build.now; if (p.scars) c.build.scars = p.scars; else delete c.build.scars; }
+    if (c.build) { if (p.now) c.build.now = p.now; else delete c.build.now; if (p.scars) c.build.scars = p.scars; else delete c.build.scars; for (const [id, n] of p.left || []) { const g = c.build.gear.find((x) => x.uid === id); if (g) g.left = n; } }
     touch(c);
   }
   if (last.spent) BAG.refund(last.spent);
