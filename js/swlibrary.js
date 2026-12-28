@@ -28,6 +28,7 @@
 
 import { state, save } from './state.js';
 import * as B from './swbuilder.js';
+import * as F from './swforms.js';
 import * as S from './swschools.js';
 import * as AR from './swarcane.js';
 import * as Y from './swfairy.js';
@@ -189,11 +190,13 @@ export const mark = (e) => (e.mark || '').replace(/[⏩►]/g, '$&\uFE0E');
 /** Plain MP cost of a spell, or null when it varies or costs more than MP. */
 export const mpCost = (e) => { const m = /^MP(\d+)(?: \+ Mako Stone \d+ pts\.)?$/.exec(e.cost || ''); return m ? +m[1] : null; };
 
-/** Can this build cast the spell? Gods are left to you; a Fairy Tamer needs the right types today (swfairy.js). */
+/** Why a spell can't be cast in this form or on this day, or ''. Its level is another matter, except for a Fairy Tamer. */
+export const castBlock = (b, e) => (['spell', 'arcane'].includes(e.kind) && F.speechBlock(b, e.cls, e)) || Y.block(b, e);
+/** Can this build cast the spell? Gods are left to you; a Fairy Tamer needs the right types today (swfairy.js), and a Lykant its voice (swforms.js). */
 export function caster(b, e) {
   if (e.school && !S.knows(b || {}, e.id)) return null; // a school's own spell has to be learned
   if (e.kind !== 'spell' || !b?.done) return null;
-  return B.derive(b).magic.find((m) => m.cls === e.cls && (m.cls === Y.CLS ? !Y.block(b, e) : m.level >= e.lvl)) || null;
+  return B.derive(b).magic.find((m) => m.cls === e.cls && (m.cls === Y.CLS || m.level >= e.lvl) && !castBlock(b, e)) || null;
 }
 /** Bardic Power for a Finale: the same number as the Performance check (Core Rulebook II p. 100). */
 export function bardic(b, e) {

@@ -31,6 +31,7 @@ import * as SW from './swordworld.js';
 import * as B from './swbuilder.js';
 import * as L from './swlibrary.js';
 import * as P from './swplay.js';
+import { speechBlock } from './swforms.js';
 
 export const CLS = 'Daemonologist';
 export const MAX_TRIES = 6;       // six tries of 10 minutes in the hour, p. 34
@@ -92,6 +93,7 @@ export function summonBlock(b, e) {
   const v = P.vitals(b);
   if (v.out || v.dead) return 'You are unconscious';
   if (imp(b).lost) return 'You have no Gate Imp';
+  if (speechBlock(b, CLS)) return `The words are Daemonic: ${speechBlock(b, CLS)}`; // p. 31
   if (!sealed(b)) return 'Needs an Imp Seal in use';
   if (!have(b, 'sacrifice', e)) return `Needs the sacrifice: ${e.sac.name}`;
   return (v.mp ?? 0) < summonCost(e) ? `Costs ${summonCost(e)} MP` : '';

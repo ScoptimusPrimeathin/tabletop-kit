@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.52 (Fairy Tamer's Gems by level)
+**Version:** 0.8.53 (no spells a Lykant can't say in Beast Form)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -907,6 +907,14 @@ From a review of the whole app. **Data:** nothing new, and nothing saved changes
   - Basic Fairy Magic takes any gem, of a grade for the spell. Chaos spells take one of all six elements. Both are readings: the books only say that a gem must be equipped.
   - A gem without an element counts for every element that has none, and one of unknown grade (found, no price) reaches everything. Ornate Jewelry has no grade either. So nothing hides by mistake.
 - `fairyLine()` says how many spells the gems hide and what to get, on the sheet, in the Library and in fights. The Library can still show every spell, with the reason.
+
+## v0.8.53 — A Lykant's voice
+- **No new data** and no new private file. It goes by the Beast Form switch on the sheet (`build.now.on.beast`, per campaign).
+- `speechBlock()` in `swforms.js` says why a form keeps a class from casting. `L.castBlock()` asks it before the Fairy Tamer's day and gems, and `L.caster()` asks that, so the sheet, Library, favorites and fights agree. The Library still shows every spell, with the reason.
+- Beast Form leaves only Divine Magic (Core I p. 69) and Nature Magic (Monstrous Lore p. 16). Named as blocked: Truespeech, Spiritualism, Magitech (Core I p. 69), Fairy (Core II p. 94), Summoning Arts and calling a Daemon (Monstrous Lore p. 30-31), Abyssal (Abyss Breaker p. 18), Arcane (Tyrants' Crypts preview p. 16). Deep Magic has the conditions of Truespeech (Magus Arts p. 95).
+- The two herbivore Lykants lose every spell that needs speech (Arcane Relic p. 42-43). Read literally: no exception for Divine or Nature Magic. A spell that says it needs no vocalization still works.
+- Checked, no such limit: the forms of Diablo, Drake, Basilisk, Baba Yaga (Barbarous Rage p. 54), Broken Drake, Spriggan, and Nightmare, whose form even casts without speech.
+- A Tactician in Beast Form gets a reminder that Stratagems only reach those who speak Lycant (Magus Arts p. 31). Nothing is blocked.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

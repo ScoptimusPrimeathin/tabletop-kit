@@ -25,7 +25,7 @@ import { storyPage, storyEntry, graceCard } from './swstory.js';
 import { extras } from '../swextras.js';
 import { workCard, mountCard, tieCard } from './swextras.js';
 import * as F from '../swforms.js';
-import { formCard, sectionCards, skillCard, chooseField, swordCard, infusionPick, historyCard, kindText } from './swforms.js';
+import { formCard, sectionCards, skillCard, chooseField, swordCard, infusionPick, historyCard, kindText, speechNote } from './swforms.js';
 import { fieldCards } from './swfield.js';
 import { daemonCard } from './swdaemon.js';
 import { fairyCard, gemNote, gemChip } from './swfairy.js';
@@ -542,7 +542,7 @@ function sheetPage(c) {
     ${feats.map(({ k, f }) => `<details class="ref"><summary><b>${esc(B.featName(f, k.pick))}</b> <span class="muted small">${esc(f.sum || '')}${k.auto || k.bonus ? ` · from ${esc(k.auto || k.bonus)}` : ''}</span>${star('lib', `feat-${f.id}`, f.name)}</summary>${featBody(f)}</details>`).join('')}
     ${Object.entries(b.learned || {}).filter(([n, t]) => t && b.classes[n]).map(([n, t]) => `<h4>${esc(B.classByName(n).learn.what)}</h4>${lines(t).map((name) => learnedRow(n, name)).join('')}`).join('')}</section>
   ${schoolCard(c)}
-  ${L.library() && listed.length ? `<section class="card"><h3>Spells</h3><p class="muted small">Every spell of the class up to your level. Open one to cast it.${b.classes.Priest && !L.godOf(b) ? ' To leave out what other gods grant, fill in a Faith under About.' : ''}</p>${listed.map((m) => `<button class="wide" data-act="libList" data-sec="spells" data-cls="${esc(m.cls)}" data-max="${m.level}">📚 ${esc(m.magic)} ${m.cls === FAIRY ? 'you can cast today' : `to level ${m.level}`}</button>`).join('')}</section>` : ''}
+  ${L.library() && listed.length ? `<section class="card"><h3>Spells</h3><p class="muted small">Every spell of the class up to your level. Open one to cast it.${b.classes.Priest && !L.godOf(b) ? ' To leave out what other gods grant, fill in a Faith under About.' : ''}</p>${speechNote(c)}${listed.filter((m) => !F.speechBlock(b, m.cls)).map((m) => `<button class="wide" data-act="libList" data-sec="spells" data-cls="${esc(m.cls)}" data-max="${m.level}">📚 ${esc(m.magic)} ${m.cls === FAIRY ? 'you can cast today' : `to level ${m.level}`}</button>`).join('')}</section>` : ''}
   <section class="card"><div class="row spread"><h3>${esc(d.race?.name || 'Race')} and languages</h3>${editChip('race')}</div>
     ${(d.race?.abilities || []).concat((d.race?.enhanced || []).filter((a) => a.level <= d.level)).map((a) => `<details class="ref"><summary><b>${esc(a.name)}</b>${star('ability', a.name, a.name)}</summary><p class="small">${para(a.text)}</p></details>`).join('')}
     <p class="small">${B.languages(b).list.map((l) => `${esc(l.name)}${l.speak && l.write ? '' : l.speak ? ' (speak)' : ' (write)'}`).join(', ')}</p></section>

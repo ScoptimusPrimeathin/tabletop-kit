@@ -30,6 +30,7 @@ import { state, save } from './state.js';
 import { rollDie, uid } from './rng.js';
 import * as B from './swbuilder.js';
 import * as P from './swplay.js';
+import { speechBlock } from './swforms.js';
 
 export const CLS = 'Bibliomancer';
 export const RANKS = [1, 2, 3, 4, 5];
@@ -170,6 +171,7 @@ export function mpCost(b, s, d = B.derive(b)) {
 /** Why it can't be cast ('' = it can). */
 export function castBlock(b, x) {
   if (x.k.wait) return 'The Guild is still analyzing it';
+  if (speechBlock(b, CLS)) return `Can't be cast now: ${speechBlock(b, CLS)}`; // the spell's name is said in Arcana, p. 16
   return x.s.rank > maxRank(b) ? `Needs ${CLS} level ${levelFor(x.s.rank)}` : '';
 }
 export const critValue = (b) => b.arcane?.crit ?? null;

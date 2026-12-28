@@ -22,6 +22,9 @@ const para = (s) => esc(s).replace(/\n/g, '<br>');
 const done = (c) => { B.touch(c); emit(); };
 const option = (value, label, on) => `<option value="${esc(value)}" ${on ? 'selected' : ''}>${esc(label)}</option>`;
 
+/** What the present form keeps from casting, or ''. */
+export const speechNote = (c) => { const text = F.speechLine(c?.build); return text && `<p class="warn small">${esc(text)}</p>`; };
+
 // ---------- on the sheet ----------
 /** Forms and switches: transform, return, gear on the ground, flying. */
 export function formCard(c) {
@@ -42,7 +45,7 @@ export function formCard(c) {
     ${drop.length ? `<p class="small"><b>On the ground:</b> ${esc(drop.map((x) => B.itemOf(x.g).name).join(', '))}</p>
       ${now ? '' : '<button class="wide" data-act="swfPick">Put it all back on</button>'}
       ${drop.filter((x) => x.torn).map((x) => `<div class="row spread"><span class="small">${esc(B.itemOf(x.g).name)} may have been torn apart. That is up to the GM.</span><button class="chip" data-act="swfLost" data-id="${esc(x.g.uid)}">It is lost</button></div>`).join('')}` : ''}
-    ${states.map((s) => `<label class="toggle"><input type="checkbox" data-act="swfState" data-id="${esc(s.id)}" ${s.on ? 'checked' : ''} ${s.why ? 'disabled' : ''}><span>${esc(s.name)} <span class="muted small">${esc([s.why || s.fx.map(fxText).join(', '), s.text].filter(Boolean).join('. '))}</span></span></label>`).join('')}
+    ${states.map((s) => `<label class="toggle"><input type="checkbox" data-act="swfState" data-id="${esc(s.id)}" ${s.on ? 'checked' : ''} ${s.why ? 'disabled' : ''}><span>${esc(s.name)} <span class="muted small">${esc([s.why || s.fx.map(fxText).join(', '), s.text].filter(Boolean).join('. '))}</span></span></label>`).join('')}${speechNote(c)}${F.orderLine(b) ? `<p class="warn small">${F.orderLine(b)}</p>` : ''}
   </section>`;
 }
 const FX = { fort: 'Fortitude', will: 'Willpower', eva: 'Evasion', acc: 'Accuracy', def: 'Defense', dmg: 'Damage', cast: 'Spellcasting', hp: 'Maximum HP', strMod: 'Strength modifier', agiMod: 'Agility modifier' };
