@@ -21,6 +21,7 @@
 import { state, save, emit } from './state.js';
 import { uid } from './rng.js';
 import { gameOn } from './games.js';
+import { themeById } from './themes.js';
 import { FIRST_NAME } from './swordworld.js';
 
 /** Modes of the text box: [id, name, placeholder]. */
@@ -78,6 +79,11 @@ export function players() {
   const own = [...sw.map((c) => asPerson('pc', c)), ...cast().map((c) => asPerson('cast', c))];
   return own.length ? own : [person(ME)];
 }
+
+/** NPCs who travel with you: `party` on their card. In Sword World, your Fellows. */
+export const companions = () => npcPeople().filter((p) => holder(p.key).party);
+/** Everyone on your side: your characters, then who travels with them. */
+export const party = () => [...players(), ...companions()];
 
 export const npcPeople = () => state.npcs.filter((n) => !n.archived)
   .sort((a, b) => a.name.localeCompare(b.name)).map((n) => asPerson('npc', n));
@@ -206,7 +212,6 @@ function nameColor(name) {
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const lum = (c) => { const [r, g, b] = c.map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-const PAPER = { dark: '#312e42', light: '#efe9dd' }; // --panel-2, the hardest background a line has
 
 const shades = new Map(); // worked out once per color and theme
 /** The chosen color, made lighter or darker only as far as needed to read it. */
@@ -214,7 +219,8 @@ export function readable(hex, theme = globalThis.document?.documentElement.datas
   if (!/^#[0-9a-f]{6}$/i.test(hex)) return 'inherit';
   const known = shades.get(theme + hex);
   if (known) return known;
-  const paper = rgb(PAPER[theme] || PAPER.dark), to = theme === 'light' ? 0 : 255;
+  const t = themeById(theme) || themeById('dark');
+  const paper = rgb(t.paper), to = t.light ? 0 : 255;
   let c = rgb(hex);
   for (let i = 0; i < 20 && contrast(c, paper) < 4.5; i++) c = c.map((v) => Math.round(v + (to - v) * 0.1));
   const out = `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`;

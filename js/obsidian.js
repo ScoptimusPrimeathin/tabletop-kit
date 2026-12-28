@@ -19,7 +19,7 @@ import { state, save, emit, activeCampaign } from './state.js';
 import { attitudeName, relationshipOf, inMythic } from './npcs.js';
 import { hasAbout, read, groupsFor, summary, LABELED } from './people.js';
 import { creedText } from './swstory.js';
-import { ensureKc, limits } from './keepingcontact.js';
+import { ensureKc, limits, nameOf } from './keepingcontact.js';
 import { levelName } from './data/keepingcontact.js';
 import { signed } from './swordworld.js';
 import * as SWB from './swbuilder.js';
@@ -136,7 +136,7 @@ export function npcNote(n) {
     const id = p.a === n.id ? p.b : p.a;
     if (id === 'pc') return 'You';
     const o = state.npcs.find((x) => x.id === id);
-    return o ? `[[${safeName(o.name)}]]` : '?';
+    return o ? `[[${safeName(o.name)}]]` : nameOf(id);
   };
   const lines = [
     '---',
@@ -165,6 +165,7 @@ export function npcNote(n) {
     `- **Type:** ${{ default: 'Default', bond: 'Bond', romance: 'Romance' }[kc.stage]}${kc.foe ? ' · **Foe**' : ''}`,
     `- **Approval (AR):** ${kc.ar} (range ${min} to ${max})${kc.stressed ? ' · Stressed' : ''}${kc.pleased ? ' · Pleased' : ''}`,
     kc.quest.name ? `- **Personal quest:** ${kc.quest.name} (${kc.quest.done}/3)` : '',
+    ...Object.values(n.toward || {}).map((h) => `- **With ${nameOf(h.toward)}:** ${h.attitude > 0 ? '+' : ''}${h.attitude} ${levelName(ensureKc(h).stage, h.attitude)}`),
     n.mood ? `- **Personality mood:** ${n.mood}` : '',
     '',
   ];

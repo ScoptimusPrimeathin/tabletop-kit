@@ -2,6 +2,7 @@
 // views/settings.js — game modules, log, Obsidian, appearance, backups
 // =============================================================
 
+import { THEMES } from '../themes.js';
 import { state, ui, save, emit, exportBackup, importBackup } from '../state.js';
 import { obsidianURI } from '../log.js';
 import { obsidianOn } from '../obsidian.js';
@@ -66,7 +67,8 @@ export function render() {
     <h3>Appearance</h3>
     <label>Theme
       <select data-setting="theme">
-        ${['auto', 'dark', 'light'].map((t) => `<option value="${t}" ${s.theme === t ? 'selected' : ''}>${t[0].toUpperCase() + t.slice(1)}</option>`).join('')}
+        <option value="auto">Follow the device (dark or light)</option>
+        ${THEMES.map((t) => `<option value="${t.id}" ${s.theme === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}
       </select></label>
   </section>
 
