@@ -20,6 +20,7 @@
 // =============================================================
 
 import { state, activeCampaign } from './state.js';
+import * as Apo from './apobooks.js';
 import { gameOn } from './games.js';
 import { sessions, sceneTitle } from './log.js';
 import { textOf } from './recall.js';
@@ -173,8 +174,8 @@ function rules(add) {
     }
   }
   if (gameOn('apothecaria')) {
-    for (const a of state.apo.ailments) add('rules', '🌿', a.name, ['ailment', a.id], { sub: inline('Ailment', a.tier, a.tags.map((t) => t.tag).join(', ')), text: join(a.desc, a.extra, a.consequence) });
-    for (const r of state.apo.reagents) add('rules', '🌿', r.name, ['reagent', r.id], { sub: inline('Reagent', r.locales.map((l) => l.name).join(', ')), text: join(r.parts.map((p) => `${p.part}: ${p.tags.join(', ')}`), r.desc) });
+    for (const a of Apo.ailments()) add('rules', '🌿', a.name, ['ailment', a.id], { sub: inline('Ailment', a.tier, a.tags.map((t) => t.tag).join(', ')), text: join(a.desc, a.extra, a.consequence) });
+    for (const r of Apo.reagents()) add('rules', '🌿', r.name, ['reagent', r.id], { sub: inline('Reagent', r.locales.map((l) => l.name).join(', ')), text: join(r.parts.map((p) => `${p.part}: ${p.tags.join(', ')}`), r.desc) });
   }
 }
 

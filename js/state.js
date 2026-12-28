@@ -294,6 +294,7 @@ function newCampaignMeta(name, game) {
     id: uid(), name, game: game || '', notes: '', created: Date.now(), archived: false,
     overrides: { method: '', variant: '', obsidianFile: '' }, // '' = use the global setting
     books: {}, // Sword World books switched on; a new campaign starts with the core rules only (see swbooks.js)
+    apoBooks: {}, // Apothecaria expansions switched on, the same way (see apobooks.js)
   };
 }
 
@@ -301,11 +302,11 @@ function newCampaignMeta(name, game) {
  * Create a campaign and switch to it.
  *   copyFrom: id of a campaign to copy from (optional)
  *   copy: { lists: bool, tables: bool }
- *   books: Sword World books to switch on (never copied from the other campaign)
+ *   books, apoBooks: Sword World books and Apothecaria expansions to switch on (never copied from the other campaign)
  */
-export async function createCampaign({ name, game, copyFrom, copy = {}, books = {} }) {
+export async function createCampaign({ name, game, copyFrom, copy = {}, books = {}, apoBooks = {} }) {
   await flush();
-  const meta = { ...newCampaignMeta(name || 'New campaign', game), books };
+  const meta = { ...newCampaignMeta(name || 'New campaign', game), books, apoBooks };
   const data = emptyCampaignData();
   if (copyFrom) {
     const src = copyFrom === state.campaigns.active ? currentCampaignData() : await store.get(campaignKey(copyFrom));
@@ -387,6 +388,7 @@ export async function importCampaign(obj) {
   await flush();
   const meta = { ...newCampaignMeta(obj.campaign?.name || 'Imported campaign'), ...obj.campaign, id: uid(), archived: false };
   if (!obj.campaign?.books) delete meta.books; // a file from before v0.8.33 keeps every book it had
+  if (!obj.campaign?.apoBooks) delete meta.apoBooks; // the same for Apothecaria expansions, from before v0.8.49
   for (const t of obj.tables || []) state.tables.push({ ...t, id: uid(), campaign: meta.id });
   state.campaigns.list.push(meta);
   await store.set(campaignKey(meta.id), { ...emptyCampaignData(), ...obj.data });
