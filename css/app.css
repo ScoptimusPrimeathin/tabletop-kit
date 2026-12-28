@@ -739,6 +739,8 @@ p.sf-note:has(> b) { border-left: 3px solid var(--warn); padding-left: 8px; }
 .sl-event { border-left: 3px solid var(--accent); padding: 4px 0 4px 10px; margin: 8px 0; }
 .sl-pc { border-top: 1px solid var(--line); padding: 8px 0; }
 .sl-tired { border-bottom: 0; }
+button.primary .muted { color: inherit; opacity: .85; }
+.sl-row { border-top: 1px solid var(--line); padding: 8px 0; overflow-wrap: anywhere; }
 .sl-tired i { display: inline-block; width: 10px; height: 10px; margin-left: 4px; border: 1px solid var(--muted); border-radius: 50%; }
 .sl-tired i.on { background: var(--warn); border-color: var(--warn); }
 

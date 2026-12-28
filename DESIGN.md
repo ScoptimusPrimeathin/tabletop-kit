@@ -96,6 +96,8 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/views/swbooks.js` | Those switches: the Settings card, the New campaign form, the pop-up, the line under a filtered list |
 | `js/swline.js` | Daemon's Line: the half-day clock, places, Lords, events, camping, food, light, Fatigue, undo |
 | `js/views/swline.js` | Its Travel screen under Quests, and the Fatigue line on the HP card |
+| `js/swcity.js` | Daemon's Line: cities (inn, information, temple, trains), quests, ★ and growing, debts, relics |
+| `js/views/swcity.js` | The city part of the Travel screen, the Quests and ★ card, their pop-ups |
 | `js/people.js`, `js/views/people.js` | Character generator; its lists are in `js/data/people.js` |
 | `js/views/looks.js` | Draws a log line; pop-ups for colors, emojis and choosing people |
 | `js/views/scenes.js` | Scene pop-ups: start, edit/end/send, edit a note, Lonelog symbol reminder |
@@ -114,6 +116,7 @@ Every piece of data is either **global** or **per-campaign**. A new feature MUST
 | Per-campaign | Apothecaria game (`apoPlay`), Sword World characters with their sheets, weapons, checks and failures, and identified monsters (`swPlay`), log, decks, trackers (counters and lists, including Mythic Threads and Characters), dice favourites, Mythic play state (chaos, scene, tracks, keyed scenes), NPC cards, social options (Let's Talk + KC), the dialogue in progress, NPC↔NPC pairs and faction ties (`relations`), factions, the job board (`jobs`) | `c:<campaignId>` |
 | Per-campaign overrides | Mythic method, chaos variant (`campaign.overrides`, '' = use global) | in `campaigns` |
 | Per-campaign books | Sword World books switched on (`campaign.books`, missing = a campaign from before v0.8.33) | in `campaigns` |
+| Per-campaign travel | Daemon's Line: day, place, Lords, supplies, quests, ★, debts, relics (`swPlay.line`), Fatigue on each character (`tired`, `awake`) | in `c:<id>` |
 | Per-campaign travel | Daemon's Line: day, place, Lords, supplies (`swPlay.line`), Fatigue on each character (`tired`, `awake`) | in `c:<id>` |
 | Per-campaign party bag | Sword World: shared things and purse, and its switch (`swPlay.bag`) | in `c:<id>` |
 | Per-campaign vault | `campaign.vault` = { name, npcFolder, factionFolder, logMode, logNote, overviewNote, pinned, recent } | in `campaigns` |
@@ -758,13 +761,13 @@ only after it is rolled, and the scene is read in the book.
 - **Data (shared):** `state.sw.line` from the private file: cities, areas (event table, Lord, its moves), squares (page, ways out, event phase), the camping table, and the nine maps
   as small PNGs with the place of each square as a fraction of the picture. Its header in `js/swline.js` has every field.
 - **Data (per campaign):** `swPlay.line`, and `tired` / `awake` on a character. Its switch `line` is `late`: off everywhere until you turn it on. With the switch off, Fatigue shows nowhere and costs nothing.
-- **Every change goes through `step()`**, which keeps the last 12 states for Undo (place, clock, HP, MP, Fatigue, failures) and removes the log lines that step wrote.
+- **Every change goes through `step()`**, which keeps the last 12 states for Undo (place, clock, HP, MP, Fatigue, failures, points in Mako Stones) and removes the log lines that step wrote.
 - **Fatigue in checks:** `SW.rollCheck` subtracts it (`tiredMod`), so every 2d roll of a character has it, and `r.tired` tells the screens to show it. Damage rolls don't.
 - **Change Fate** also works on the camping check: `campFate()` undoes the check and does it again with one roll turned over and every other die kept. Daybreak on the road gives it back.
 - The step buttons ignore a second tap until the screen is redrawn, because the same button would act on the next step.
 - **Readings of the book:** 24 hours without rest cost a level, then one more every 12 hours. A failed Camping check costs one level in all, so it also restarts those 24 hours. Meria lose a level at
   daybreak and need no rest. A Lord on a path that joins itself further on stays in that loop. Where a square's text and the map disagree, both ways are offered and the button says so.
-- Not here yet: what cities offer (0.8.37), Combat Events and Guardian Fellows (0.8.38).
+- Cities came in 0.8.45. Not here yet: Combat Events and Guardian Fellows.
 
 ## v0.8.39 — Job board
 Quests for any game: roll five notices, take one, play it over a few sessions. Not tied to Sword World. 0.8.36 to 0.8.38 are other releases, planned earlier.
@@ -804,7 +807,7 @@ Quests for any game: roll five notices, take one, play it over a few sessions. N
 - **Data (per campaign):** `gear[].pts` and `gear[].left` on a stone, `build.now.plus` (raised maximum HP), `token.did.potion`, `mod.mdef` and `plus` on reminders, `hist[].took`.
 
 ## v0.8.44 — Job board: Sword World, and someone behind it all
-Planned as 0.8.40. 0.8.42 and 0.8.43 are other releases.
+Planned as 0.8.40. 0.8.42 is another release, and 0.8.43 was never used.
 - **Data (per campaign):** new optional fields on `state.jobs`: `arcs`, `reqs`, and on a job or part `party`, `pay`, `paid`, `foes`, `fight`. Shapes at the top of `js/jobs.js` and `js/jobsw.js`. Older boards need no change.
 - **Data (shared):** none. Monsters, requests and pay are read from the private data file. Everything here hides when the Sword World module is off.
 - **Enemies** follow Core Rulebook I, p. 359-360: as many as the characters and of their level, one of them a level higher; a boss is 1 or 2 levels higher. Sections count as enemies. All of one type, only from
@@ -814,6 +817,18 @@ Planned as 0.8.40. 0.8.42 and 0.8.43 are other releases.
 - **Notices from books:** at most one request (1 in 2) and one Shallow Abyss (1 in 3) on a new board, when a character is finished and no scenario is running. Taking one opens the Quests screen; it isn't a job on
   the list and leaves no loose end. A request you took doesn't come back on the board. With its book off, the notice is hidden.
 - **Someone behind it all:** offered once two linked jobs are finished. An NPC or faction you have, twice as likely if they dislike you. After a yes they are in half the catches of jobs that follow from that chain.
+
+## v0.8.45 — Daemon's Line: cities, quests and ★
+- **Data (shared):** in `state.sw.line`, new fields on each city and `towns` (prices, the information table, Regional Quests, relics). Header of `js/swcity.js`. With an older
+  private file the city screen only asks for the new one.
+- **Data (per campaign):** in `swPlay.line`: `stars`, `seen`, `kills`, `quests`, `reported`, `paid`, `info`, `relics`, `debt`, `sea`. A trip from 0.8.35 has none of them: `kills()` then counts
+  the Lords marked as defeated, and a city you stand in offers its first-visit ★ with a button.
+- **Money** is paid and earned as lines in each character's ledger, split evenly (`shares()`); who has too little pays what they have. The party purse (`js/swbag.js`) pays first. `T.post()` ties those lines to the step, so Undo removes them.
+- **Growing** closes a session on every sheet (`P.endSession`): 200 XP for each ★, the monsters and automatic failures since the last time, one ability growth. It clears the Undo list, because
+  levels may be bought right after.
+- **No spoilers:** a topic shows its page only once someone told you. Quests from scenes are typed in by you; the app doesn't hint that a page has one.
+- **Readings of the book:** on trains and the ropeway everyone sleeps and eats, without using supplies. Reporting pays ★, and they are spent only when there are enough (p. 11). Coming back from the
+  dead sets Fatigue to 0. Train lines are as each city's page lists them, so one of them runs one way only. The ship's voyage is rolled from the book.
 
 ## v0.8.46 — Using the party bag
 - **At hand:** `atHand(build)` in `js/swuse.js` is a character's gear plus the bag. `take()`, `drain()` and `pay()` see for themselves where an item is; from the bag nobody's `used` changes, and the record has `bag: true`,

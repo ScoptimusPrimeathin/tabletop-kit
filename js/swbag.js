@@ -225,6 +225,14 @@ export function purseChange(n) {
   return '';
 }
 
+/** The purse pays for something a step in Daemon's Line may take back. Returns its line for refund(). */
+export function spend(n, what) { note(what, -n); return bag().log.at(-1); }
+export function refund(line) {
+  const b = open();
+  b.g -= line.g;
+  b.log = b.log.filter((x) => x.ts !== line.ts || x.what !== line.what || x.g !== line.g);
+}
+
 // ---------- undo ----------
 const PARTS = ['gear', 'used', 'ledger'];
 const now = () => JSON.stringify([SW.play().bag ?? null, SW.play().pcs.map((c) => [c.id, c.build ? PARTS.map((k) => c.build[k] ?? null) : null])]);
