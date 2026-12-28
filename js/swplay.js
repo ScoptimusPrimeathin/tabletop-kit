@@ -90,12 +90,12 @@ export function wake(b) {
  * Death Check (p. 110): Adventurer level + Vitality modifier against
  * how far below 0 HP you are. Double 6s wake you at 1 HP.
  */
-export function deathCheck(c, bonus = 0) {
+export function deathCheck(c, bonus = 0, dice = null) {
   const b = c.build;
   const d = B.derive(b);
   const target = Math.max(0, -vitals(b, d).hp);
   const sv = d.level + d.mods.vit + Math.max(0, ...d.fx.filter((e) => e.stat === 'death').map((e) => e.n));
-  const r = rollCheck(c, { sv, mod: bonus, target });
+  const r = rollCheck(c, { sv, mod: bonus, target, dice });
   if (r.auto === 'success') wake(b);
   else if (!r.success) now(b).dead = true;
   return { ...r, sv, target };
@@ -129,7 +129,7 @@ export function extraRest(b, name) {
   heal(b, got.hp); gainMp(b, got.mp);
   return got;
 }
-export function newDay(b) { const n = now(b); n.slept = 0; n.extra = []; n.converted = 0; delete n.uses; }
+export function newDay(b) { const n = now(b); n.slept = 0; n.extra = []; n.converted = 0; delete n.uses; delete n.fate; }
 /** Everything back to full. A transformed character stays transformed, and a Daemon stays summoned. */
 export function fullRecovery(b) {
   const { form, on, fell, swap, daemon, shallow } = b.now || {};

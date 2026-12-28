@@ -15,6 +15,8 @@ import * as ST from '../swstory.js';
 import * as B from '../swbuilder.js';
 import * as P from '../swplay.js';
 import { payMajor } from '../swabyss.js';
+import * as Fate from '../swfate.js';
+import { fateButton, askFate } from './swfate.js';
 
 const dice = (r) => `[${r.dice[0]}, ${r.dice[1]}]`;
 
@@ -26,7 +28,7 @@ export function resultCard(r, empty = 'Tap a weapon or check to roll.') {
     <div class="big-number">${r.big}</div>
     ${r.answer ? `<div class="answer ${r.good ? 'yes' : 'no'}">${esc(r.answer)}</div>` : ''}
     <div class="breakdown">${r.lines.map(esc).join('<br>')}</div>
-    ${graceButtons(r)}${giveButtons(r)}
+    ${graceButtons(r)}${fateButton(fateFor(r), 'swrFate')}${giveButtons(r)}
     ${w && (w.power == null || SW.powerRow(w.power)) ? `<button class="primary wide" data-act="dmg" data-id="${w.id}">💥 Roll damage</button>` : ''}
   </section>`;
 }
@@ -38,6 +40,54 @@ function graceButtons(r) {
   if (r.check.asked) return `<button class="chip" data-act="graceKeep">It failed: keep Sword's Grace</button>`;
   if (r.check.graced || r.good === true) return '';
   return SW.party().filter((x) => x.id !== r.check.pc && ST.graceReady(x)).map((x) => `<button class="chip" data-act="graceHelp" data-id="${esc(x.id)}">+${ST.GRACE_OTHER} from ${esc(x.name)}</button>`).join('');
+}
+
+// ---------- Change Fate (../swfate.js) ----------
+/** What turning the roll on screen over would give: { name, what, from, to, was, then }, or null. */
+export function fateFor(r) {
+  const k = r?.check || r?.power;
+  const c = k && !k.fixed && SW.play().pcs.find((x) => x.id === k.pc);
+  if (!c || !Fate.ready(c)) return null;
+  if (r.power) {
+    const x = again(k, c, k.rolls.length);
+    if (x.fumble || x.table <= k.table) return null;
+    return { name: c.name, what: r.label, from: k.rolls.at(-1).dice, to: Fate.flip(k.rolls.at(-1).dice), was: r.answer === 'Double 1s' ? 'double 1s' : `${r.big}`, then: `${x.applied}${x.rolls.at(-1).crit ? ', and a critical: the dice are rolled again on top' : ''}` };
+  }
+  const to = Fate.flip(k.dice);
+  const x = SW.judge(to, { ...k.opts, mod: (k.opts.mod || 0) + Fate.bonus(c) });
+  if (r.good === true || x.auto === 'failure' || x.value <= r.big) return null;
+  const word = (y) => (y.auto === 'success' ? 'automatic success' : y.auto ? 'automatic failure' : y.success == null ? '' : y.success ? 'success' : 'failure');
+  return { name: c.name, what: k.name, from: k.dice, to, was: [r.big, word({ auto: k.auto, success: r.good })].filter(Boolean).join(', '), then: [x.value, word(x)].filter(Boolean).join(', ') };
+}
+/** The Power roll once more with its last dice turned over. most: stop after that many. */
+const again = (k, c, most = Infinity) => {
+  const last = k.rolls.length - 1;
+  const roll = (i) => (i < last ? k.rolls[i].dice : i === last ? Fate.flip(k.rolls[i].dice) : [rollDie(6), rollDie(6)]);
+  return SW.damage({ ...k.args, roll, turned: (i) => (i === last ? Fate.bonus(c) : 0), most });
+};
+export function changeFate() {
+  const r = ui.results.swordworld; const x = fateFor(r);
+  if (!x) return;
+  askFate([x], () => {
+    const k = r.check || r.power;
+    const c = SW.play().pcs.find((y) => y.id === k.pc);
+    const plus = Fate.bonus(c);
+    const line = `Change Fate: [${x.from.join(', ')}] becomes [${x.to.join(', ')}]${plus ? `, +${plus}` : ''}`;
+    Fate.setUsed(c);
+    if (r.power) {
+      if (r.answer === 'Double 1s') SW.changeFails(c, -1);
+      showDamage(k, again(k, c), line);
+    } else {
+      const opts = { ...k.opts, mod: (k.opts.mod || 0) + plus };
+      const y = SW.judge(x.to, opts);
+      if (k.auto === 'failure') SW.changeFails(c, -1); // it never was one, so no XP for it
+      if (k.hpCost) { P.heal(c.build, k.paid); k.paid = payMajor(c.build, k.hpCost, x.to, false); }
+      if (k.death && y.auto === 'success') P.wake(c.build);
+      if (k.death && y.success) c.build.now.dead = false;
+      showCheck(k.name, y, opts, k.weapon, 0, k.death, [line, k.hpCost ? `Costs ${k.paid} HP instead` : ''].filter(Boolean).join('. '), { ...k, fixed: true });
+    }
+    B.touch(c); save('swPlay'); emit();
+  });
 }
 
 /** Healing goes to a character with one tap, once each. */
@@ -67,9 +117,10 @@ export function show(result) {
   document.getElementById('main').scrollTop = 0; // the result is near the top
 }
 
+const pickKept = ({ hpCost = 0, paid = 0, fixed = false }) => ({ hpCost, paid, fixed });
 const XP_LINE = `Double 1s: +${SW.XP_PER_FAIL} XP`;
 
-export function showCheck(name, r, { sv, mod = 0, target, kind }, weaponId, grace = 0, death = false, more = '') {
+export function showCheck(name, r, { sv, mod = 0, target, kind }, weaponId, grace = 0, death = false, more = '', kept = {}) {
   if (r.tired) mod += r.tired;
   const what = kind === 'contest' ? 'Evasion' : 'target';
   const answer = r.auto === 'fatal' ? 'Critical failure' : r.auto === 'failure' ? 'Automatic failure'
@@ -81,7 +132,7 @@ export function showCheck(name, r, { sv, mod = 0, target, kind }, weaponId, grac
   if (grace) lines.push(`Sword's Grace: +${grace}`);
   if (more) lines.push(more);
   show({
-    check: { pc: SW.pc().id, name, dice: r.dice, auto: r.auto, opts: { sv, mod, target, kind }, weapon: weaponId, death, graced: !!grace, asked: grace === ST.GRACE_OWN && r.success == null },
+    check: { pc: SW.pc().id, name, dice: r.dice, auto: r.auto, opts: { sv, mod, target, kind }, weapon: weaponId, death, graced: !!grace, asked: grace === ST.GRACE_OWN && r.success == null, ...pickKept(kept) },
     label: name, big: r.value, answer, good: r.success, lines,
     weaponId: weaponId && r.success !== false ? weaponId : null,
   });
@@ -96,17 +147,18 @@ export function doCheck(name, sv, kind, { mod = 0, target = null, hpCost = 0, fa
   const grace = takeGrace(c);
   const opts = { sv, kind, mod: mod + grace, target };
   const r = SW.rollCheck(c, opts);
-  let more = '';
+  let more = ''; let paid = 0;
   if (fatal != null && !r.auto && r.dice[0] + r.dice[1] === fatal) {
     Object.assign(r, { auto: 'fatal', success: false, value: 0 });
     more = `The dice show the critical failure value (${fatal}). The MP are spent, and there is no XP.`;
   }
   endGrace(c, grace, r);
   if (hpCost && c.build) {
-    more = `Costs ${payMajor(c.build, hpCost, r.dice, r.auto === 'failure')} HP`;
+    paid = payMajor(c.build, hpCost, r.dice, r.auto === 'failure');
+    more = `Costs ${paid} HP`;
     B.touch(c);
   }
-  showCheck(name, r, opts, weaponId, grace, false, more);
+  showCheck(name, r, opts, weaponId, grace, false, more, { hpCost, paid, fixed: fatal != null });
   return r;
 }
 
@@ -115,6 +167,7 @@ export function rollHit(w, { mod = 0, target = null } = {}) {
 }
 
 export const actions = {
+  swrFate: () => changeFate(),
   giveHeal: (el) => {
     const c = SW.play().pcs.find((x) => x.id === el.dataset.id);
     const { n, what, done } = ui.results.swordworld.give;
@@ -175,18 +228,26 @@ export async function rollDmg(w, { bonus = 0, defense = 0, critMod = 0, lethal =
     save('swPlay');
   }
   if (!SW.powerRow(power)) { toast(`No Power ${power} row saved`); return; }
-  const r = SW.rollDamage(SW.pc(), w, { bonus, defense, critMod, lethal, power });
-  const lines = r.rolls.map((x) => `${dice(x)} = ${x.sum}${lethal && x.sum !== x.dice[0] + x.dice[1] ? ' (Lethal Strike)' : ''} → ${x.value}${x.crit ? '  CRITICAL' : ''}`);
+  const c = SW.pc();
+  const r = SW.rollDamage(c, w, { bonus, defense, critMod, lethal, power });
+  showDamage({ pc: c.id, name: w.name, heal, args: { row: SW.powerRow(power), crit: SW.weaponCrit(w, critMod), extra: w.extra, bonus, defense, magic: !!w.magic, lethal } }, r);
+  emit();
+}
+/** The result of a Power roll. k: { pc, name, heal, args for SW.damage() }. fate: the line when it was turned over. */
+function showDamage(k, r, fate = '') {
+  const { heal, args: { extra, bonus, defense, magic, lethal } } = k;
+  const lines = r.rolls.map((x) => `${dice(x)} = ${x.sum}${x.turned ? ` (+${x.turned} Change Fate)` : ''}${lethal && x.sum !== x.dice[0] + x.dice[1] + (x.turned || 0) ? ' (Lethal Strike)' : ''} → ${x.value}${x.crit ? '  CRITICAL' : ''}`);
+  if (fate) lines.unshift(fate);
   if (r.fumble) lines.push(heal ? 'No healing.' : 'No damage.', XP_LINE);
   else {
-    lines.push(`${r.table} ${SW.signed(w.extra)} extra${bonus ? ` ${SW.signed(bonus)} bonus` : ''} = ${r.total}`);
-    if (defense) lines.push(w.magic ? 'Magical damage ignores Defense' : `− ${defense} Defense = ${r.applied}`);
+    lines.push(`${r.table} ${SW.signed(extra)} extra${bonus ? ` ${SW.signed(bonus)} bonus` : ''} = ${r.total}`);
+    if (defense) lines.push(magic ? 'Magical damage ignores Defense' : `− ${defense} Defense = ${r.applied}`);
   }
   const crits = r.rolls.filter((x) => x.crit).length;
   show({
-    label: `${w.name}: ${heal ? 'healing' : 'damage'}`, big: r.applied, lines,
+    power: { ...k, rolls: r.rolls, table: r.table, fixed: !!fate },
+    label: `${k.name}: ${heal ? 'healing' : 'damage'}`, big: r.applied, lines,
     give: heal && !r.fumble ? { n: r.applied, what: heal, done: [] } : null,
     answer: r.fumble ? 'Double 1s' : crits ? `Critical${crits > 1 ? ` ×${crits}` : ''}` : '', good: !r.fumble,
   });
-  emit();
 }

@@ -40,6 +40,7 @@ import { addLog } from './log.js';
 import * as SW from './swordworld.js';
 import * as B from './swbuilder.js';
 import * as P from './swplay.js';
+import * as Fate from './swfate.js';
 import { on } from './swbooks.js';
 
 export const book = () => state.sw.line || null;
@@ -376,26 +377,59 @@ export const campWell = () => step((t) => { campAll(t, () => 6); });
  * Willpower against bad dreams. how: { tent: 'tent' | 'strong' | 'in' | '',
  * suits: { character id: wears a Snowsuit } }
  */
-export const campCheck = (how = {}) => step((t) => {
-  const r = campRow(t);
-  const blizzard = r.storm && cold(t);
-  if (blizzard) for (const c of travelers()) if (!how.suits?.[c.id]) tire(c, 1, 'No Snowsuit in the blizzard');
-  const target = CAMP_TARGET + +areaOf(t.at);
-  const mod = (r.mod || 0) + (t.house ? HOUSE : 0);
-  campAll(t, (c) => {
-    const sv = built(c) ? B.derive(c.build).stats[r.do === 'will' ? 'will' : 'fort'].value : 0;
-    const x = SW.rollCheck(c, { sv, mod: r.do === 'will' ? 0 : mod, target });
-    const hours = x.success ? 6 : x.auto === 'failure' ? 0 : 3;
-    (t.camp.rolls ??= []).push({ who: c.name, value: x.value, target, hours, dice: x.dice, typed: !built(c) });
-    if (hours < 6 && r.do !== 'will') tire(c, 1, 'A bad night');
-    return hours;
-  }, r.do === 'will');
-  if (blizzard && (how.tent === 'tent' || how.tent === 'strong')) {
-    const die = rollDie(6);
-    t.camp.tent = { die, gone: die <= (how.tent === 'strong' ? 1 : 3) };
-    note(`The tent: rolled ${die}, ${t.camp.tent.gone ? 'destroyed' : 'it holds'}`);
-  }
-});
+export const campCheck = (how = {}) => rollCamp(how, {});
+/** old: { dice, bonus, die } of the check before, when one roll is turned over. */
+const rollCamp = (how, old) => {
+  const used = { how, dice: {}, bonus: old.bonus || {}, die: old.die };
+  step((t) => {
+    for (const id of Object.keys(used.bonus)) {
+      const c = SW.play().pcs.find((y) => y.id === id);
+      Fate.setUsed(c);
+      note(`${c.name} uses Change Fate`, `[${old.dice[id].join(', ')}] after turning the camping roll over`);
+    }
+    const r = campRow(t);
+    const blizzard = r.storm && cold(t);
+    if (blizzard) for (const c of travelers()) if (!how.suits?.[c.id]) tire(c, 1, 'No Snowsuit in the blizzard');
+    const target = CAMP_TARGET + +areaOf(t.at);
+    const mod = (r.mod || 0) + (t.house ? HOUSE : 0);
+    campAll(t, (c) => {
+      const sv = built(c) ? B.derive(c.build).stats[r.do === 'will' ? 'will' : 'fort'].value : 0;
+      const x = SW.rollCheck(c, { sv, mod: (r.do === 'will' ? 0 : mod) + (used.bonus[c.id] || 0), target, dice: old.dice?.[c.id] });
+      used.dice[c.id] = x.dice;
+      const hours = x.success ? 6 : x.auto === 'failure' ? 0 : 3;
+      (t.camp.rolls ??= []).push({ pc: c.id, sum: sv + (r.do === 'will' ? 0 : mod) + (x.tired || 0), who: c.name, value: x.value, target, hours, dice: x.dice, typed: !built(c) });
+      if (hours < 6 && r.do !== 'will') tire(c, 1, 'A bad night');
+      return hours;
+    }, r.do === 'will');
+    if (blizzard && (how.tent === 'tent' || how.tent === 'strong')) {
+      const die = used.die ??= rollDie(6);
+      t.camp.tent = { die, gone: die <= (how.tent === 'strong' ? 1 : 3) };
+      note(`The tent: rolled ${die}, ${t.camp.tent.gone ? 'destroyed' : 'it holds'}`);
+    }
+  });
+  lastCamp = { ...used, at: trip().hist.at(-1) };
+};
+let lastCamp = null; // the dice of the last camping check, only until the next step
+/** Who could still turn over a bad camping roll: [{ pc, name, what, from, to, was, then }] */
+export function campFates() {
+  const t = trip();
+  if (!t?.camp?.rolls || lastCamp?.at !== t.hist.at(-1)) return [];
+  const sleep = (h) => (h ? `${h} hours of sleep` : 'no sleep');
+  return t.camp.rolls.flatMap((x) => {
+    const c = SW.play().pcs.find((y) => y.id === x.pc);
+    if (x.hours === 6 || !c || !Fate.ready(c)) return [];
+    const to = Fate.flip(x.dice);
+    const y = SW.judge(to, { sv: x.sum + Fate.bonus(c), target: x.target });
+    const hours = y.success ? 6 : y.auto === 'failure' ? 0 : 3;
+    return hours > x.hours ? [{ pc: c.id, name: c.name, what: 'camping check', from: x.dice, to, was: `${x.value}, ${sleep(x.hours)}`, then: `${y.value}, ${sleep(hours)}` }] : [];
+  });
+}
+/** Take the check back and do it again with one roll turned over; every other die stays. */
+export function campFate({ pc, to }) {
+  const { how, dice, bonus, die } = lastCamp;
+  undo();
+  rollCamp(how, { dice: { ...dice, [pc]: to }, bonus: { ...bonus, [pc]: Fate.bonus(SW.play().pcs.find((c) => c.id === pc)) }, die });
+}
 function campAll(t, hoursFor, dream = false) {
   for (const c of travelers()) {
     const hours = hoursFor(c);

@@ -16,7 +16,7 @@ import { openComplications } from './scenes.js';
 import { gameOn } from '../games.js';
 import { roll, describe } from '../dice.js';
 import * as SW from '../swordworld.js';
-import { doCheck, rollHit, rollDmg } from './swrolls.js';
+import { doCheck, rollHit, rollDmg, fateFor, changeFate } from './swrolls.js';
 import { favorites, canDamage, castLabel } from './swfavs.js';
 import { actions as libActions } from './swlibrary.js';
 import { esc, richText, toast, sheet, closeSheet } from '../ui.js';
@@ -137,12 +137,12 @@ function openQuick() {
   };
   list();
   let shown = state.log.at(-1);
-  const result = () => {
+  const result = (sw = false) => { // sw: a Sword World roll, which Change Fate may turn over
     const e = state.log.at(-1);
     if (!e || e === shown) return; // nothing was rolled
     shown = e;
     const d = drawLine(e);
-    el.querySelector('#quick-result').innerHTML = `<div class="log-entry ${d.cls}" style="${esc(d.style)}"><span class="line-text">${d.html}</span>${e.body ? `<div class="log-body">${richText(e.body)}</div>` : ''}</div>`;
+    el.querySelector('#quick-result').innerHTML = `<div class="log-entry ${d.cls}" style="${esc(d.style)}"><span class="line-text">${d.html}</span>${e.body ? `<div class="log-body">${richText(e.body)}</div>` : ''}</div>${sw && fateFor(ui.results.swordworld) ? '<button class="chip" data-q="fate">🔄 Change Fate</button>' : ''}`;
     el.querySelector('.sheet-body').scrollTop = 0;
   };
   const dice = (x) => {
@@ -160,10 +160,11 @@ function openQuick() {
     if (q === 'event' || q === 'meaning') { mythicReady(); mythicActions[q](); result(); }
     if (q === 'comp') openComplications();
     if (q === 'pc') { state.swPlay.active = id; ui.results.swordworld = null; save('swPlay'); emit(); list(); }
-    if (q === 'hit') { rollHit(weaponOf(c, id)); save('swPlay'); result(); }
-    if (q === 'check') { const k = c.checks.find((y) => y.id === id); doCheck(k.name, k.sv, k.kind); save('swPlay'); result(); }
-    if (q === 'cast') { await libActions.libCast(b); if (el.isConnected) result(); }
-    if (q === 'dmg') { await rollDmg(weaponOf(c, id)); save('swPlay'); if (el.isConnected) result(); }
+    if (q === 'hit') { rollHit(weaponOf(c, id)); save('swPlay'); result(true); }
+    if (q === 'check') { const k = c.checks.find((y) => y.id === id); doCheck(k.name, k.sv, k.kind); save('swPlay'); result(true); }
+    if (q === 'fate') changeFate();
+    if (q === 'cast') { await libActions.libCast(b); if (el.isConnected) result(true); }
+    if (q === 'dmg') { await rollDmg(weaponOf(c, id)); save('swPlay'); if (el.isConnected) result(true); }
   });
 }
 

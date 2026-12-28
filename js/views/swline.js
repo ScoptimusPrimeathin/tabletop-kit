@@ -16,6 +16,7 @@ import * as P from '../swplay.js';
 import * as M from '../swmonsters.js';
 import * as F from '../swfight.js';
 import * as T from '../swline.js';
+import { fateButton, askFate } from './swfate.js';
 
 const btn = (act, label, data = '', cls = '') => `<button class="chip ${cls}" data-act="${act}" ${data}>${label}</button>`;
 const wide = (act, label, data = '', cls = '') => `<button class="wide ${cls}" data-act="${act}" ${data}>${label}</button>`;
@@ -190,6 +191,7 @@ function camp(t) {
 function ending(t) {
   const rolls = t.camp?.rolls || [];
   return `${rolls.map((x) => `<p class="small"><b>${esc(x.who)}</b>: ${x.value} against ${x.target}, <span class="${x.hours === 6 ? '' : 'warn'}">${x.hours ? `${x.hours} hours of sleep` : 'no sleep'}</span>${x.typed ? ' <span class="muted">(no sheet, rolled without a bonus)</span>' : ''}</p>`).join('')}
+    ${fateButton(T.campFates().length, 'slFate')}
     ${t.camp?.tent ? `<p class="small">The tent: rolled ${t.camp.tent.die}, ${t.camp.tent.gone ? '<span class="warn">it is destroyed</span>' : 'it holds'}</p>` : ''}
     ${t.night && t.fed !== t.day && t.food < T.travelers().length ? `<p class="warn small">Food for ${t.food} of ${T.travelers().length}. Whoever goes hungry gains a level of Fatigue.</p>` : ''}
     ${wide('slEnd', t.night ? `☀️ On to day ${t.day + 1}` : '🌙 On to the night', '', 'primary')}`;
@@ -317,6 +319,7 @@ export const actions = {
   slTent: (el) => { ui.slTent = el.dataset.id; emit(); },
   slSuit: (el) => { (ui.slSuits ??= {})[el.dataset.id] = !ui.slSuits[el.dataset.id]; emit(); },
   slCheck: then(() => T.campCheck({ tent: T.trip().house ? 'in' : ui.slTent, suits: ui.slSuits })),
+  slFate: () => askFate(T.campFates(), T.campFate),
   slEnd: then(() => T.endPeriod()),
   slTired: (el) => T.changeTired(SW.play().pcs.find((c) => c.id === el.dataset.id), +el.dataset.d),
   slPc: (el) => { SW.play().active = el.dataset.id; ui.swTab = 'rolls'; ui.results.swordworld = null; document.getElementById('main').scrollTop = 0; emit(); },

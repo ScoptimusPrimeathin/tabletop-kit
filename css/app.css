@@ -708,6 +708,11 @@ p.sf-note:has(> b) { border-left: 3px solid var(--warn); padding-left: 8px; }
   .sf-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 12px; align-items: start; }
 }
 
+/* ---------- Change Fate and declared feats (v0.8.34) ---------- */
+.fate { border-left: 3px solid var(--accent); padding-left: 10px; margin: 0 0 14px; }
+.fate-row { display: grid; grid-template-columns: 52px 52px minmax(0, 1fr); gap: 8px; margin: 4px 0; overflow-wrap: anywhere; }
+.sf-feat { margin: 8px 0 12px; }
+
 /* Daemon's Line: travel (v0.8.35) */
 .sl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(285px, 1fr)); grid-template-rows: auto 1fr; gap: 0 14px; align-items: start; }
 @media (min-width: 640px) { .sl-side { grid-row: span 2; } }

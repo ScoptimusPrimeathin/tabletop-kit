@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.33 (Sword World books on and off per campaign)
+**Version:** 0.8.34 (Change Fate, and declared feats in fights)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -83,6 +83,8 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/recall.js`, `js/views/recall.js` | Search, stars, reading view, Story so far, NPC history |
 | `js/swfight.js` | Sword World fights: tokens, turns, reach, attacks, spells, reminders, undo, the log lines, the end |
 | `js/views/swfight.js` | The fight screen, from setup to loot |
+| `js/swfate.js`, `js/views/swfate.js` | Change Fate: who has it, used today, the button and its preview |
+| `js/swdeclare.js` | Declared combat feats as numbers: which fit an attack or spell, what they add up to |
 | `js/swloot.js`, `js/views/swloot.js` | Loot from fights: what waits, who took what, into the gear |
 | `js/views/swfavs.js` | Favorites of a Sword World character |
 | `js/swbooks.js` | Which Sword World books a campaign uses: the list, the switches, `shown()` for everything on offer |
@@ -674,7 +676,7 @@ The app does the arithmetic, the player decides what everyone does. There is no 
 - **Undo:** up to 20 steps, as snapshots of the fight and of the characters' `build.now`. HP changed on the sheet during a fight is therefore undone with the step before it.
 - **Log:** kind `fight`. A start line, one entry a round with its `turns`, an end line. `title` and `body` are worked out from the turns, so search, copying and backups need nothing new.
   A typed line between turns splits the round into "(continued)", so the line stands where it was said. "＋ Add a line here" does the same for an earlier turn (`splitRound`).
-- **Not worked out:** feats that are declared (use the Accuracy and Damage buttons), items, Heritor body sections, spell materials, Sword's Grace, skills without numbers in their heading,
+- **Not worked out:** feats that are declared (since v0.8.34 they are), items, Heritor body sections, spell materials, Sword's Grace, skills without numbers in their heading,
   Fellows, NPCs with numbers, and moving limits (a warning only).
 
 ## v0.8.30 — Fight results with their sums, and loot
@@ -729,6 +731,21 @@ Scott's rule: every expansion can be switched on and off, and a new campaign sta
 - A later book gets `late: true` in `BOOKS`: off in old campaigns too.
 - Automatic extras go with their book as well: Deep Magic (Magus Arts), Work XP (Raxia Life), Sword's Grace (Character Building Book, unless it is already in use).
 
+## v0.8.34 — Change Fate and declared feats
+- **Change Fate** (Core I p. 63; +1 from level 6, +2 from level 11): a button under a result when turning a character's roll over would help. It shows both versions first.
+  In fights: Accuracy, Evasion, resistance, casting, damage, healing, Death Checks, knowledge, initiative and loot. On Rolls and in quick rolls: checks and Power rolls.
+  Anyone whose race has an ability by that name gets it. It has nothing to do with the roleplay bonus "Sword's Grace" in `swstory.js`.
+- **How it works in a fight:** `play()` in `js/swfight.js` names every roll of an action (`two6(key)`). `changeFate()` undoes the action and plays it again with one roll turned over
+  and all other dice kept, so new dice are rolled only where there were none. So **every random thing inside an action must go through `two6`, `one6` or `pickOne`**, never `rollDie`.
+  The dice are only in memory: after another step or a restart, the roll stands. The app rolls Accuracy and damage at once, so you may see the damage before you decide.
+- **Declared feats:** `FEATS` in `js/swdeclare.js` holds the numbers in our own words, by the feat's id. Class and hands come from the `use` line in the data file. Attack and spell panels show
+  only known feats that fit. "Feat" holds those for a whole turn (Defensive Stance, Cover, Shadow Step's reroll) and any feat the app doesn't know, which it only writes down.
+- **Limit:** one declaration a turn, more with Battle Master, Rune Master or Ever-Changing. Going over it asks first and never blocks. A risk is a reminder on the character until their next turn.
+- **Assumptions:** Cleave I takes 3 off the damage of every hit, also when only one lands. Mana Strike uses the highest Magic Power. Metamagic for distance, area and time counts as double.
+  Rune Master's "one of them for wizards" isn't checked.
+- **By hand:** Snipe's double damage, Cover's change of target, falling prone after Shield Bash, bard, tactician and alchemist feats, the exact level of Double Cast's second spell.
+- **Data (per campaign):** `build.now.fate` (used today, cleared by a new day or full recovery), `token.did.feats`, `token.did.double`, `token.spells`, `fight.plunder`, and on reminders `foe`, `tillHit`, `reroll`.
+
 ## v0.8.35 — Daemon's Line: travel and Fatigue
 A campaign book Scott plays, so nothing in the app, the log or this file may give its story away. The app keeps the counts and rolls; an event shows its name and page
 only after it is rolled, and the scene is read in the book.
@@ -737,6 +754,7 @@ only after it is rolled, and the scene is read in the book.
 - **Data (per campaign):** `swPlay.line`, and `tired` / `awake` on a character. Its switch `line` is `late`: off everywhere until you turn it on. With the switch off, Fatigue shows nowhere and costs nothing.
 - **Every change goes through `step()`**, which keeps the last 12 states for Undo (place, clock, HP, MP, Fatigue, failures) and removes the log lines that step wrote.
 - **Fatigue in checks:** `SW.rollCheck` subtracts it (`tiredMod`), so every 2d roll of a character has it, and `r.tired` tells the screens to show it. Damage rolls don't.
+- **Change Fate** also works on the camping check: `campFate()` undoes the check and does it again with one roll turned over and every other die kept. Daybreak on the road gives it back.
 - The step buttons ignore a second tap until the screen is redrawn, because the same button would act on the next step.
 - **Readings of the book:** 24 hours without rest cost a level, then one more every 12 hours. A failed Camping check costs one level in all, so it also restarts those 24 hours. Meria lose a level at
   daybreak and need no rest. A Lord on a path that joins itself further on stays in that loop. Where a square's text and the map disagree, both ways are offered and the button says so.

@@ -154,7 +154,7 @@ export const actions = {
     const mod = SW.num(ui.drafts.monMod);
     const r = M.rollKnowledge(c, m, mod);
     const result = r.weak ? 'Identified, with its Weak Point' : r.stats ? 'Identified' : r.auto === 'failure' ? 'Automatic failure' : 'Not identified';
-    const detail = `[${r.dice[0]}, ${r.dice[1]}] ${SW.signed(r.sv)}${mod ? ` ${SW.signed(mod)}` : ''}${r.auto === 'success' ? ' +5 (double 6s)' : ''} = ${r.value} vs Reputation ${m.rep}, Weakness ${show(m.weak)}${r.auto === 'failure' ? `. Double 1s: +${SW.XP_PER_FAIL} XP` : ''}`;
+    const detail = `[${r.dice[0]}, ${r.dice[1]}] ${SW.signed(r.sv)}${mod ? ` ${SW.signed(mod)}` : ''}${SW.tiredText(r)}${r.auto === 'success' ? ' +5 (double 6s)' : ''} = ${r.value} vs Reputation ${m.rep}, Weakness ${show(m.weak)}${r.auto === 'failure' ? `. Double 1s: +${SW.XP_PER_FAIL} XP` : ''}`;
     ui.monRoll = { id: m.id, text: result, detail };
     addLog('dice', `${SW.party().length > 1 ? `${SW.pc().name}, ` : ''}Monster Knowledge: ${m.name} → ${r.value} (${result})`, detail);
   },

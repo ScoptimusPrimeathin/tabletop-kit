@@ -21,12 +21,12 @@ import { gain, take } from './swabyss.js';
 const KEEP = 200; // how many taken things stay in the list
 
 /** "Gem (1,200G / Gold A) x 1d" → { name, n, worth, kind, rolled }. The number of things is rolled here. */
-export function parseLoot(text) {
+export function parseLoot(text, die = () => rollDie(6)) {
   let s = String(text).trim(); let n = 1; let rolled = '';
   const many = s.match(/\s*[x×]\s*(\d+)\s*(d)?\s*$/i);
   if (many) {
     s = s.slice(0, many.index);
-    n = many[2] ? Array.from({ length: +many[1] }, () => rollDie(6)).reduce((a, x) => a + x, 0) : +many[1];
+    n = many[2] ? Array.from({ length: +many[1] }, die).reduce((a, x) => a + x, 0) : +many[1];
     if (many[2]) rolled = `${many[1]}d`;
   }
   const price = s.match(/\s*\(([\d,]+)\s*G?\s*(?:[/\s]\s*([^()]*?))?\s*\)?\s*$/i);
@@ -37,7 +37,7 @@ export function parseLoot(text) {
 /** Split a list of loot at the commas and semicolons outside brackets. */
 export const splitLoot = (text) => String(text).split(/[,;]\s+(?![^(]*\))/).map((x) => x.trim()).filter(Boolean);
 
-const entry = (text, more) => { const { rolled, ...x } = parseLoot(text); return { id: uid(), ...x, ...more }; };
+const entry = (text, more, die) => { const { rolled, ...x } = parseLoot(text, die); return { id: uid(), ...x, ...more }; };
 
 /** Everything found so far. The first time, fights already in the log are read too (up to v0.8.29 loot was only written there). */
 export function loot() {
@@ -54,10 +54,10 @@ export function loot() {
 export const waiting = () => loot().filter((x) => !x.to && !x.gone);
 export const taken = () => loot().filter((x) => x.to).reverse();
 
-/** Add what a fight gave. list: [{ name, items: [text] }]. Returns the texts with the rolled numbers. */
-export function collect(fight, list) {
+/** Add what a fight gave. list: [{ name, items: [text] }]. Returns the texts with the rolled numbers. die(name): the dice for one of them. */
+export function collect(fight, list, die = () => rollDie(6)) {
   const all = loot();
-  const out = list.flatMap((g) => g.items.flatMap(splitLoot).map((x) => entry(x, { fight, from: g.name, ts: Date.now() })));
+  const out = list.flatMap((g) => g.items.flatMap(splitLoot).map((x) => entry(x, { fight, from: g.name, ts: Date.now() }, () => die(`${g.name}: ${x}`))));
   all.push(...out);
   const old = all.filter((x) => x.to || x.gone);
   if (old.length > KEEP) { const drop = new Set(old.slice(0, old.length - KEEP)); SW.play().loot = all.filter((x) => !drop.has(x)); }

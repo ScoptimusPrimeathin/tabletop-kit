@@ -19,6 +19,8 @@ import { on } from '../swbooks.js';
 import * as F from '../swforms.js';
 import { fatigueLine } from './swline.js';
 import { showCheck, takeGrace, endGrace } from './swrolls.js';
+import { fateLine } from './swfate.js';
+import * as Fate from '../swfate.js';
 
 const { signed, num } = SW;
 const G = (n) => `${Number(n).toLocaleString('en-US')}G`;
@@ -49,6 +51,7 @@ export function vitals(c) {
     <div class="chip-row">${btn('swpHit', 'Physical hit')}${btn('swpHitM', 'Magic hit')}${btn('swpHeal', 'Heal')}
       ${v.mp == null ? '' : btn('swpSpend', 'Spend MP') + btn('swpGain', 'Regain MP')}
       ${race?.convert ? btn('swpConvert', `${esc(race.convert)}`) : ''}${btn('swpRest', '😴 Rest')}</div>
+    ${fateLine(c)}
     <p class="muted small">A physical hit subtracts Defense (${d.stats.def.value}) for you.</p>`}
   </section>`;
 }
@@ -248,6 +251,7 @@ export const actions = {
   swpGain: () => { const n = amount(); if (!n) return; const c = SW.pc(); const at = picked(); if (at) F.gainPart(c.build, at.name, n); else P.gainMp(c.build, n); done(c); },
   swpConvert: () => { const n = amount(); if (!n) return; const c = SW.pc(); const got = P.convert(c.build, n); toast(got ? `${got} HP became ${got} MP` : P.conversionsLeft(c.build) <= 0 ? 'Already used today. Rest has a new day button.' : 'That would not leave any HP, or MP is full'); done(c); },
   swpRest: () => openRest(),
+  swpFate: (el) => { const c = SW.pc(); Fate.setUsed(c, el.checked); done(c); },
   swpWake: () => { const c = SW.pc(); const at = picked(); if (at) F.wakePart(c.build, B.derive(c.build), at.name); else P.wake(c.build); done(c); },
   swpDeath: () => {
     const c = SW.pc();
