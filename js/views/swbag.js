@@ -161,8 +161,8 @@ function openAdd() {
   const draw = () => {
     const text = q.value.trim(); const low = text.toLowerCase();
     if (!text) { box.innerHTML = ''; return; }
-    const hits = B.book().gear.filter((g) => !g.natural && shown(g) && g.name.toLowerCase().includes(low));
-    box.innerHTML = `${hits.slice(0, PAGE).map((g) => `<button class="mon-row" data-book="${esc(g.id)}"><span class="grow"><b>${esc(g.name)}</b><br><span class="muted small">${esc([g.group || g.cat, g.src].filter(Boolean).join(' · '))}</span></span><span class="muted" aria-hidden="true">＋</span></button>`).join('')}
+    const hits = B.stock().filter((g) => !g.natural && shown(g) && g.name.toLowerCase().includes(low));
+    box.innerHTML = `${hits.slice(0, PAGE).map((g) => `<button class="mon-row" data-book="${esc(B.stockKey(g))}"><span class="grow"><b>${esc(g.name)}</b><br><span class="muted small">${esc([g.group || g.cat, g.src].filter(Boolean).join(' · '))}</span></span><span class="muted" aria-hidden="true">＋</span></button>`).join('')}
       ${hits.length > PAGE ? `<p class="muted small">${hits.length - PAGE} more. Type more of the name.</p>` : ''}
       <h3>Not in the list</h3><label>What it sells for (G), if you know<input type="number" inputmode="numeric" min="0" id="bag-worth" placeholder="0"></label>
       <button class="wide" data-own>Add “${esc(text)}”</button>${offHint(true)}`;
@@ -171,7 +171,7 @@ function openAdd() {
   el.addEventListener('click', (e) => {
     const n = Math.max(1, SW.num(el.querySelector('#bag-qty').value, 1));
     const id = e.target.closest('[data-book]')?.dataset.book;
-    if (id) act(`${B.gearById(id).name}${times(n)}: in the party bag`, () => I.add({ id, qty: n }));
+    if (id) { const x = B.fromStock(id); act(`${x.name}${times(n)}: in the party bag`, () => I.add({ id: x.id, qty: n, ...(x.grade ? { grade: x.grade } : {}) })); }
     else if (e.target.closest('[data-own]')) { const name = q.value.trim(); const worth = Math.max(0, SW.num(el.querySelector('#bag-worth').value)); act(`${name}${times(n)}: in the party bag`, () => I.addOwn(name, n, worth)); }
   });
 }

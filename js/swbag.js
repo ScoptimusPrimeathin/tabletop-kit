@@ -115,6 +115,7 @@ export function move(from, to, id, n = Infinity) {
   if (!g || !z || from === to || blocked(from, g)) return false;
   const have = g.qty || 1; const k = Math.max(1, Math.min(n, have));
   const it = { ...structuredClone(g), qty: k };
+  if (g.id === B.GEM && B.gemGrade(g)) it.grade = B.gemGrade(g); // its price may stay behind
   if (from !== 'bag') settle(a, g, k, 1);
   if (k === have) a.gear = a.gear.filter((x) => x !== g); else { g.qty = have - k; it.uid = uid(); }
   delete it.eq;
@@ -189,7 +190,7 @@ export function buy(c, item, o = {}) {
   if (o.purse && bag().g < cost) return `The purse has only ${bag().g.toLocaleString('en-US')}G`;
   if (o.purse && o.bag && !item.rep) { // nothing to do with the character
     if (cost) note(`Bought ${item.name}`, -cost);
-    add({ id: item.id }); // like something found: no character paid for it
+    add({ id: item.id, ...(item.grade ? { grade: item.grade } : {}) }); // like something found: no character paid for it
     return '';
   }
   if (o.purse && cost) {
