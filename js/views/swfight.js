@@ -24,6 +24,8 @@ import { favorites } from './swfavs.js';
 import { renderComposer, actions as composerActions } from './composer.js';
 import { fateButton, askFate } from './swfate.js';
 import * as Feats from '../swdeclare.js';
+import * as U from '../swuse.js';
+import { askPoints } from './swuse.js';
 
 const { signed, num } = SW;
 const LIST = 25; // monsters or spells shown at once
@@ -178,7 +180,7 @@ function pickState(t) {
   if (ui.sf?.on !== t.id) ui.sf = { on: t.id, act: '', pick: [], acc: 0, dmg: 0 };
   return ui.sf;
 }
-const stepper = (key, label, value) => `<span class="sf-step"><span class="muted small">${label}</span><button class="round" data-act="sfNum" data-k="${key}" data-d="-1" aria-label="${label} less">−</button><b class="sf-n">${key === 'mp' ? value : signed(value)}</b><button class="round" data-act="sfNum" data-k="${key}" data-d="1" aria-label="${label} more">＋</button></span>`;
+const stepper = (key, label, value) => `<span class="sf-step"><span class="muted small">${label}</span><button class="round" data-act="sfNum" data-k="${key}" data-d="-1" aria-label="${label} less">−</button><b class="sf-n">${['mp', 'stoneMp'].includes(key) ? value : signed(value)}</b><button class="round" data-act="sfNum" data-k="${key}" data-d="1" aria-label="${label} more">＋</button></span>`;
 const fxLine = (t) => t.fx.map((x) => `<p class="sf-note">⏳ <b>${esc(t.name)}: ${esc(x.name)}</b>${x.text ? `, ${esc(x.text)}` : ''} <span class="muted">(${x.left == null ? 'whole fight' : plural(x.left, 'round')}${Object.entries(x.mod || {}).map(([k, n]) => `, ${F.MOD_NAMES[k]} ${signed(n)}, counted`).join('')})</span></p>`).join('');
 
 const weapons = (t) => F.pcOf(t).weapons;
@@ -232,6 +234,7 @@ function plain(t, s) {
   if (s.act === 'attack') { const p = F.partOf(t) || {}; return { name: p.attack || 'Attack', r: { n: farOf(t, s) }, max: 1, act: { name: p.attack || 'Attack', does: 'attack', sv: p.acc ?? 0, kind: 'eva', damage: p.dmg == null ? '2d' : `2d${p.dmg ? signed(p.dmg) : ''}` } }; }
   if (s.act === 'spell' && t.pc) { const e = spellById(s.key); return e ? { name: e.name, e, r: F.reach(e.range), ...F.spread(e), mp: L.mpCost(e), magic: !e.table, type: e.type || '' } : null; }
   if (s.act === 'spell') { const x = F.foeSpells(F.skillsOf(t)[s.skill].magic).find((y) => y.e.id === s.key); return x ? { name: x.e.name, e: x.e, act: x.act, r: F.reach(x.act.range), ...F.spread(x.e), mp: x.act.mp } : null; }
+  if (s.act === 'item') { const g = F.pcOf(t).build.gear.find((x) => x.uid === s.key); const use = g && U.useOf(g); return use ? { name: use.item.name, g, use, r: { n: 0 }, max: 1, heals: true } : null; }
   if (s.act === 'skill' && s.form) return { name: s.form.name, r: F.reach(s.form.range), max: s.form.area ? 99 : 1, area: !!s.form.area, act: s.form, mp: num(s.form.mp) };
   return null;
 }
@@ -263,8 +266,8 @@ function turnPanel(t) {
   const feats = t.pc ? F.turnFeats(t) : [];
   return `<section class="card sf-turn"><div class="row spread"><h3>${esc(faceOf(t))} ${esc(t.name)}'s turn</h3><button class="chip primary" data-act="sfDone">End turn</button></div>
     ${fxLine(t)}${t.moved && !t.full ? `<p class="sf-note muted">${F.fight().round === 1 && !s.went ? 'Placed in front, which counts as a normal move' : 'Moved'}: no shooting or spells this turn unless a feat allows it.</p>` : ''}${t.full ? '<p class="sf-note muted">Full move: no major action this turn.</p>' : ''}
-    <div class="chip-row">${tab('attack', '⚔️ Attack')}${(t.pc ? B.derive(c.build).magic.some((m) => m.cls) : skills.some((x) => x.magic)) ? tab('spell', '✨ Spell') : ''}${t.pc ? '' : tab('skill', '🔥 Skill')}${tab('move', '👣 Move')}${tab('effect', '⏳ Reminder')}${feats.length ? tab('feat', '🎖️ Feat') : ''}${tab('other', '✎ Other')}</div>
-    ${s.act ? { attack: attackPanel, spell: spellPanel, skill: skillPanel, move: movePanel, effect: effectPanel, feat: featPanel, other: otherPanel }[s.act](t, s) : ''}
+    <div class="chip-row">${tab('attack', '⚔️ Attack')}${(t.pc ? B.derive(c.build).magic.some((m) => m.cls) : skills.some((x) => x.magic)) ? tab('spell', '✨ Spell') : ''}${t.pc ? '' : tab('skill', '🔥 Skill')}${F.itemsOf(t).length ? tab('item', '🧪 Item') : ''}${tab('move', '👣 Move')}${tab('effect', '⏳ Reminder')}${feats.length ? tab('feat', '🎖️ Feat') : ''}${tab('other', '✎ Other')}</div>
+    ${s.act ? { attack: attackPanel, spell: spellPanel, skill: skillPanel, move: movePanel, effect: effectPanel, feat: featPanel, item: itemPanel, other: otherPanel }[s.act](t, s) : ''}
     ${qi ? `<details class="help" ${ui.sfField ? 'open' : ''}><summary data-act="sfField">Qi and Edge</summary>${qi}</details>` : ''}</section>`;
 }
 
@@ -286,6 +289,7 @@ function aim(t, s, x) {
   const stray = picked.some((y) => (x.act || x.w || /shot/i.test(x.r.form)) && x.act?.kind !== 'fort' && F.strays(t, y, x.r)) && picked.length === 1;
   const hurts = t.pc ? !x.e || x.e.rolls || x.e.table : true;
   const mp = mpFor(s, x, picked.length);
+  const paid = payment(t, s, x, mp);
   return `${featChips(t, s, x)}${second(t, x)}${x.max === 0 ? '<p class="small">On the caster.</p>' : `<div class="row spread"><span class="small">${x.area ? `Who is in the area?${x.max < 99 ? ` Up to ${x.max}.` : ''}` : x.w && x.max > 1 ? `Targets, up to ${x.max}` : 'Target'}</span>${!t.pc && !x.area ? btn('sfRandom', '🎲 Someone else') : ''}</div>
     <div class="chip-row">${list.map((y) => btn('sfPick', `${esc(faceOf(y))} ${esc(y.name)}${eva(y)}`, `data-id="${y.id}" aria-pressed="${picked.includes(y)}"`, `sf-big ${picked.includes(y) ? 'primary' : ''}`)).join('') || '<span class="muted small">Nobody is in reach from here.</span>'}</div>
     ${x.many && !x.multi ? `<label class="toggle small"><input type="checkbox" data-act="sfMulti" ${s.multi ? 'checked' : ''}> More than one target <span class="muted">(Metamagic, pays the MP again for each)</span></label>` : ''}
@@ -293,6 +297,7 @@ function aim(t, s, x) {
     ${weak}${picked.filter((y) => y !== t).map(fxLine).join('')}
     ${stray ? `<p class="sf-note warn">Both sides are in front, so this hits someone there at random. <label class="toggle small"><input type="checkbox" data-act="sfSafe" ${s.safe ? 'checked' : ''}> Not this time</label></p>` : ''}
     <div class="sf-steps-row">${stepper('acc', x.e ? 'Casting' : 'Accuracy', s.acc)}${hurts ? stepper('dmg', x.heals ? 'Healing' : 'Damage', s.dmg) : ''}${t.pc && (x.e || x.bullet) ? stepper('mp', 'MP', mp) : ''}</div>
+    ${stoneRow(t, s, paid)}
     ${x.e && x.mp == null && s.mp == null ? `<p class="warn small">Set the MP: the book says ${esc(x.e.cost || 'it varies')}.</p>` : ''}
     ${x.e?.rolls?.length > 1 && t.pc ? `<div class="chip-row">${x.e.rolls.map((y, i) => btn('sfRollNo', `${y.label ? `${esc(y.label)}, ` : ''}Power ${y.power}`, `data-i="${i}"`, (s.roll || 0) === i ? 'primary' : '')).join('')}</div>` : ''}
     ${!t.pc || foe ? `<label class="toggle small"><input type="checkbox" data-act="sfDice" ${(t.pc ? s.dice ?? picked.some((y) => y.dice) : s.dice ?? t.dice) ? 'checked' : ''}> ${t.pc ? 'Roll dice for the enemy too' : 'Roll dice'} instead of the fixed number</label>` : ''}
@@ -391,9 +396,50 @@ function featPanel(t, s) {
   }).join('');
 }
 
+// ---------- paying with Mako Stones ----------
+/** What the stones you picked pay: see shareOut in ../swuse.js. null when there is nothing to pay or no stone. */
+function payment(t, s, x, mp) {
+  if (!t.pc || !(x.e || x.bullet)) return null;
+  const need = U.eats(x.e);
+  const all = F.stonesOf(t);
+  if (!mp && !need) return null;
+  const picked = (s.stones || []).map((id) => all.find((g) => g.uid === id)).filter(Boolean);
+  return { all, need, picked, ...U.shareOut(picked, mp, need, s.stoneMp ?? null) };
+}
+function stoneRow(t, s, p) {
+  if (!p) return '';
+  const have = F.vit(t).mp ?? 0;
+  const short = p.own > have ? `<p class="sf-note warn">Not enough MP: this takes ${p.own}, and ${esc(t.name)} has ${have}.${p.all.length && !p.picked.length ? ' A Mako Stone can pay.' : ''}</p>` : '';
+  const chips = p.all.map((g) => { const on = p.picked.includes(g); return btn('sfStone', `${on ? '✓ ' : ''}🔮 ${esc(U.stoneName(g))}${g.qty > 1 ? ` ×${g.qty}` : ''}`, `data-id="${g.uid}" aria-pressed="${on}"`, on ? 'primary' : ''); }).join('');
+  return `${chips ? `<div class="small">Pay with a stone?</div><div class="chip-row">${chips}</div>` : ''}
+    ${p.picked.length && p.max ? `<div class="sf-steps-row">${stepper('stoneMp', 'From the stone', p.n)}<span class="muted small">${p.own ? `${p.own} MP of your own` : 'none of your own MP'}</span></div>` : ''}
+    ${p.problem ? `<p class="sf-note warn">${esc(p.problem)}</p>` : ''}${short}`;
+}
+
+// ---------- items ----------
+function itemPanel(t, s) {
+  const x = chosen(t, s); const c = F.pcOf(t);
+  if (!x) {
+    return `<div class="sf-list">${F.itemsOf(t).map(({ g, use }) => `<button class="mon-row" data-act="sfKey" data-id="${g.uid}"><span class="grow"><b>${esc(use.item.name)}</b>${g.qty > 1 ? ` ×${g.qty}` : ''}<br><span class="muted small">${esc(U.words(use, c))}</span></span></button>`).join('') || '<p class="muted small">Nothing left to use.</p>'}</div>
+      ${F.stonesOf(t).length ? '<p class="muted small">Mako Stones pay for spells: pick one under the spell when you cast.</p>' : ''}`;
+  }
+  const { use } = x;
+  const list = F.itemTargets(t, use);
+  const on = list.find((y) => s.pick.includes(y.id)) || t;
+  const skill = use.by ? U.skill(c, use.by) : null;
+  return `<div class="row spread"><b>${esc(use.item.name)}</b>${btn('sfKey', 'Other item', 'data-id=""')}</div>
+    <p class="small">${esc(U.words(use, c))}${skill ? ` <span class="muted">(${skill.n ? `${signed(skill.n)} ${esc(skill.name)}` : 'no bonus without the Ranger class'})</span>` : ''}</p>
+    ${use.item.detail ? `<details class="help"><summary>The full text</summary><p class="small">${richText(use.item.detail)}</p></details>` : ''}
+    ${list.length > 1 ? `<div class="chip-row">${list.map((y) => btn('sfPick', `${esc(faceOf(y))} ${esc(y.name)}`, `data-id="${y.id}" aria-pressed="${on === y}"`, `sf-big ${on === y ? 'primary' : ''}`)).join('')}</div>` : use.to === 'touch' || use.take === 'herb' ? '' : `<p class="muted small">In a fight, only for ${esc(t.name)}.</p>`}
+    ${U.immune(F.pcOf(on).build, use) ? `<p class="sf-note warn">Potions and herbs don't affect ${esc(on.name)}.</p>` : ''}
+    ${use.take === 'herb' ? '<p class="sf-note warn">Herbs take 10 minutes, so by the book they are for after the fight.</p>' : F.quickPotion(t, use, on) ? '<p class="sf-note sf-good">Potion Master: a minor action.</p>' : '<p class="muted small">Takes the major action.</p>'}
+    ${use.what ? `<div class="sf-steps-row">${stepper('dmg', use.what, s.dmg)}</div>` : ''}
+    <button class="wide primary" data-act="sfItem">🧪 Use ${esc(use.item.name)}${on === t ? '' : ` on ${esc(on.name)}`}</button>`;
+}
+
 function otherPanel() {
-  return `<div class="row"><input type="text" data-draft="sfOther" data-enter="sfNote" placeholder="Drinks a potion" aria-label="What happens" value="${esc(ui.drafts.sfOther || '')}"><button data-act="sfNote">Write</button></div>
-    <p class="muted small">For items, feats and anything the app doesn't work out. Tap someone on the field to change HP or MP by hand.</p>`;
+  return `<div class="row"><input type="text" data-draft="sfOther" data-enter="sfNote" placeholder="Kicks over the table" aria-label="What happens" value="${esc(ui.drafts.sfOther || '')}"><button data-act="sfNote">Write</button></div>
+    <p class="muted small">For anything the app doesn't work out. Tap someone on the field to change HP or MP by hand.</p>`;
 }
 
 // ---------- the end ----------
@@ -522,7 +568,7 @@ function beginTurn(id) {
 /** Pick an action, with the most likely choices filled in. */
 function choose(t, act) {
   const s = pickState(t);
-  Object.assign(s, { act, pick: [], key: '', form: null, acc: 0, dmg: 0, mp: null, roll: 0, dice: undefined, safe: false, multi: false, all: false, feats: [] });
+  Object.assign(s, { act, pick: [], key: '', form: null, acc: 0, dmg: 0, mp: null, roll: 0, dice: undefined, safe: false, multi: false, all: false, feats: [], stones: [], stoneMp: null });
   if (act === 'attack' && t.pc) s.key = weapons(t)[0]?.id || '';
   if (act === 'spell' && !t.pc) s.skill = F.skillsOf(t).findIndex((x) => x.magic);
   suggest(t, s);
@@ -555,7 +601,9 @@ async function rollIt() {
   if (x.max && list.length > x.max && !x.many) { toast(`Up to ${plural(x.max, 'target')}`); return; }
   const mp = mpFor(s, x, list.length);
   const feats = x.chosen || [];
-  const o = { acc: s.acc, dmg: s.dmg, safe: s.safe, mp, feats };
+  const paid = payment(t, s, x, mp);
+  if (paid && !U.canPay(F.pcOf(t).build, mp, paid.list)) { toast(paid.all.length && !paid.picked.length ? 'Not enough MP. Pick a Mako Stone to pay with' : 'Not enough MP'); return; }
+  const o = { acc: s.acc, dmg: s.dmg, safe: s.safe, mp, feats, stones: paid?.list || [] };
   const over = feats.length ? F.tooManyFeats(t, feats) : '';
   if (over && !await askConfirm(`${over} If your own ruling allows it, go ahead.`, 'Do it anyway')) return;
   if (!await goAhead(t, x.w ? 'attack' : t.pc ? F.spellTakes(x.e) : x.act.does)) return;
@@ -612,7 +660,7 @@ export const actions = {
   sfClose: () => { const { quest, job, over } = F.fight(); F.cancel(); ui.sfLast = ui.sf = null; ui.swTab = quest ? 'quest' : 'rolls'; if (job) fightEnded(job, over?.how); top(); emit(); },
 
   sfAct: (el) => { const t = now(); const s = pickState(t); if (s.act === el.dataset.id && !s.form) { s.act = ''; emit(); } else choose(t, el.dataset.id); },
-  sfKey: (el) => { const t = now(); const s = pickState(t); Object.assign(s, { key: el.dataset.id, bullet: null, mp: null, roll: 0 }); suggest(t, s); emit(); },
+  sfKey: (el) => { const t = now(); const s = pickState(t); Object.assign(s, { key: el.dataset.id, bullet: null, mp: null, roll: 0, stones: [], stoneMp: null }); suggest(t, s); emit(); },
   sfBullet: (el) => { const t = now(); const s = pickState(t); s.bullet = el.dataset.id; s.mp = null; suggest(t, s); emit(); },
   sfAnyFar: () => { pickState(now()).anyFar = true; emit(); },
   sfFar: (el) => { const t = now(); const s = pickState(t); s.far = +el.dataset.id; suggest(t, s); emit(); },
@@ -647,6 +695,25 @@ export const actions = {
     F.declareTurn(t.id, id, { on, stat }); ui.sf.act = ''; emit();
     toast(`${featName(id)} declared`);
   },
+  sfStone: async (el) => {
+    const t = now(); const s = pickState(t); const { id } = el.dataset; const c = F.pcOf(t);
+    const g = c.build.gear.find((x) => x.uid === id);
+    if (U.stoneOf(g).full == null && !await askPoints(c, g)) return;
+    const have = s.stones || [];
+    s.stones = have.includes(id) ? have.filter((x) => x !== id) : [...have, id].slice(-U.stoneLimit(c.build));
+    s.stoneMp = null;
+    emit();
+  },
+  sfItem: async () => {
+    const t = now(); const s = pickState(t); const { use, g } = chosen(t, s);
+    const on = F.itemTargets(t, use).find((y) => s.pick.includes(y.id)) || t;
+    if (!F.quickPotion(t, use, on) && !await goAhead(t, 'other')) return;
+    if (use.take === 'herb' && !await askConfirm('Herbs take 10 minutes, so by the book they are for after the fight. If your own ruling allows it, go ahead.', 'Do it anyway')) return;
+    const r = attempt(() => F.useItem(t, g.uid, on, { more: s.dmg }));
+    if (!r) return;
+    Object.assign(s, { act: '', pick: [], key: '' });
+    show(r);
+  },
   sfFate: () => askFate(F.fates(), (x) => { const r = F.changeFate(x); if (r?.lines && F.fight().step === 'on') show(r); else emit(); }),
   sfRandom: () => { const t = now(); const s = pickState(t); const y = F.randomTarget(t, chosen(t, s).r); if (y) s.pick = [y.id]; emit(); },
   sfAll: (el) => { ui.sf.all = el.checked; emit(); },
@@ -656,7 +723,8 @@ export const actions = {
   sfDice: (el) => { ui.sf.dice = el.checked; emit(); },
   sfNum: (el) => {
     const s = ui.sf; const { k } = el.dataset;
-    if (k === 'mp') { const x = chosen(now(), s); s.mp = Math.max(0, mpFor(s, x, s.pick.length) + +el.dataset.d); } else s[k] += +el.dataset.d;
+    if (k === 'stoneMp') { const t = now(); const x = chosen(t, s); const p = payment(t, s, x, mpFor(s, x, s.pick.length)); s.stoneMp = Math.max(0, Math.min(p.max, p.n + +el.dataset.d)); }
+    else if (k === 'mp') { const x = chosen(now(), s); s.mp = Math.max(0, mpFor(s, x, s.pick.length) + +el.dataset.d); } else s[k] += +el.dataset.d;
     emit();
   },
   sfRollNo: (el) => { const s = ui.sf; s.roll = +el.dataset.i; const x = chosen(now(), s).e.rolls[s.roll]; if (x.mp) s.mp = x.mp; emit(); },

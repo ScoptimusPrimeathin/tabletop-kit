@@ -26,8 +26,9 @@
 //                From declared feats (v0.8.34) also: foe { id, acc, dmg } only
 //                against that enemy, tillHit = gone once an attack hits,
 //                reroll = a failed Evasion is rolled again, with this bonus.
+//                mod.mdef = less magic damage, plus = maximum HP raised (swuse.js).
 //     plunder    [{ name, items }] taken with Plunder, given out at the end
-//     hist       snapshots for Undo
+//     hist       snapshots for Undo; took = items used in that step (v0.8.42)
 //     over       what the finished fight gave (see finish)
 //   state.swPlay.pcs[].won = { levels, shards }, for "End of session"
 //   Global   : settings.swHideStats = true: a failed knowledge check hides the
@@ -54,6 +55,7 @@ import { collect, takeBack, label } from './swloot.js';
 import { endCombat } from './swfield.js';
 import * as Fate from './swfate.js';
 import * as Feats from './swdeclare.js';
+import * as U from './swuse.js';
 
 export const MAX_SIDE = 8;      // tokens a side
 const MAX_UNDO = 20;
@@ -62,7 +64,7 @@ export const AREAS = { foe: 'Enemy rear', front: 'Front line', pc: 'Our rear' };
 export const RESIST = { eva: 'Evasion', fort: 'Fortitude', will: 'Willpower' };
 export const MODS = { acc: 'Accuracy', eva: 'Evasion', dmg: 'Damage', def: 'Defense', res: 'Fort. and Will.' };
 /** Those, and the ones only declared feats set. */
-export const MOD_NAMES = { ...MODS, fort: 'Fortitude', will: 'Willpower', cast: 'Casting' };
+export const MOD_NAMES = { ...MODS, fort: 'Fortitude', will: 'Willpower', cast: 'Casting', mdef: 'Magic damage taken off' };
 
 const { signed } = SW;
 const store = () => save('swPlay');
@@ -238,6 +240,7 @@ export function undo() {
   if (!s) return;
   last = null;
   if (fight().step === 'end') takeBack(fight().id);
+  for (const { pc: id, rec } of [...(s.took || [])].reverse()) { const c = pc(id); if (c?.build) U.putBack(c.build, rec); }
   state.swPlay.fight = { ...s.f, hist };
   for (const x of s.pcs) {
     const c = SW.play().pcs.find((y) => y.id === x.id);
@@ -333,7 +336,7 @@ export function start(foes = [], quest = false, job = null) {
   return left;
 }
 /** Leave without counting anything. */
-export function cancel() { delete state.swPlay.fight; store(); emit(); }
+export function cancel() { fight().tokens.forEach((t) => t.fx.forEach((x) => fxOver(t, x))); delete state.swPlay.fight; store(); emit(); }
 
 const token = (o) => ({ id: uid(), area: 'front', fx: [], ...o });
 
@@ -487,6 +490,8 @@ export function begin() {
 // ---------------------------------------------------------------
 // Rounds, turns and reminders
 // ---------------------------------------------------------------
+/** A raised maximum HP goes back when its reminder does. */
+function fxOver(t, x) { const c = x.plus && pcOf(t); if (c?.build?.now?.plus) { P.lower(c.build); B.touch(c); } }
 /** Count down the reminders this token cast. Returns the ones that ended. */
 function tick(t) {
   const ended = [];
@@ -494,7 +499,7 @@ function tick(t) {
     x.fx = x.fx.filter((fx) => {
       if (fx.by !== t.id || fx.left == null) return true;
       fx.left -= 1;
-      if (fx.left <= 0) ended.push(`${fx.name} on ${x.name} ends`);
+      if (fx.left <= 0) { ended.push(`${fx.name} on ${x.name} ends`); fxOver(x, fx); }
       return fx.left > 0;
     });
   }
@@ -609,7 +614,7 @@ export function remind(ids, fx) {
   change(() => { const ts = ids.map(byId); ts.forEach((t) => addFx(t, fx)); note(`${fx.name} on ${ts.map((t) => t.name).join(', ')}, ${rounds(fx.left)}`); });
 }
 export function dropFx(tokenId, fxId) {
-  change(() => { const t = byId(tokenId); const x = t.fx.find((y) => y.id === fxId); t.fx = t.fx.filter((y) => y !== x); note(`${x.name} on ${t.name} ends`); });
+  change(() => { const t = byId(tokenId); const x = t.fx.find((y) => y.id === fxId); t.fx = t.fx.filter((y) => y !== x); fxOver(t, x); note(`${x.name} on ${t.name} ends`); });
 }
 export function setLeft(tokenId, fxId, left) { change(() => { byId(tokenId).fx.find((x) => x.id === fxId).left = left; }); }
 /** Every reminder once: [{ name, text, left, on: [names] }]. */
@@ -817,7 +822,7 @@ function tableText({ rolls, table }, power, { key = '', lethal = 'Lethal Strike'
 function damageText({ dice: text, base, extra = [], half = false, bonus = [], def = 0, magic = false, why = '' }) {
   const added = base + sum(extra);
   const n = settle({ base: added, bonus: sum(bonus), half, def });
-  const steps = `${base}${plus(extra)}${half ? `${sum(extra) ? ` = ${added}` : ''}, halved = ${Math.ceil(added / 2)}` : ''}${plus(bonus)}${def ? `, ${signed(-def)} Defense` : ''}${why ? ` (${why})` : ''}`;
+  const steps = `${base}${plus(extra)}${half ? `${sum(extra) ? ` = ${added}` : ''}, halved = ${Math.ceil(added / 2)}` : ''}${plus(bonus)}${def ? `, ${signed(-def)} ${magic ? 'against magic' : 'Defense'}` : ''}${why ? ` (${why})` : ''}`;
   return [`**Damage dice:** ${text}`, `**Damage:** ${once(`${steps} = **${n}**`)}${magic ? ' (magic ignores Defense)' : ''}`];
 }
 const healText = (roll, power, extra, key) => [`**Healing dice:** ${tableText(roll, power, { key })}`, `**Healing:** ${roll.table}${plus(extra)} = **${roll.total}**`];
@@ -845,12 +850,20 @@ function gain(t, n) {
   const v = vit(t);
   return `+${n} HP, HP ${v.hp}/${v.maxHp}`;
 }
-function pay(t, mp) {
-  if (!mp) return true;
-  if (t.pc) { const c = pcOf(t); const ok = P.spendMp(c.build, mp); if (ok) B.touch(c); return ok; }
-  if (t.mp != null) t.mp = Math.max(0, t.mp - mp);
-  return true;
+/** A character or monster pays MP. stones: what Mako Stones add to it (see shareOut). Returns the words for that. */
+function pay(t, mp, stones = []) {
+  if (!t.pc) { if (mp && t.mp != null) t.mp = Math.max(0, t.mp - mp); return ''; }
+  const c = pcOf(t);
+  const recs = U.pay(c.build, mp || 0, stones);
+  recs.forEach((rec) => took(c, rec));
+  if (mp || recs.length) B.touch(c);
+  return U.stoneWords(stones, recs);
 }
+/** Remember what was taken out of the gear, for Undo. */
+function took(c, rec) { const h = fight().hist.at(-1); (h.took ??= []).push({ pc: c.id, rec }); }
+const canPay = (c, o) => { if (!U.canPay(c.build, o.mp, o.stones)) throw new Error('Not enough MP'); };
+/** Magic damage ignores Defense, but not an Anti-Magic Potion. */
+const against = (t, magic) => (magic ? fxSum(t, 'mdef') : defense(t));
 
 /** Damage after Defense and halving. Bonuses are never halved (p. 170). half: rounded up. */
 export function settle({ base, bonus = 0, half = false, def = 0 }) {
@@ -904,9 +917,10 @@ export function attack(t, w, r, list, o = {}) {
   const power = w.power ?? o.power;
   const row = SW.powerRow(power);
   if (!row) throw new Error(`Add the numbers for Power ${power ?? '?'} first (Rolls, at the bottom).`);
-  if (o.mp && !(P.vitals(c.build).mp >= o.mp)) throw new Error('Not enough MP');
+  canPay(c, o);
   return play(() => attack(byId(t.id), w, r, targets.map((x) => byId(x.id)), o), () => {
-    pay(t, o.mp);
+    const stone = pay(t, o.mp, o.stones);
+    if (stone) note(`pays ${o.mp} MP, ${stone}`);
     tally(t, 'attack');
     const f = featsFor(t, o.feats || []);
     const bash = Feats.bashOf(sheetOf(t), attackOf(c, w));
@@ -961,7 +975,7 @@ export function attack(t, w, r, list, o = {}) {
       const one = x === lucky ? f.one : null;
       const again = own.length > 1 ? 'the second attack ' : '';
       const bonus = [['Weak Point', weak.get(x).dmg], ...grappled(x, 'dmg'), ...fxParts(t, 'dmg'), ...f.dmg, ...(one?.dmg || []), ...(x === strong ? [[f.again.name, f.again.x.again]] : []), [BY_HAND, o.dmg || 0]];
-      const full = w.magic ? 0 : defense(x);
+      const full = against(x, w.magic);
       const defOf = (crit) => (!one?.pierce ? full : crit && !one.pierce.x.pierce ? 0 : Math.ceil(full / 2));
       const key = `dmg:${x.id}`;
       const opts = { lethal: !!one?.lethal, most: f.loot ? 1 : Infinity };
@@ -1067,7 +1081,7 @@ export function strike(t, act, r, list, o = {}) {
       if (!parsed) return { on: x.name, text: `${how}${act.effect || 'it works'}`, more: d.more, hi: `${act.name} on ${x.name}` };
       const roll = foeDamage(parsed, act.name, x);
       if (roll.fumble) return { on: x.name, text: `${stray}double 1s: no damage`, more: [...d.more, noDamage(t)] };
-      const def = act.magic ? 0 : defense(x);
+      const def = against(x, act.magic);
       const bonus = [...(act.kind === 'eva' ? fxParts(t, 'dmg') : []), [BY_HAND, o.dmg || 0]];
       const l = lose(x, settle({ base: roll.base + sum(roll.extra), bonus: sum(bonus), half: !d.hit, def }));
       return { on: x.name, text: `${how}${l.text}`, hi: l.hi, more: [...d.more, ...damageText({ ...roll, half: !d.hit, bonus, def, magic: !!act.magic })] };
@@ -1112,18 +1126,18 @@ export function cast(t, e, r, list, o = {}) {
   const can = L.caster(c.build, e);
   const useless = D.spellBlock(c.build, e);
   if (useless) throw new Error(useless);
-  if (o.mp && !(P.vitals(c.build).mp >= o.mp)) throw new Error('Not enough MP');
+  canPay(c, o);
   const x = e.rolls?.[o.roll || 0];
   if (x && !SW.powerRow(x.power)) throw new Error(`Add the numbers for Power ${x.power} first (Rolls, at the bottom).`);
   return play(() => cast(byId(t.id), e, r, list.map((y) => byId(y.id)), o), () => {
-    pay(t, o.mp);
+    const stone = pay(t, o.mp, o.stones);
     tally(t, spellTakes(e));
     const f = featsFor(t, o.feats || []);
     const second = isSecond(t, e);
     declare(t, f);
     if (spellTakes(e)) t.did.double = f.double;
     (t.spells ??= {})[e.name] = fight().round;
-    note(`casts ${[e.name, ...f.names].join(', ')}${o.mp ? ` (${o.mp} MP)` : ''}`);
+    note(`casts ${[e.name, ...f.names].join(', ')}${o.mp || stone ? ` (${[`${o.mp || 0} MP`, stone].filter(Boolean).join(', ')})` : ''}`);
     // The second spell of Double Cast has 10 less Magic Power, but never below 0 (Core II p. 208).
     const less = second ? [['Double Cast', -Math.min(10, can.power)]] : [];
     const magic = [...partsFor(B.derive(c.build).stats[can.key]?.parts, can.power, 'Magic Power'), ...less];
@@ -1163,7 +1177,7 @@ export function cast(t, e, r, list, o = {}) {
         return { on: y.name, text: `${how}${text}`, hi: `${y.name} +${roll.total} HP`, more: [...d.more, ...healText(roll, x.power, [...magic, [BY_HAND, o.dmg || 0]], key)] };
       }
       if (!x && !e.table) return { on: y.name, text: `${how}${e.sum || 'it works'}`, hi: `${e.name} on ${y.name}`, more: d.more };
-      const def = e.table ? defense(y) : 0;
+      const def = against(y, !e.table);
       const bonus = [['Weak Point', weakBonus(y, { magic: !e.table, type: e.type }).dmg], [BY_HAND, o.dmg || 0]];
       const dealt = (table) => settle({ base: table + mp, bonus: sum(bonus), half: !d.hit, def });
       let base; let text; let crit = false; let turn = () => {};
@@ -1210,9 +1224,10 @@ export function shootHeal(t, w, e, target, o = {}) {
   const c = pcOf(t);
   const x = e.rolls[0];
   if (!SW.powerRow(x.power)) throw new Error(`Add the numbers for Power ${x.power} first (Rolls, at the bottom).`);
-  if (o.mp && !(P.vitals(c.build).mp >= o.mp)) throw new Error('Not enough MP');
+  canPay(c, o);
   return play(() => shootHeal(byId(t.id), w, e, byId(target.id), o), () => {
-    pay(t, o.mp); tally(t, 'attack');
+    const stone = pay(t, o.mp, o.stones); tally(t, 'attack');
+    if (stone) note(`pays ${o.mp} MP, ${stone}`);
     return resolve(t, e.name, [target], (y) => {
       const key = `dmg:${y.id}`;
       const args = { row: SW.powerRow(x.power), crit: null, extra: w.extra, bonus: o.dmg || 0 };
@@ -1220,6 +1235,48 @@ export function shootHeal(t, w, e, target, o = {}) {
       offerPower(c, key, `Healing for ${y.name}`, args, roll, roll.fumble ? 'double 1s, no healing' : `+${roll.total} HP`, (table) => `+${table + w.extra + (o.dmg || 0)} HP`);
       if (roll.fumble) { SW.changeFails(c, 1); return { text: 'double 1s: no healing', more: [noDamage(t).replace('Damage', 'Healing')] }; }
       return { text: gain(y, roll.total), hi: `${y.name} +${roll.total} HP`, more: healText(roll, x.power, [...attackParts(c, w).dmg, [BY_HAND, o.dmg || 0]], key) };
+    });
+  });
+}
+
+// ---------- items (swuse.js) ----------
+export const itemsOf = (t) => (t.pc && pcOf(t)?.build ? U.things(pcOf(t).build) : []);
+export const stonesOf = (t) => (t.pc && pcOf(t)?.build ? U.stones(pcOf(t).build) : []);
+/** Who can get it: the user, and for what is sprinkled or touches, friends in the same area. */
+export const itemTargets = (t, use) => (use.to === 'touch' ? [t, ...sideOf('pc').filter((x) => x !== t && !x.fled && x.area === t.area && pcOf(x)?.build)] : [t]);
+/** Potion Master: one potion a round for yourself is a minor action (Core II p. 211). */
+export const quickPotion = (t, use, target) => use.take === 'potion' && target === t && !t.did?.potion && has(t, 'potion-master', /^$/);
+/** Use an item (p. 294). o: { more: added by you } */
+export function useItem(t, gearId, target, o = {}) {
+  const c = pcOf(t); const g = c.build.gear.find((x) => x.uid === gearId);
+  const use = U.useOf(g);
+  if (use.power != null && !SW.powerRow(use.power)) throw new Error(`Add the numbers for Power ${use.power} first (Rolls, at the bottom).`);
+  return play(() => useItem(byId(t.id), gearId, byId(target.id), o), () => {
+    if (quickPotion(t, use, target)) (t.did ??= {}).potion = true; else tally(t, 'other');
+    took(c, U.take(c.build, c.build.gear.find((x) => x.uid === gearId)));
+    B.touch(c);
+    return resolve(t, use.item.name, [target], (x) => {
+      const y = pcOf(x);
+      const said = []; let more = []; let hi = '';
+      if (use.max) P.raise(y.build, use.max);
+      if (use.what) {
+        const key = `item:${x.id}`;
+        const r = U.recover(use, { by: c, on: y, more: o.more, roll: (i) => two6(`${key}:${i}`), turned: (i) => turnedBy(`${key}:${i}`) });
+        if (r.roll?.fumble) SW.changeFails(c, 1);
+        const turn = () => offerPower(c, key, use.item.name, r.args, r.roll, r.roll.fumble ? 'double 1s, nothing' : `+${r.n} ${use.what}`, (table) => `+${Math.max(0, table + r.args.extra)} ${use.what}`);
+        if (r.roll?.fumble) said.push(`double 1s: no ${use.what} back`);
+        else if (use.what === 'HP') said.push(gain(x, r.n));
+        else { P.gainMp(y.build, r.n); B.touch(y); const now = vit(x); said.push(now.mp == null ? 'has no MP' : `+${r.n} MP, MP ${now.mp}/${now.maxMp}`); }
+        const v = vit(x);
+        if (r.roll && (use.what === 'HP' ? v.hp < v.maxHp : v.mp < v.maxMp)) turn();
+        if (r.n) hi = `${x.name} +${r.n} ${use.what}`;
+        more = r.roll?.fumble ? [noDamage(t).replace('Damage', 'Power')] : [...(r.roll ? [`**Power dice:** ${tableText(r.roll, use.power, { key })}`] : []), `**Restores:** ${once(`${r.roll ? r.roll.table : 0}${plus(r.parts)} = **${r.n}**`)}`];
+      }
+      if (use.wake) { P.wake(y.build); B.touch(y); const v = vit(x); said.push(`awake, HP ${v.hp}/${v.maxHp}`); hi = `${x.name} wakes up`; }
+      if (use.fx) { addFx(x, { name: use.item.name, by: t.id, ...use.fx, ...(use.max ? { plus: use.max } : {}) }); if (!use.what) hi = `${use.item.name} on ${x.name}`; }
+      if (!use.what && !use.wake) said.push(use.words || use.item.note || 'used');
+      else if (use.words && !use.wake) said.push(use.words);
+      return { on: x.name, text: said.join('. '), hi, more };
     });
   });
 }
@@ -1238,7 +1295,7 @@ export function adjust(id, what, d, physical = false) {
       const v = vit(t);
       note(`${t.name}: ${signed(d)} MP, MP ${v.mp}/${v.maxMp}`);
     } else if (d < 0) {
-      const l = lose(t, Math.max(0, -d - (physical ? defense(t) : 0)));
+      const l = lose(t, Math.max(0, -d - against(t, !physical)));
       note(`${t.name}: ${l.text}`, l.hi);
     } else {
       note(`${t.name}: ${gain(t, d)}`, `${t.name} +${d} HP`);
@@ -1408,6 +1465,7 @@ export function finish(how, lootBonus = 0) {
     for (const t of sideOf('pc')) {
       const c = pcOf(t);
       if (!c?.build) continue;
+      t.fx.forEach((x) => fxOver(t, x));
       endCombat(c.build);
       if (!f.quest && (levels || shards)) c.won = { levels: (c.won?.levels || 0) + levels, shards: c.won?.shards || 0 };
       B.touch(c);

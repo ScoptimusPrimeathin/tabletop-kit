@@ -541,7 +541,7 @@ export function trade(z, what) {
   let line;
   if (what === 'mako') {
     // Whoever has the stone hands it over. If it isn't on a sheet, you do.
-    const own = party(z).map((c) => [c, c.build.gear.find((g) => new RegExp(`^Mako Stone \\(${t.mako} pts`).test(B.itemOf(g).name))]).find(([, g]) => g);
+    const own = party(z).map((c) => [c, c.build.gear.find((g) => new RegExp(`^Mako Stone \\(${t.mako} pts`).test(B.itemOf(g).name) && g.left == null)]).find(([, g]) => g);
     if (own) { P.part(own[0].build, own[1], 1, 'used'); B.touch(own[0]); }
     line = `Traded a Mako Stone (${t.mako} pts.)${own ? ` from ${own[0].name}` : ''}. ${give(z, { id: SHARD })}`;
   } else {
