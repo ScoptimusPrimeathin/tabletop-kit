@@ -40,6 +40,7 @@ import { schoolCard, bonusRow, vagrantBox, flexToggle, schoolActions } from './s
 
 import { waiting } from '../swloot.js';
 import { lootCard } from './swloot.js';
+import { bagButton } from './swbag.js';
 import { favCard, star } from './swfavs.js';
 import { openMaker, aboutLines } from './people.js';
 import { hasAbout } from '../people.js';
@@ -71,7 +72,7 @@ export function render() {
       ${SW.party().map((x) => `<button class="chip ${x.id === c.id ? 'primary' : ''}" data-act="pickPc" data-id="${x.id}">${esc(x.name)}</button>`).join('')}
       ${B.book() ? '<button class="chip ghost" data-act="swbNew">＋ New character</button>' : ''}
       ${pcMenuChip(c)}
-    </div></section>
+    </div>${bagButton()}</section>
   ${!B.book() ? noBook() : !c.build ? noSheet(c) : c.build.done && !ui.swbEdit ? sheetPage(c) : c.build.done && ui.swbEdit === 'plan' ? planPage(c) : builder(c)}`;
 }
 

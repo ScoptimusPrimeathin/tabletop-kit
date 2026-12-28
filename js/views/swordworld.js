@@ -38,6 +38,7 @@ import { importLine } from '../swline.js';
 import * as fightView from './swfight.js';
 import { openBooks } from './swbooks.js';
 import { lootCard, actions as lootActions } from './swloot.js';
+import * as bagView from './swbag.js';
 
 export const title = 'Sword World';
 export const visible = () => gameOn('swordworld');
@@ -51,8 +52,8 @@ const TABS = [['rolls', '⚔️ Rolls'], ['sheet', '📜 Characters'], ['quest',
 export function render() {
   const tabs = TABS.filter(([id]) => id !== 'quest' || questView.available());
   const tab = ui.swTab === 'quest' && tabs.length < TABS.length ? 'rolls' : ui.swTab || 'rolls'; // the quest book was switched off
-  return `<div class="segmented ${tabs.length > 4 ? 'five' : ''}">${tabs.map(([id, label]) => `<button class="${id === tab || (id === 'rolls' && tab === 'fight') ? 'on' : ''}" data-act="swTab" data-id="${id}"><span class="ico">${label.split(' ')[0]} </span>${label.split(' ')[1]}</button>`).join('')}</div>
-  ${tab === 'monsters' ? (ui.monId ? '' : extraView.treasureCard()) + monView.render() : tab === 'library' ? libView.render() : tab === 'quest' ? questView.render() : tab === 'sheet' ? buildView.render() : tab === 'fight' ? fightView.render() : renderRolls()}`;
+  return `<div class="segmented ${tabs.length > 4 ? 'five' : ''}">${tabs.map(([id, label]) => `<button class="${id === tab || (id === 'rolls' && tab === 'fight') || (id === 'sheet' && tab === 'bag') ? 'on' : ''}" data-act="swTab" data-id="${id}"><span class="ico">${label.split(' ')[0]} </span>${label.split(' ')[1]}</button>`).join('')}</div>
+  ${tab === 'monsters' ? (ui.monId ? '' : extraView.treasureCard()) + monView.render() : tab === 'library' ? libView.render() : tab === 'quest' ? questView.render() : tab === 'sheet' ? buildView.render() : tab === 'bag' ? bagView.render() : tab === 'fight' ? fightView.render() : renderRolls()}`;
 }
 
 /** Fields that react as soon as they change (called by app.js). */
@@ -170,6 +171,7 @@ export const actions = {
   ...favActions,
   ...fightView.actions,
   ...lootActions,
+  ...bagView.actions,
   swTab: (el) => { ui.swTab = el.dataset.id; ui.monId = ui.monFrom = null; ui.swbEdit = false; document.getElementById('main').scrollTop = 0; emit(); },
   pickPc: (el) => { SW.play().active = el.dataset.id; ui.results.swordworld = null; ui.swbEdit = false; save('swPlay'); emit(); },
   addPc: async () => {

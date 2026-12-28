@@ -44,6 +44,7 @@ import * as SW from './swordworld.js';
 import * as B from './swbuilder.js';
 import * as P from './swplay.js';
 import * as Fate from './swfate.js';
+import * as BAG from './swbag.js';
 import { on } from './swbooks.js';
 
 export const book = () => state.sw.line || null;
@@ -136,15 +137,18 @@ const PARTS = ['tired', 'awake', 'fails'];
 export function step(fn) {
   const t = trip();
   const { hist, ...before } = t;
-  posts = [];
+  posts = []; spent = null;
   hist.push(structuredClone({ t: before, pcs: SW.play().pcs.map((c) => ({ id: c.id, now: c.build?.now, scars: c.build?.scars, ...Object.fromEntries(PARTS.map((k) => [k, c[k]])) })), log: state.log.at(-1)?.id }));
   if (hist.length > UNDO) hist.shift();
   const out = fn(t);
   if (posts.length && hist.length) hist.at(-1).posts = posts;
+  if (spent && hist.length) hist.at(-1).spent = spent;
   done();
   return out;
 }
 let posts = []; // money lines the running step wrote: [character id, line id]
+let spent = null; // what it took out of the party purse
+export function fromPurse(n, what) { if (n) spent = BAG.spend(n, what); }
 /** Money a character gains or pays in a step, as a line in their ledger. */
 export function post(c, what, g) { if (g) posts.push([c.id, P.post(c.build, { what, g }).id]); touch(c); }
 /** What just happened can't be taken back, and neither can anything before it. */
@@ -162,6 +166,7 @@ export function undo() {
     if (c.build) { if (p.now) c.build.now = p.now; else delete c.build.now; if (p.scars) c.build.scars = p.scars; else delete c.build.scars; }
     touch(c);
   }
+  if (last.spent) BAG.refund(last.spent);
   for (const [pc, id] of last.posts || []) { const c = SW.play().pcs.find((x) => x.id === pc); if (c?.build) { P.unpost(c.build, id); touch(c); } }
   // The lines this step wrote go too, unless Obsidian already has them.
   const from = state.log.findIndex((e) => e.id === last.log);

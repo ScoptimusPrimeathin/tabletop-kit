@@ -1,5 +1,5 @@
 // =============================================================
-// swcity.js — cities, quests and ★ in Daemon's Line (v0.8.37)
+// swcity.js — cities, quests and ★ in Daemon's Line (v0.8.43)
 // -------------------------------------------------------------
 // Inns, baths, information, the temple, trains, quests, growing with ★,
 // coming back from the dead, and the list of relics. The clock, the map
@@ -32,6 +32,7 @@ import * as B from './swbuilder.js';
 import * as P from './swplay.js';
 import * as Q from './swquest.js';
 import * as T from './swline.js';
+import * as BAG from './swbag.js';
 
 export const towns = () => T.book()?.towns || null;
 export const city = (at = T.trip().at) => T.book().cities[at];
@@ -43,7 +44,8 @@ const FOOD = ['preserved-food-1-week', 7]; const TORCHES = ['torch', 1];
 // ---------- money ----------
 const purses = () => SW.party().filter((c) => c.build?.done && B.book());
 const left = (c) => Math.max(0, B.money(c.build).left);
-export const wealth = () => purses().reduce((n, c) => n + left(c), 0);
+const purse = () => (BAG.isOn() ? BAG.bag().g : 0);
+export const wealth = () => purses().reduce((n, c) => n + left(c), purse());
 /** Characters without a sheet have no money in the app, so then nothing is counted. */
 export const canPay = (g) => !purses().length || wealth() >= g;
 /** Split evenly; who has too little pays what they have, and the others the rest. */
@@ -57,9 +59,13 @@ export function shares(g, has) {
   }
   return out;
 }
+/** The party purse pays first, then everyone the same. */
 function pay(g, what) {
   const list = purses();
-  shares(g, list.map(left)).forEach((n, i) => T.post(list[i], what, -n));
+  if (!list.length) return;
+  const first = Math.min(purse(), g);
+  T.fromPurse(first, what);
+  shares(g - first, list.map(left)).forEach((n, i) => T.post(list[i], what, -n));
 }
 /** A reward for the party. Half of someone's share goes to their debt first (p. 24). */
 function earn(t, g, what) {

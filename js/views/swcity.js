@@ -1,5 +1,5 @@
 // =============================================================
-// views/swcity.js — Travel in Daemon's Line: a city, quests and ★ (v0.8.37)
+// views/swcity.js — Travel in Daemon's Line: a city, quests and ★ (v0.8.43)
 // -------------------------------------------------------------
 // The part of the Travel screen that a city adds, the card with quests,
 // stars and relics, and the pop-ups behind them. Rules in ../swcity.js.
@@ -73,6 +73,7 @@ function guild(t) {
     ${ready.map((q) => wide('slReport', `${esc(q.n)} ${hint(prize(q))}`, id(q.id), 'primary')).join('')}
     ${owed.length || ready.length ? '' : small('Nothing to report here now.')}
     ${C.towns().regional.map((x) => wide('slHandIn', `${esc(x.n)} ${hint(`${prize(x)}, any number of times`)}`, id(x.id))).join('')}
+    ${small('For these two, take what you hand in out of your gear yourself.')}
     ${offers.length ? `<h4>Quests to take</h4>${small(`Their text is on ${page(T.placePage(t.at))}.`)}${offers.map((q) => wide('slTake', `＋ ${esc(q.n)} ${hint([prize(q), q.note && esc(q.note)].filter(Boolean).join(' · '))}`, id(q.id))).join('')}` : ''}
     <h4>Grow</h4>${growLine()}
     ${C.dead().map((c) => wide('slRevive', `Bring ${esc(c.name)} back ${hint(`${G(P.REVIVE_COST)} as a debt`)}`, id(c.id))).join('')}

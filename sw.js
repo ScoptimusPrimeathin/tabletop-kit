@@ -12,7 +12,7 @@
 // (Your saved data is in IndexedDB, not this cache, so it's safe.)
 // =============================================================
 
-const VERSION = 'tk-v0.8.37';
+const VERSION = 'tk-v0.8.43';
 
 const FILES = [
   './',
@@ -28,6 +28,7 @@ const FILES = [
   './js/decks.js',
   './js/tables.js',
   './js/general.js',
+  './js/jobs.js',
   './js/log.js',
   './js/lonelog.js',
   './js/voices.js',
@@ -59,6 +60,7 @@ const FILES = [
   './js/swfate.js',
   './js/swdeclare.js',
   './js/swloot.js',
+  './js/swbag.js',
   './js/swshallow.js',
   './js/swtraps.js',
   './js/swarcane.js',
@@ -92,6 +94,7 @@ const FILES = [
   './js/views/swfight.js',
   './js/views/swfate.js',
   './js/views/swloot.js',
+  './js/views/swbag.js',
   './js/views/swshallow.js',
   './js/views/swtraps.js',
   './js/views/swarcane.js',
@@ -110,11 +113,13 @@ const FILES = [
   './js/data/tarot.js',
   './js/data/examples.js',
   './js/data/general.js',
+  './js/data/jobs.js',
   './js/views/dice.js',
   './js/views/cards.js',
   './js/views/tables.js',
   './js/views/mythic.js',
   './js/views/track.js',
+  './js/views/jobs.js',
   './js/views/log.js',
   './js/views/settings.js',
   './js/views/campaigns.js',

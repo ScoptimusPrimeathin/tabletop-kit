@@ -567,7 +567,7 @@ export function splitWorn(b) {
 }
 /** Something you took off goes back on the stack of the same item. */
 export function restack(b, g) {
-  if (g.eq || itemOf(g).kind !== 'item') return;
+  if (g.eq || !['item', 'ammo'].includes(itemOf(g).kind)) return;
   if (JSON.stringify(b.now || {}).includes(g.uid)) return; // a form or fall will put this very one back on
   const plain = (x) => JSON.stringify(Object.entries({ ...x, uid: 0, qty: 0, eq: 0 }).filter(([, v]) => v != null && v !== false).sort());
   const stack = b.gear.find((x) => x !== g && !x.eq && plain(x) === plain(g));

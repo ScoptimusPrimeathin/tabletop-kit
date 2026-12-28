@@ -3,7 +3,7 @@
 // =============================================================
 
 import { THEMES } from '../themes.js';
-import { state, ui, save, emit, exportBackup, importBackup } from '../state.js';
+import { state, ui, save, emit, activeCampaign, exportBackup, importBackup } from '../state.js';
 import { obsidianURI } from '../log.js';
 import { obsidianOn } from '../obsidian.js';
 import { esc, toast, date, saveJSON, openJSON, askConfirm } from '../ui.js';
@@ -11,8 +11,11 @@ import { openLooks } from './looks.js';
 import { requestPersistence } from '../store.js';
 import { GAMES } from '../games.js';
 import { bookCard } from './swbooks.js';
+import { bagSwitch } from './swbag.js';
+import { setOn } from '../swbag.js';
 import { setBook } from '../swbooks.js';
 import { installGeneralTables } from '../general.js';
+import * as Jobs from '../jobs.js';
 
 export const title = 'Settings';
 
@@ -38,6 +41,13 @@ export function render() {
   </section>
 
   ${bookCard()}
+  ${bagSwitch()}
+
+  <section class="card">
+    <h3>Job board</h3>
+    <label class="toggle"><input type="checkbox" data-act="toggleJobs" ${Jobs.on() ? 'checked' : ''}>
+      <span>Use the job board in ${esc(activeCampaign()?.name || 'this campaign')}<br><span class="muted small">Roll quests from a board and play them over a few sessions. It adds a Jobs tab next to Play. Off only hides it; your jobs stay.</span></span></label>
+  </section>
 
   <section class="card">
     <h3>Log</h3>
@@ -121,6 +131,8 @@ export const actions = {
     save('settings');
     emit();
   },
+  bagSwitch: (el) => setOn(el.checked),
+  toggleJobs: (el) => { Jobs.setOn(el.checked); installGeneralTables(); /* its lists */ },
   toggleBook: (el) => setBook(el.dataset.book, el.checked),
   testObsidian: () => {
     window.location.href = obsidianURI(`> [!example] Tabletop Kit test: ${new Date().toLocaleString()}\n`);

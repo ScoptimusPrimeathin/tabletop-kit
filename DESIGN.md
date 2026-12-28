@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.34 (Change Fate, and declared feats in fights)
+**Version:** 0.8.39 (job board)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -78,6 +78,8 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/mythic.js` | Mythic 2e procedures only. The book's tables are pasted in by the user |
 | `js/log.js` | Session log, sessions, scenes, deleting with Undo, backup reminder, Markdown export, what still needs sending |
 | `js/lonelog.js` | Log entries and typed lines → Lonelog notation for scene notes |
+| `js/jobs.js`, `js/views/jobs.js` | Job board: notices, jobs played in parts, loose ends that lead to the next job |
+| `js/data/jobs.js` | What the board rolls from, original to this app |
 | `js/voices.js` | Who speaks, what kind of line it is, colors and emojis |
 | `js/views/composer.js` | The log's text box: modes, speaker, who's here, quick rolls |
 | `js/recall.js`, `js/views/recall.js` | Search, stars, reading view, Story so far, NPC history |
@@ -85,6 +87,7 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/views/swfight.js` | The fight screen, from setup to loot |
 | `js/swfate.js`, `js/views/swfate.js` | Change Fate: who has it, used today, the button and its preview |
 | `js/swdeclare.js` | Declared combat feats as numbers: which fit an attack or spell, what they add up to |
+| `js/swbag.js`, `js/views/swbag.js` | Inventory: party bag, purse, moving things between characters, everything by type |
 | `js/swloot.js`, `js/views/swloot.js` | Loot from fights: what waits, who took what, into the gear |
 | `js/views/swfavs.js` | Favorites of a Sword World character |
 | `js/swbooks.js` | Which Sword World books a campaign uses: the list, the switches, `shown()` for everything on offer |
@@ -108,10 +111,12 @@ Every piece of data is either **global** or **per-campaign**. A new feature MUST
 |---|---|---|
 | Global | settings, Mythic setup (rules, odds data, table choices), UNE setup (slot → table), campaign list, Apothecaria library (reagents, ailments), Sword World Power rows, monsters and character builder data | `settings`, `mythic`, `une`, `campaigns`, `apo`, `sw` |
 | Global by default | tables (`campaign: null`). A table with `campaign: id` belongs to that campaign only | `tables` |
-| Per-campaign | Apothecaria game (`apoPlay`), Sword World characters with their sheets, weapons, checks and failures, and identified monsters (`swPlay`), log, decks, trackers (counters and lists, including Mythic Threads and Characters), dice favourites, Mythic play state (chaos, scene, tracks, keyed scenes), NPC cards, social options (Let's Talk + KC), the dialogue in progress, NPC↔NPC pairs and faction ties (`relations`), factions | `c:<campaignId>` |
+| Per-campaign | Apothecaria game (`apoPlay`), Sword World characters with their sheets, weapons, checks and failures, and identified monsters (`swPlay`), log, decks, trackers (counters and lists, including Mythic Threads and Characters), dice favourites, Mythic play state (chaos, scene, tracks, keyed scenes), NPC cards, social options (Let's Talk + KC), the dialogue in progress, NPC↔NPC pairs and faction ties (`relations`), factions, the job board (`jobs`) | `c:<campaignId>` |
 | Per-campaign overrides | Mythic method, chaos variant (`campaign.overrides`, '' = use global) | in `campaigns` |
 | Per-campaign books | Sword World books switched on (`campaign.books`, missing = a campaign from before v0.8.33) | in `campaigns` |
 | Per-campaign travel | Daemon's Line: day, place, Lords, supplies, quests, ★, debts, relics (`swPlay.line`), Fatigue on each character (`tired`, `awake`) | in `c:<id>` |
+| Per-campaign travel | Daemon's Line: day, place, Lords, supplies (`swPlay.line`), Fatigue on each character (`tired`, `awake`) | in `c:<id>` |
+| Per-campaign party bag | Sword World: shared things and purse, and its switch (`swPlay.bag`) | in `c:<id>` |
 | Per-campaign vault | `campaign.vault` = { name, npcFolder, factionFolder, logMode, logNote, overviewNote, pinned, recent } | in `campaigns` |
 
 In memory, `state.log/decks/trackers/dice` always hold the current campaign; `state.mythic` is global setup and current play
@@ -760,14 +765,39 @@ only after it is rolled, and the scene is read in the book.
 - The step buttons ignore a second tap until the screen is redrawn, because the same button would act on the next step.
 - **Readings of the book:** 24 hours without rest cost a level, then one more every 12 hours. A failed Camping check costs one level in all, so it also restarts those 24 hours. Meria lose a level at
   daybreak and need no rest. A Lord on a path that joins itself further on stays in that loop. Where a square's text and the map disagree, both ways are offered and the button says so.
-- Cities came in 0.8.37. Not here yet: Combat Events and Guardian Fellows (0.8.38).
+- Cities came in 0.8.43. Not here yet: Combat Events and Guardian Fellows.
 
-## v0.8.37 — Daemon's Line: cities, quests and ★
+## v0.8.39 — Job board
+Quests for any game: roll five notices, take one, play it over a few sessions. Not tied to Sword World. 0.8.36 to 0.8.38 are other releases, planned earlier.
+- **Data (per campaign):** `jobs = { on, board, list, loose }`, shape at the top of `js/jobs.js`. `null` until the board is switched on in Settings. `on: false` only hides it.
+- **Data (shared):** ten lists in Tables → General/Job Board (`js/data/jobs.js`), added once when a campaign first uses the board (`settings.jobTables` remembers that). The board rolls your copy,
+  or the original if you deleted or emptied it. `{client}`, `{place}`, `{faction}` and `{foe}` are filled in by the board, not by the table engine.
+- **A new board:** at most one notice from an open loose end (🔗), up to two from NPCs, the rest from strangers. NPCs who post are neutral or friendlier, not archived, not traveling with you, and
+  without a job in progress. An unfriendly NPC can be part of a catch (one in three, if there is one).
+- **Why they post it:** one of the NPC's UNE motivations, or else "Wants now", or else the list. Nothing is rolled in UNE.
+- **Mythic:** taking a job can add a line to Threads and the client to Characters. A word pair uses `rollMeaning()`. The board never changes chaos and never tests a scene.
+- **Playing:** parts are Find out, Trouble, The heart of it. A prompt is rolled when a part starts, and the catch opens with the first part that isn't Find out.
+- **Log:** kind `job` (its color and emoji can be changed like the others). Another prompt changes the part's line, unless you edited it.
+- **Loose ends:** the columns of Job Loose Ends and Linked Jobs belong together. A loose end is used up when its job is taken, not when it shows on a board.
+- Next (0.8.40): Sword World enemies and rewards, Raxia Life and Shallow Abyss notices, and someone behind several linked jobs.
+
+## v0.8.41 — Inventory and the party bag
+- **Data (per campaign):** `swPlay.bag` = `{ gear, g, log, off }`, shape at the top of `js/swbag.js`. Missing = never used, so older campaigns need no change. Its switch is in Settings, on by default.
+- **Money is worked out from gear**, so nothing may just change lists. Whoever gives an item away keeps its cost in `build.used`, and whoever gets it has the same taken off theirs (`settle()`), so `used`
+  can be negative. The item stays an ordinary one: it stacks, sells and refunds as before. Always go through `move()`.
+- **Purse:** a payment is a ledger line with `purse`. Removing that line puts the money back. A copied character loses the marks, because the purse got that money only once.
+- **Screen:** behind a button on Characters, not a tab of its own. Everything (by type, with who has it), the bag, or one character. Rows with the same name are one row; a tap asks which one.
+- **Can't move:** things in use, a character's own magic sword, what a transformation will put back on, and what brought Abyss Corruption.
+- **Loot** can go in the bag. "Not over yet" takes it back from there too, and Abyss Shards also from whoever has them now.
+- **Undo** compares everything it would change first, and does nothing when more has happened since.
+- **The book:** each item is carried by one character (Core I p. 140, 147), and lending money is up to the GM (p. 79). Using things straight from the bag, who carries it and hand-overs in fights come next.
+
+## v0.8.43 — Daemon's Line: cities, quests and ★
 - **Data (shared):** in `state.sw.line`, new fields on each city and `towns` (prices, the information table, Regional Quests, relics). Header of `js/swcity.js`. With an older
   private file the city screen only asks for the new one.
 - **Data (per campaign):** in `swPlay.line`: `stars`, `seen`, `kills`, `quests`, `reported`, `paid`, `info`, `relics`, `debt`, `sea`. A trip from 0.8.35 has none of them: `kills()` then counts
   the Lords marked as defeated, and a city you stand in offers its first-visit ★ with a button.
-- **Money** is paid and earned as lines in each character's ledger, split evenly (`shares()`); who has too little pays what they have. `T.post()` ties those lines to the step, so Undo removes them.
+- **Money** is paid and earned as lines in each character's ledger, split evenly (`shares()`); who has too little pays what they have. The party purse (`js/swbag.js`) pays first. `T.post()` ties those lines to the step, so Undo removes them.
 - **Growing** closes a session on every sheet (`P.endSession`): 200 XP for each ★, the monsters and automatic failures since the last time, one ability growth. It clears the Undo list, because
   levels may be bought right after.
 - **No spoilers:** a topic shows its page only once someone told you. Quests from scenes are typed in by you; the app doesn't hint that a page has one.

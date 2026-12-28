@@ -4,7 +4,7 @@
 // Every result (dice, cards, tables, Mythic) becomes a log entry:
 //   { id, ts, kind, title, body, sent }
 //     kind  — 'dice' | 'card' | 'tarot' | 'table' | 'mythic'
-//             | 'track' | 'note' | 'session' | 'scene' | 'fight'
+//             | 'track' | 'job' | 'note' | 'session' | 'scene' | 'fight'
 //     title — one-line summary, e.g. "2d6+1 → 9"
 //     body  — Markdown details (can be empty)
 //     sent  — true once it has been sent to Obsidian
@@ -297,7 +297,7 @@ export function backupDue() {
 // pick nicer built-in colours/icons.
 const CALLOUT = {
   dice: 'example', card: 'abstract', tarot: 'abstract', table: 'info',
-  mythic: 'question', track: 'tip', npc: 'quote', fight: 'danger',
+  mythic: 'question', track: 'tip', npc: 'quote', job: 'todo', fight: 'danger',
 };
 
 /** What a scene note keeps under a result. Older NPC and Apothecaria entries are all story. */
