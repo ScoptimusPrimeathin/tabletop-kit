@@ -40,6 +40,7 @@ import { openBooks } from './swbooks.js';
 import { lootCard, actions as lootActions } from './swloot.js';
 import * as bagView from './swbag.js';
 import { actions as useActions } from './swuse.js';
+import { fairyCard, actions as fairyActions } from './swfairy.js';
 
 export const title = 'Sword World';
 export const visible = () => gameOn('swordworld');
@@ -84,7 +85,7 @@ function renderRolls() {
 
   ${resultCard(ui.results.swordworld)}
   ${favCard(c, true)}
-  ${c.build?.done && SWB.book() ? playView.vitals(c) + fieldCards(c) + daemonView.daemonCard(c) + arcaneCard(c) + abyssView.abyssCards(c) : ''}
+  ${c.build?.done && SWB.book() ? playView.vitals(c) + fieldCards(c) + fairyCard(c) + daemonView.daemonCard(c) + arcaneCard(c) + abyssView.abyssCards(c) : ''}
   ${storyView.graceCard(c)}
 
   <section class="card">
@@ -174,6 +175,7 @@ export const actions = {
   ...useActions,
   ...lootActions,
   ...bagView.actions,
+  ...fairyActions,
   swTab: (el) => { ui.swTab = el.dataset.id; ui.monId = ui.monFrom = null; ui.swbEdit = false; document.getElementById('main').scrollTop = 0; emit(); },
   pickPc: (el) => { SW.play().active = el.dataset.id; ui.results.swordworld = null; ui.swbEdit = false; save('swPlay'); emit(); },
   addPc: async () => {

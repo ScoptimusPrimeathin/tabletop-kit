@@ -20,6 +20,8 @@ import * as F from '../swforms.js';
 import { fatigueLine } from './swline.js';
 import { showCheck, takeGrace, endGrace } from './swrolls.js';
 import { fateLine } from './swfate.js';
+import { openFairies } from './swfairy.js';
+import { due } from '../swfairy.js';
 import * as Fate from '../swfate.js';
 import { canUse } from './swuse.js';
 
@@ -127,6 +129,7 @@ function openRest() {
     if (what) { const x = P.vitals(b); addLog('track', `${c.name}: ${what}, HP ${x.hp}/${x.maxHp}${x.mp == null ? '' : `, MP ${x.mp}/${x.maxMp}`}`); }
     if (got) toast(`Up to +${got.hp} HP${v.mp == null ? '' : `, +${got.mp} MP`}`);
     closeSheet(); done(c);
+    if (t.hasAttribute('data-day') && due(b)) openFairies(c);
   });
 }
 

@@ -678,6 +678,18 @@ input[type=color].on { border-color: var(--text); }
 /* A fight result that opens to its sums (v0.8.30) */
 .fight-line { display: block; width: 100%; min-height: 36px; padding: 6px 0; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; }
 .fight-sums { margin: 0 0 8px; padding: 2px 0 2px 10px; border-left: 2px solid var(--line); font-size: 0.85rem; line-height: 1.5; overflow-wrap: anywhere; }
+/* A Fairy Tamer's types of the day (v0.8.51) */
+.fairy-line { gap: 10px; margin: 6px 0; }
+.fairy-line > span { flex: 1; min-width: 0; }
+.fairy-line > .chip { flex: none; }
+.fairy-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 8px 0; }
+.fairy-modes button { padding: 8px 6px; }
+.fairy-name { white-space: nowrap; }
+.fairy-gem { display: grid; grid-template-columns: minmax(0, 1fr) minmax(120px, 45%); align-items: center; gap: 10px; margin: 6px 0; }
+.fairy-types { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 8px 0 12px; }
+.fairy-types button { min-height: 52px; }
+.fairy-types button[aria-pressed=true]:disabled { opacity: 1; }
+@media (min-width: 600px) { .fairy-types { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .sf-enter { margin: 0 0 12px; }
 .sf-steps { margin: 0 0 8px; }
 .sf-list { max-height: 45vh; overflow-y: auto; }

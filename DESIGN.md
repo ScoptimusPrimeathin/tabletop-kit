@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.50 (tidying up)
+**Version:** 0.8.51 (a Fairy Tamer's types of the day)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -87,6 +87,7 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/swfight.js` | Sword World fights: tokens, turns, reach, attacks, spells, reminders, undo, the log lines, the end |
 | `js/views/swfight.js` | The fight screen, from setup to loot |
 | `js/swfate.js`, `js/views/swfate.js` | Change Fate: who has it, used today, the button and its preview |
+| `js/swfairy.js`, `js/views/swfairy.js` | Fairy Tamer: types of the day, contract patterns, gems, the picker |
 | `js/swuse.js`, `js/views/swuse.js` | Using items up: what each does, taking it out of the gear and back, Mako Stones paying for spells |
 | `js/swdeclare.js` | Declared combat feats as numbers: which fit an attack or spell, what they add up to |
 | `js/swbag.js`, `js/views/swbag.js` | Inventory: party bag, purse, moving things between characters, everything by type |
@@ -120,6 +121,7 @@ Every piece of data is either **global** or **per-campaign**. A new feature MUST
 | Per-campaign overrides | Mythic method, chaos variant (`campaign.overrides`, '' = use global) | in `campaigns` |
 | Per-campaign books | Sword World books switched on (`campaign.books`, missing = a campaign from before v0.8.33), Apothecaria expansions (`campaign.apoBooks`, missing = before v0.8.49, all on) | in `campaigns` |
 | Per-campaign travel | Daemon's Line: day, place, Lords, supplies, quests, ★, debts, relics (`swPlay.line`), Fatigue on each character (`tired`, `awake`) | in `c:<id>` |
+| Per-campaign fairies | Sword World: a Fairy Tamer's types of the day (`build.fairy` on the character) | in `c:<id>` |
 | Per-campaign party bag | Sword World: shared things and purse, and its switch (`swPlay.bag`) | in `c:<id>` |
 | Per-campaign vault | `campaign.vault` = { name, npcFolder, factionFolder, logMode, logNote, overviewNote, pinned, recent } | in `campaigns` |
 
@@ -518,7 +520,7 @@ Under the same Settings toggle. Rules in `js/swfield.js` and `js/swbuilder.js`, 
 - **Deep Magic** goes up to the lower of the two class levels and takes its power from the higher. Every line in `derive().magic` now has its own `level`, and casting looks there.
 - **Qi and Aspects:** the app counts Qi up to the Geograph's limit, allows one Aspect per turn, fills the Qi paid into the summary, and rolls the random target. It doesn't change anyone's HP.
 - **Stratagems:** `openRank()` holds the rank rule. A famed insignia is only used up when a rank would otherwise be closed. An unconscious Tactician has 0 Edge.
-- **Not included:** fairy contract patterns in the builder (a note in the Library has them), golem making, and the book's setting chapters.
+- **Not included:** golem making, and the book's setting chapters.
 
 ## v0.8.15 — Sword World Druid, Daemonologist and Daemons
 Under the same Settings toggle. Rules in `js/swdaemon.js` and `js/swbuilder.js`, screens in `js/views/swdaemon.js`. All book data is in the private file.
@@ -885,6 +887,17 @@ From a review of the whole app. **Data:** nothing new, and nothing saved changes
 - **One search for the journal:** 🔍 in the top bar. Starred lines stay in the Log.
 - **Threads and Characters** only show on Mythic → Lists. They are still stored in `state.trackers.lists`, so a new screen that shows lists has to leave out ids that start with `mythic-`.
 - **Table folders start closed** each time the app opens. Saving, pasting, moving or finding a table opens its folder (`openFolder`).
+
+## v0.8.51 — A Fairy Tamer's types of the day
+- **Data (per campaign):** `build.fairy = { mode: 4 | 3 | 6, types, old }` on the character. Missing = never chosen, as for every character from before this version. No new private data file.
+- **Rules:** Core II p. 95-97, Magus Arts p. 135-136. Four types to the class level, or from level 3 three types with higher ranks, or all six with lower ranks plus Chaos spells.
+  The ranks aren't in the code: `readRanks()` reads them from the "Contract patterns" note of the library. That note belongs to Magus Arts, so without the book (or its switch) only four types are offered.
+- **What works today** is `block(b, e)` in `js/swfairy.js`: '' or the reason why not. `L.caster()` asks it, so the Library, favorites and fights all follow. Without a choice only Basic Fairy Magic works.
+  The Library shows every spell, with "What … can cast today" as a filter that the sheet's button sets. A cantrip's type is read from its text.
+- **A new day** (Rest, or the morning in Daemon's Line) sets `old`. Rest opens the picker. Until you choose, yesterday's types go on, because Core II says you *may* select new ones. Changing them at any time is possible.
+- **Gems** (per campaign, `gear.fairy` = the element): each belongs to one element (Magus Arts p. 137), missing = not set, as for older gems. `gemCheck()` says for each element whether its gem is ready, owned but not worn, missing, or possibly one of those without an element.
+  It only warns. Loose gems count as inside a worn case; Ornate Jewelry counts as holding its six. Whether a gem is good enough for your level isn't checked.
+- **By hand:** choosing a summoned fairy that fits. Summon Fairy only names today's types.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

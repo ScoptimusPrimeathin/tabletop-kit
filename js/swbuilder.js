@@ -502,7 +502,7 @@ function hands(g, held) {
 }
 /** A shield with a matching dock holds the chain of a two-handed weapon. */
 const docked = (weapon, shield) => !!weapon.dock && shield?.kind === 'shield' && shield.dock === weapon.dock;
-const inUse = (b) => b.gear.filter((g) => g.eq);
+export const inUse = (b) => b.gear.filter((g) => g.eq);
 export const canHold = (b, g) => {
   const item = itemOf(g);
   if (item.kind === 'armor') return !inUse(b).some((x) => itemOf(x).kind === 'armor');

@@ -1142,7 +1142,8 @@ export const spellTakes = (e) => (/⏩/.test(e.mark || '') ? '' : 'cast');
 /** A character casts a spell. o: { acc, dmg, roll (index into rolls), mp, safe, feats: [ids] } */
 export function cast(t, e, r, list, o = {}) {
   const c = pcOf(t);
-  const can = L.caster(c.build, e);
+  // What a Fairy Tamer can cast is asked before; playing an action again must still work after a new choice.
+  const can = L.caster(c.build, e) || B.derive(c.build).magic.find((m) => m.cls === e.cls);
   const useless = D.spellBlock(c.build, e);
   if (useless) throw new Error(useless);
   canPay(c, o);
