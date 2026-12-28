@@ -17,19 +17,15 @@ import * as M from '../swmonsters.js';
 import * as F from '../swfight.js';
 import * as T from '../swline.js';
 import { fateButton, askFate } from './swfate.js';
+import { btn, wide, small, page, dice, cityCard, questCard, wipedCard, atSea, actions as cityActions } from './swcity.js';
 
-const btn = (act, label, data = '', cls = '') => `<button class="chip ${cls}" data-act="${act}" ${data}>${label}</button>`;
-const wide = (act, label, data = '', cls = '') => `<button class="wide ${cls}" data-act="${act}" ${data}>${label}</button>`;
-const small = (html) => `<p class="muted small">${html}</p>`;
-const page = (p) => (p ? `p. ${p}` : '');
-const dice = (d) => (d?.length ? `Rolled ${d.join(' + ')}` : '');
 const pages = () => T.book().pages;
 
 export function render() {
   const t = T.trip();
   if (!t) return startCard();
   if (!T.known(t.at)) return `<section class="card">${small('Your data file does not know the place you are in. Import the newest one, or put yourself somewhere else.')}${wide('slHand', '✎ Change by hand')}</section>`;
-  return `<div class="sl-grid"><div>${now(t)}</div><div class="sl-side">${mapCard(t)}${supplies(t)}</div><div>${partyCard(t)}</div></div>`;
+  return `<div class="sl-grid"><div>${now(t)}</div><div class="sl-side">${mapCard(t)}${supplies(t)}</div><div>${questCard(t)}${partyCard(t)}</div></div>`;
 }
 
 const startCard = () => `<section class="card"><h3>Daemon's Line</h3>
@@ -96,7 +92,7 @@ const NAMES = { move: 'Move', lord: 'The Lord', event: 'Event', free: 'Free acti
 function now(t) {
   const n = T.areaOf(t.at);
   const steps = n ? `<p class="muted small sf-steps">${['move', 'event', 'free', 'end'].map((k) => (k === t.step ? `<b>${NAMES[k]}</b>` : NAMES[k])).join(' › ')}</p>` : '';
-  const body = t.met ? meeting(t) : !n ? (t.step === 'end' ? ending(t) : city(t)) : { move: moving, event: eventStep, free, end: ending }[t.step](t);
+  const body = !T.travelers().length ? wipedCard(t) : t.met ? meeting(t) : !n ? (t.sea ? atSea(t) : t.step === 'end' ? ending(t) : cityCard(t, leave(t))) : { move: moving, event: eventStep, free, end: ending }[t.step](t);
   return `<section class="card" id="sl-now">${clock(t)}${steps}${n && !t.met ? told(t) : ''}${body}</section>`;
 }
 
@@ -138,14 +134,8 @@ function moving(t) {
     ${wayList(t)}${wide('slStay', 'Stay here')}${elsewhere()}`;
 }
 
-function city(t) {
-  if (T.blind(t)) return `<h3>${esc(T.placeName(t.at))}</h3><p class="small">You need light to travel at night.</p>${wide('slLight', t.light > 0 ? '🔦 Use one night of light' : '🔦 We have light another way')}${inn(t)}`;
-  return `<h3>In ${esc(T.placeName(t.at))}</h3>${small(`What this city has is on ${page(T.placePage(t.at))}. No events and no camping rolls here.`)}
-    ${inn(t)}<h4>Leave</h4>${wayList(t)}${elsewhere()}`;
-}
-const inn = (t) => `${wide('slInn', '🛏️ Sleep at the inn <span class="muted small">30G each, with meals</span>')}
-  ${wide('slBath', t.bath ? '✓ Bath taken' : '🛁 Take a bath <span class="muted small">20 or 50G each, Fatigue −1</span>', t.bath ? 'disabled' : '')}
-  ${wide('slEnd', 'Let time pass without resting')}`;
+/** On foot and by other means, for the city screen. */
+const leave = (t) => (T.blind(t) ? `<p class="small">You need light to travel at night.</p>${wide('slLight', t.light > 0 ? '🔦 Use one night of light' : '🔦 We have light another way')}` : `${wayList(t)}${elsewhere()}`);
 
 const over = (t, label_) => `<label class="toggle"><input type="checkbox" data-act="slOver" ${t.over[t.at] ? 'checked' : ''}> ${label_}</label>`;
 function eventStep(t) {
@@ -267,7 +257,7 @@ function openHand() {
     if (act === 'safe') { closeSheet(); T.safeRest(false); }
     if (act === 'stop') {
       closeSheet();
-      if (await askConfirm('Stop traveling? The day, your place, the Lords and supplies are forgotten. Characters keep their Fatigue.', 'Stop')) T.stop();
+      if (await askConfirm('Stop traveling? The day, your place, the Lords, supplies, quests, ★, relics and debts are forgotten. Characters keep their Fatigue.', 'Stop')) T.stop();
     }
   });
 }
@@ -290,6 +280,7 @@ const then = (fn) => (el) => {
 };
 
 export const actions = {
+  ...cityActions(then),
   slStart: () => { ui.slMap = null; T.start(); document.getElementById('main').scrollTop = 0; },
   slUndo: () => { ui.slMap = null; T.undo(); toast('Taken back'); },
   slHand: () => openHand(),
@@ -311,8 +302,6 @@ export const actions = {
   slOver: (el) => T.setOver(el.checked),
   slExplore: then(() => T.explore()),
   slSafe: then(() => T.safeRest(false)),
-  slInn: then(() => T.safeRest(true)),
-  slBath: () => T.bathe(),
   slCamp: then(() => T.makeCamp()),
   slWell: then(() => T.campWell()),
   slNoCamp: then(() => T.noCamp()),

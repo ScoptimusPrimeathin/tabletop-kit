@@ -373,7 +373,7 @@ function gearRow(b, d, g) {
 const SHOP = [['weapon', 'Weapons'], ['armor', 'Armor'], ['shield', 'Shields'], ['accessory', 'Accessories'], ['item', 'Items'], ['ammo', 'Ammunition']];
 const SHOP_PAGE = 60;
 const BLADED = ['Swords', 'Axes', 'Spears', 'Thrown Weapons'];
-function openShop() {
+export function openShop() {
   const c = SW.pc(); const b = c.build;
   const d = B.derive(b);
   ui.swbShop ??= { kind: 'weapon', group: '', fits: true };
