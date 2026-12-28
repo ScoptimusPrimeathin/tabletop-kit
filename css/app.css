@@ -739,3 +739,5 @@ p.sf-note:has(> b) { border-left: 3px solid var(--warn); padding-left: 8px; }
 .sl-tired { border-bottom: 0; }
 .sl-tired i { display: inline-block; width: 10px; height: 10px; margin-left: 4px; border: 1px solid var(--muted); border-radius: 50%; }
 .sl-tired i.on { background: var(--warn); border-color: var(--warn); }
+
+.swu-big { font-size: 1.15em; }
