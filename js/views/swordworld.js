@@ -34,6 +34,7 @@ import { arcaneCard, actions as arcaneActions } from './swarcane.js';
 import { favCard, star, actions as favActions } from './swfavs.js';
 import * as questView from './swquest.js';
 import * as fightView from './swfight.js';
+import { openBooks } from './swbooks.js';
 import { lootCard, actions as lootActions } from './swloot.js';
 
 export const title = 'Sword World';
@@ -46,8 +47,8 @@ const field = (key, label, hint = '') => `<label>${label}
 const TABS = [['rolls', '⚔️ Rolls'], ['sheet', '📜 Characters'], ['quest', '🗺️ Quests'], ['library', '📚 Library'], ['monsters', '👹 Monsters']];
 
 export function render() {
-  const tab = ui.swTab || 'rolls';
   const tabs = TABS.filter(([id]) => id !== 'quest' || questView.available());
+  const tab = ui.swTab === 'quest' && tabs.length < TABS.length ? 'rolls' : ui.swTab || 'rolls'; // the quest book was switched off
   return `<div class="segmented ${tabs.length > 4 ? 'five' : ''}">${tabs.map(([id, label]) => `<button class="${id === tab || (id === 'rolls' && tab === 'fight') ? 'on' : ''}" data-act="swTab" data-id="${id}"><span class="ico">${label.split(' ')[0]} </span>${label.split(' ')[1]}</button>`).join('')}</div>
   ${tab === 'monsters' ? (ui.monId ? '' : extraView.treasureCard()) + monView.render() : tab === 'library' ? libView.render() : tab === 'quest' ? questView.render() : tab === 'sheet' ? buildView.render() : tab === 'fight' ? fightView.render() : renderRolls()}`;
 }
@@ -174,6 +175,7 @@ export const actions = {
   },
   renamePc: () => rename(),
   pcMenu: () => openPcMenu(),
+  swBooks: () => openBooks(),
   fail: (el) => { SW.changeFails(SW.pc(), +el.dataset.d); emit(); },
   resetFails: async () => {
     const c = SW.pc();

@@ -28,6 +28,7 @@ import { play } from './swordworld.js';
 import * as B from './swbuilder.js';
 import { library } from './swlibrary.js';
 import { post, unpost } from './swplay.js';
+import { on } from './swbooks.js';
 
 export const extras = () => state.sw.extras || null;
 
@@ -41,6 +42,12 @@ export function importExtras(x) {
 }
 
 // ---------- work skills (p. 65) ----------
+/** What this campaign's books say about work, or null. Raxia Life adds levels for Work XP, more skills and a bigger table. */
+export function work() {
+  const w = extras()?.work;
+  if (!w || !(on('treasury') || on('raxia'))) return null;
+  return on('raxia') ? w : { ...w, most: undefined, table9: undefined, income: undefined, skills: w.skills.filter((s) => !s.src.startsWith('Raxia')) };
+}
 export const workTotal = (b) => (b.work || []).reduce((n, w) => n + w.level, 0);
 export const workInfo = (name) => extras()?.work.skills.find((s) => s.name === name) || null;
 
@@ -56,7 +63,7 @@ export const freeWork = (b) => B.raceOf(b)?.workTotal || extras()?.work.total;
  * costs 1 (the book gives no price for it).
  */
 export function workCost(b, w = null) {
-  const { each, most } = extras()?.work || {};
+  const { each, most } = work() || {};
   const total = freeWork(b);
   if (b.free || !each || !most) return 0;
   return (w?.level || 0) < each && workTotal(b) < total ? 0 : w?.level || 1;
@@ -64,7 +71,7 @@ export function workCost(b, w = null) {
 
 /** Why a work skill can't go up ('' = it can). `w` is null for a new one. */
 export function workBlock(b, w = null) {
-  const { each, most } = extras()?.work || {};
+  const { each, most } = work() || {};
   const total = freeWork(b);
   if (b.free || !each) return '';
   if (w && w.level >= (most || each)) return `${most || each} is the highest level${most ? '' : ' for an adventurer'}`;
@@ -97,7 +104,7 @@ export function stepWork(b, i, d) {
 }
 /** A random work skill: a D66 for the row and one for the column (RL p. 51), or the smaller table (p. 68). */
 export function rollWork() {
-  const { table9 } = extras().work;
+  const { table9, tables } = work();
   if (table9) {
     const dice = Array.from({ length: 4 }, () => rollDie(6));
     // Each row and column covers four of the 36 results.
@@ -105,7 +112,7 @@ export function rollWork() {
     return { dice, name: table9[at(dice[0], dice[1])][at(dice[2], dice[3])] };
   }
   const dice = [rollDie(6), rollDie(6), rollDie(6)];
-  return { dice, name: extras().work.tables[dice[0] <= 3 ? 0 : 1][dice[1] - 1][dice[2] - 1] };
+  return { dice, name: tables[dice[0] <= 3 ? 0 : 1][dice[1] - 1][dice[2] - 1] };
 }
 
 /** The checks a work skill gives, with the bonuses its level has reached. */

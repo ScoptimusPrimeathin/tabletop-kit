@@ -11,6 +11,7 @@ import { esc, richText, toast, sheet, closeSheet, askConfirm } from '../ui.js';
 import { pick } from '../rng.js';
 import * as SW from '../swordworld.js';
 import * as M from '../swmonsters.js';
+import { offHint } from './swbooks.js';
 
 const PAGE = 40; // rows shown before "Show more"
 const show = (n) => (n == null ? '—' : n);
@@ -59,6 +60,7 @@ function list() {
       <span class="grow"><b>${esc(m.name)}</b><br><span class="muted small">${esc(m.type)}${m.custom ? ' · mine' : ''}${m.habitat ? ` · ${esc(m.habitat)}` : ''}</span></span>
       <span class="muted small">${M.statsKnown(m) ? '✓' : '?'}</span></button>`).join('')}
     ${found.length > shown.length ? `<button class="wide" data-act="moreMonsters">Show more (${found.length - shown.length})</button>` : ''}
+    ${offHint()}
   </section>`;
 }
 

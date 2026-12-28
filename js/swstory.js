@@ -28,6 +28,7 @@
 import { state, save } from './state.js';
 import { rollDie } from './rng.js';
 import * as B from './swbuilder.js';
+import { on, shown } from './swbooks.js';
 
 let memo = {};
 /** Both books: `one` lists every type and race, `two` is the second book with the first filling its gaps. */
@@ -45,8 +46,14 @@ const bookOf = (s) => books().one?.types.find((t) => t.id === s.type)?.book;
 export const tables = (s) => (s && books().two && bookOf(s) ? books().two : books().one);
 /** The same for home and childhood: races only the second book has use its tables. */
 const place = (s) => (books().two && s.race && !books().one.env[s.race] ? books().two : tables(s));
-/** Every type, with the races your data knows. */
-export const allTypes = () => tables().types;
+/** Is story creation on in this campaign? Either book will do. */
+export const offered = () => !!tables() && (on('character') || (!!books().two && on('outlaw')));
+/** Can this class be learned here? */
+const hasClass = (name) => !B.classByName(name) || shown(B.classByName(name));
+/** The types of the books that are on, without those that need a class from a book that is off. */
+export const allTypes = () => tables().types.filter((t) => on(t.book ? 'outlaw' : 'character') && (t.mains || [t.primary]).some((m) => hasClass(m[0])) && (!t.sub || t.sub.options.some(hasClass)));
+/** The races of a type that are on, and the one already chosen. */
+export const racesOf = (s) => typeOf(s).races.filter((r) => r.race === s.race || !B.raceById(r.race) || shown(B.raceById(r.race)));
 
 /** Import the story parts of a private data file. Returns how many types they held. */
 export function importStory(s, second = null) {
@@ -86,9 +93,10 @@ export const newStory = () => ({
 export function typeOf(s) {
   const t = tables().types.find((x) => x.id === s.type) || null;
   if (!t?.mains) return t;
+  const open = t.mains.filter((m) => m[0] === s.main || hasClass(m[0]));
   const main = s.main || t.prefer?.[s.race]; // the book prefers one for some races
-  const [name, lv, left] = t.mains.find((m) => m[0] === main) || t.mains[0];
-  return { ...t, primary: [name, lv], xp: left };
+  const [name, lv, left] = open.find((m) => m[0] === main) || open[0] || t.mains[0];
+  return { ...t, mains: open.length ? open : t.mains, primary: [name, lv], xp: left };
 }
 /** Main classes to choose from, or [] when the type has just one. */
 export const mainOptions = (s) => (typeOf(s)?.mains || []).map((m) => m[0]);
@@ -97,7 +105,7 @@ const tags = (s) => [s.type, ...classesOf(s).classes.map(([n]) => `${s.type}:${n
 export const raceRow = (s) => typeOf(s)?.races.find((r) => r.race === s.race) || null;
 /** Wizard classes this type and race can take as their second class. */
 export function magicOptions(s) {
-  const options = typeOf(s)?.sub?.options || [];
+  const options = (typeOf(s)?.sub?.options || []).filter((c) => c === s.magic || hasClass(c));
   const no = B.raceById(s.race)?.restricted || [];
   return options.length > 1 ? options.filter((c) => !no.includes(c)) : [];
 }
@@ -248,7 +256,7 @@ export function adolFeats(s) {
 /** The one taken, or null. */
 export const adolFeat = (s) => { const all = adolFeats(s); return all.find((x) => x.alt === (s.life.adol.alt || '')) || all[0] || null; };
 export const whyTable = (s) => (s.vagrant && books().two?.whyVagrant) || tables(s).why;
-export const canBeVagrant = () => !!books().two?.whyVagrant;
+export const canBeVagrant = () => !!books().two?.whyVagrant && on('outlaw');
 
 // ---------- rolling a life ----------
 /** Roll a happening: which table, then what happened. */

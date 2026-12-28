@@ -10,6 +10,8 @@ import { esc, toast, date, saveJSON, openJSON, askConfirm } from '../ui.js';
 import { openLooks } from './looks.js';
 import { requestPersistence } from '../store.js';
 import { GAMES } from '../games.js';
+import { bookCard } from './swbooks.js';
+import { setBook } from '../swbooks.js';
 import { installGeneralTables } from '../general.js';
 
 export const title = 'Settings';
@@ -34,6 +36,8 @@ export function render() {
     ${GAMES.map((g) => `<label class="toggle"><input type="checkbox" data-act="toggleGame" data-game="${g.id}" ${s.games?.[g.id] ? 'checked' : ''}>
       ${g.icon} <span><b>${esc(g.name)}</b><br><span class="muted small">${esc(g.desc)}</span></span></label>`).join('')}
   </section>
+
+  ${bookCard()}
 
   <section class="card">
     <h3>Log</h3>
@@ -117,6 +121,7 @@ export const actions = {
     save('settings');
     emit();
   },
+  toggleBook: (el) => setBook(el.dataset.book, el.checked),
   testObsidian: () => {
     window.location.href = obsidianURI(`> [!example] Tabletop Kit test: ${new Date().toLocaleString()}\n`);
   },

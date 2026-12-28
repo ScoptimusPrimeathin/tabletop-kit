@@ -48,6 +48,7 @@ import * as F from './swforms.js';
 import * as S from './swschools.js';
 import * as A from './swabyss.js';
 import * as AR from './swarcane.js';
+import { shown } from './swbooks.js';
 
 /** Ability scores: key, name, which base score they start from. */
 export const ABILITIES = [
@@ -236,10 +237,30 @@ export function stopBuying(b) {
   delete b.kept; delete b.buy;
 }
 
+// ---------- what is offered: the books that are on (see swbooks.js), plus what a character already has ----------
+/** One character, or everyone in the campaign. */
+const whose = (b) => (b ? [b] : (state.swPlay?.pcs || []).map((c) => c.build).filter(Boolean));
+export const hasClass = (name, b = null) => whose(b).some((x) => x.classes[name] || x.bg?.classes.includes(name));
+export const classList = (b = null) => book().classes.filter((c) => shown(c) || hasClass(c.name, b));
+export const raceList = (b = null) => book().races.filter((r) => shown(r) || whose(b).some((x) => x.race === r.id));
+export const speciesList = (r, b = null) => Object.keys(r.species || {}).filter((n) => shown(r.species[n]) || whose(b).some((x) => x.race === r.id && x.species === n));
+export const featList = (b = null) => book().feats.filter((f) => shown(f) || whose(b).some((x) => x.feats.some((k) => k?.id === f.id) || x.bonusFeat?.id === f.id));
+/** Classes a race can't learn, without the ones nobody can. */
+export const cantLearn = (r) => (r.restricted || []).filter((n) => !classByName(n) || classList().some((c) => c.name === n));
+/** A background's starting classes that can be chosen: [index, …]. */
+export const bgOptions = (x, b = null) => x.classes.map((_, i) => i).filter((i) => x.classes[i].every((n) => !classByName(n) || shown(classByName(n)) || (b && hasClass(n, b))));
+/** Why a background can't be taken: the class it needs isn't here. '' = it can. */
+export function bgBlock(x, b) {
+  if (b.free) return '';
+  if (x.missing) return `${x.missing}, from a book you haven't added`;
+  return x.classes.length && !bgOptions(x, b).length ? `${x.classes[0].join(' + ')}, from a book that is off in this campaign` : '';
+}
+
 /** Pick a background. Base scores written as dice are rolled now. */
-export function pickBackground(b, i, opt = 0) {
+export function pickBackground(b, i, opt = null) {
   const bg = raceById(b.race)?.backgrounds[i];
-  if (!bg || (bg.missing && !b.free)) return; // its starting class is in a book you don't have here
+  if (!bg || (b.bg?.i !== i && bgBlock(bg, b))) return;
+  opt ??= bgOptions(bg, b)[0] ?? 0;
   const base = b.bg?.i === i ? b.bg.base : bg.base.map((x) => (typeof x === 'number' ? x : rollDice(x)));
   const old = b.bg?.classes || [];
   if (b.buy === 'all' && b.bg?.i !== i) b.buy = 'dice'; // the new base scores were rolled
@@ -770,6 +791,7 @@ export function derive(b) {
 
   // Magic that comes with two classes: spells up to the lower level, power from the higher.
   for (const x of book().combined || []) {
+    if (!shown(x)) continue;
     const levels = x.of.map((name) => b.classes[name] || 0);
     if (levels.some((n) => !n)) continue;
     const top = x.of[levels.indexOf(Math.max(...levels))];

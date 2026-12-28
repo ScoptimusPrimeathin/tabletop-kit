@@ -14,7 +14,8 @@ import * as B from '../swbuilder.js';
 import * as A from '../swabyss.js';
 import { planLine } from './swplan.js';
 import * as P from '../swplay.js';
-import { extras } from '../swextras.js';
+import { extras, work } from '../swextras.js';
+import { on } from '../swbooks.js';
 import * as F from '../swforms.js';
 import { showCheck, takeGrace, endGrace } from './swrolls.js';
 
@@ -143,8 +144,8 @@ export function progress(c) {
     ${scars ? `<p class="small ${P.isLost(b) ? 'warn' : ''}">Soulscars: <b>${scars}</b>${b.scars?.length ? ` · ${esc(b.scars.map((s) => s.text).join(', '))}` : ''}${P.isLost(b) ? '. With 5 or more, the character becomes a Revenant and is lost.' : ''}</p>` : ''}
     ${planLine(b)}
     <div class="row"><button class="grow primary" data-act="swpSession">End of session</button><button class="grow" data-act="swpOther">＋ Gain or pay</button></div>
-    ${extras()?.days ? '<button class="wide" data-act="swxDay">🎲 Between adventures</button>' : ''}
-    ${extras()?.work.income ? '<button class="wide" data-act="swxJob">💼 Work between sessions</button>' : ''}
+    ${extras()?.days && on('treasury') ? '<button class="wide" data-act="swxDay">🎲 Between adventures</button>' : ''}
+    ${work()?.income ? '<button class="wide" data-act="swxJob">💼 Work between sessions</button>' : ''}
     ${b.ledger?.length ? `<details class="help"><summary>History (${b.ledger.length})</summary>${[...b.ledger].reverse().map((l) => `<div class="row spread"><span class="small">${new Date(l.ts).toLocaleDateString()} <b>${esc(l.what)}</b><br><span class="muted">${esc(lineText(l))}</span></span><button class="icon-btn" data-act="swpUnpost" data-id="${l.id}" aria-label="Remove ${esc(l.what)}">✕</button></div>`).join('')}</details>` : ''}
   </section>`;
 }

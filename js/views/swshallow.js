@@ -17,12 +17,14 @@ import * as Q from '../swquest.js';
 import * as S from '../swshallow.js';
 import { openSession } from './swplay.js';
 import { bookText } from './swextras.js';
+import { on } from '../swbooks.js';
 
 const { num, signed } = SW;
 const btn = (act, label, data = '', cls = '') => `<button class="chip ${cls}" data-act="${act}" ${data}>${label}</button>`;
 const wide = (act, label, data = '', cls = '') => `<button class="wide ${cls}" data-act="${act}" ${data}>${label}</button>`;
 const G = (n) => `${Number(n).toLocaleString('en-US')}G`;
-export const available = () => !!(S.data() || S.trip());
+const offered = () => !!S.data() && on('abyss');
+export const available = () => !!(offered() || S.trip());
 export const running = () => !!S.trip();
 
 // ---------- the start ----------
@@ -39,7 +41,7 @@ function plan() {
 }
 export function startCard() {
   const d = S.data();
-  if (!d) return '';
+  if (!offered()) return '';
   const all = B.builtPcs();
   const o = plan();
   return `<section class="card" id="sh-start"><h3>Random Shallow Abyss</h3>

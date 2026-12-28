@@ -86,8 +86,8 @@ export const chooseField = (b) => {
   return speciesField(b, r) + (r?.choose ? `<section class="card"><h3>${esc(r.choose.name)}</h3><label>Choose one, for good<select data-swb="choice">${option('', 'Choose…', !b.choice)}${r.choose.options.map((o) => option(o, o, b.choice === o)).join('')}</select></label>${b.choice ? kindText(r, b.choice) : ''}</section>` : '') + bornCard(b, true);
 };
 /** The rare species of a race (Arcane Relic p. 34). */
-const speciesField = (b, r) => (r?.species ? `<section class="card"><h3>Species</h3>
-  <label>Most ${esc(r.name)} characters are of the common one<select data-swb="species">${option('', `Common ${r.name}`, !b.species)}${Object.keys(r.species).map((n) => option(n, n, b.species === n)).join('')}</select></label>
+const speciesField = (b, r) => (r?.species && B.speciesList(r, b).length ? `<section class="card"><h3>Species</h3>
+  <label>Most ${esc(r.name)} characters are of the common one<select data-swb="species">${option('', `Common ${r.name}`, !b.species)}${B.speciesList(r, b).map((n) => option(n, n, b.species === n)).join('')}</select></label>
   ${b.species ? speciesText(r, b.species) : ''}</section>` : '');
 /** Everything a rare species changes. */
 export const speciesText = (r, name) => {

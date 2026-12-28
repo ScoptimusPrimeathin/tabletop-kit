@@ -28,6 +28,8 @@ import { comparePage } from './swplan.js';
 import { arcaneBar, arcaneBody, arcaneTables } from './swarcane.js';
 import { star } from './swfavs.js';
 import { CLS as ARCANIST } from '../swarcane.js';
+import { shown } from '../swbooks.js';
+import { offHint } from './swbooks.js';
 
 const PAGE = 50; // rows shown before "Show more"
 const para = (s) => esc(s).replace(/\n/g, '<br>');
@@ -45,6 +47,7 @@ export function render() {
   const s = lib();
   if (s.q !== (ui.drafts.libQ || '')) { s.q = ui.drafts.libQ || ''; s.shown = PAGE; }
   if (s.page) return s.page.type === 'compare' ? comparePage(backBar('Compare classes')) : (s.page.type === 'class' ? classPage : racePage)(s.page.id);
+  if (!L.sections().some(([id]) => id === s.sec)) s.sec = 'classes'; // its book was switched off
   const q = ui.drafts.libQ || '';
   const isList = q || !['classes', 'races'].includes(s.sec);
   return `${ui.results.swordworld && isList ? resultCard(ui.results.swordworld) : ''}
@@ -53,7 +56,7 @@ export function render() {
     <div class="chip-row">${L.sections().map(([id, label]) => `<button class="chip ${id === s.sec ? 'primary' : ''}" data-act="libSec" data-id="${id}">${label}</button>`).join('')}</div>
     ${L.library() ? '' : '<p class="warn small">Import your private Sword World file again to add spells, techniques, songs, evocations and stunts.</p><button class="wide" data-act="importData">Import file</button>'}
   </section>
-  ${isList ? list(s, q) : s.sec === 'classes' ? classes() : races()}`;
+  ${isList ? list(s, q) : s.sec === 'classes' ? classes() : races()}${offHint()}`;
 }
 
 // ---------- classes and races ----------
@@ -63,12 +66,12 @@ const typeOf = (c) => TYPES.find(([k]) => k === c.kind) || TYPES[2];
 
 function classes() {
   return `<button class="wide" data-act="libPage" data-type="compare" data-id="">⚖️ Compare up to three classes</button>` + TYPES.map((t) => {
-    const of = B.book().classes.filter((c) => typeOf(c) === t);
+    const of = B.classList().filter((c) => typeOf(c) === t);
     return of.length ? `<section class="card"><h3>${t[1]} classes</h3>${of.map((c) => card('class', c.name, c.name, firstLine(c.text))).join('')}</section>` : '';
   }).join('');
 }
 const firstLine = (t) => { const m = /^.{20,}?[.!](?=\s|$)/s.exec(t || ''); return m ? m[0] : t || ''; };
-const races = () => `<section class="card"><h3>Races</h3>${B.book().races.map((r) => card('race', r.id, r.name, firstLine(r.text))).join('')}</section>`;
+const races = () => `<section class="card"><h3>Races</h3>${B.raceList().map((r) => card('race', r.id, r.name, firstLine(r.text))).join('')}</section>`;
 const backBar = (name) => `<div class="row spread"><button class="chip" data-act="libBack">‹ Back</button><h2 class="swl-title">${esc(name)}</h2></div>`;
 
 function classPage(name) {
@@ -84,7 +87,7 @@ function classPage(name) {
     c.bonus && ['Extra feat', `One of ${c.bonus.feats.map((id) => B.featById(id)?.name).filter(Boolean).join(', ')}`],
     c.needs && ['Needs', c.needs],
     c.learn && ['Learns', `${c.learn.perLevel} ${c.learn.what.toLowerCase()} per level`],
-    B.book().races.some((r) => r.restricted?.includes(name)) && ['Not for', B.book().races.filter((r) => r.restricted?.includes(name)).map((r) => r.name).join(', ')],
+    B.raceList().some((r) => r.restricted?.includes(name)) && ['Not for', B.raceList().filter((r) => r.restricted?.includes(name)).map((r) => r.name).join(', ')],
   ].filter(Boolean);
   return `${ui.results.swordworld ? resultCard(ui.results.swordworld) : ''}<section class="card">${backBar(name)}
     <p>${para(c.text)}</p>${factList(facts)}<p class="muted small">${esc(c.src)}</p></section>
@@ -119,13 +122,13 @@ function racePage(id) {
   const r = B.raceById(id);
   const names = r.languages.map((l) => `${l.name}${l.speak && l.write ? '' : l.speak ? ' (spoken)' : ' (written)'}`);
   return `<section class="card">${backBar(r.name)}<p>${para(r.text)}</p>
-    ${factList([['Languages', names.join(', ')], r.restricted?.length && ["Can't learn", r.restricted.join(', ')], r.soulscars && ['Soulscars', r.soulscars], r.weak && ['Weak Point', r.weak], r.cap && ['Highest class level', r.cap], ['Starting dice', B.ABILITIES.map(([, name], i) => `${name} ${r.dice['ABCDEF'[i]]}`).join(', ')]].filter(Boolean))}
+    ${factList([['Languages', names.join(', ')], B.cantLearn(r).length && ["Can't learn", B.cantLearn(r).join(', ')], r.soulscars && ['Soulscars', r.soulscars], r.weak && ['Weak Point', r.weak], r.cap && ['Highest class level', r.cap], ['Starting dice', B.ABILITIES.map(([, name], i) => `${name} ${r.dice['ABCDEF'[i]]}`).join(', ')]].filter(Boolean))}
     <p class="muted small">${esc(r.src)}</p></section>
   <section class="card"><h3>Abilities</h3>${r.abilities.map((a) => `<p class="small"><b>${esc(a.name)}</b><br>${para(a.text)}</p>`).join('')}
     ${(r.enhanced || []).map((a) => `<p class="small"><b>From level ${a.level}: ${esc(a.name)}</b><br>${para(a.text)}</p>`).join('')}${kindText(r)}</section>
-  ${Object.keys(r.species || {}).length ? `<section class="card"><h3>Rare species</h3>${Object.keys(r.species).map((n) => `<details class="ref"><summary><b>${esc(n)}</b></summary>${speciesText(r, n)}</details>`).join('')}</section>` : ''}
+  ${B.speciesList(r).length ? `<section class="card"><h3>Rare species</h3>${B.speciesList(r).map((n) => `<details class="ref"><summary><b>${esc(n)}</b></summary>${speciesText(r, n)}</details>`).join('')}</section>` : ''}
   <section class="card"><h3>Backgrounds</h3><table class="swl-table"><tr><th>Name</th><th>Classes</th><th>Base</th><th>XP</th></tr>
-    ${r.backgrounds.map((b) => `<tr><td>${esc(b.name)}${b.species ? ' <span class="muted small">rare species</span>' : ''}</td><td>${esc(b.missing ? `${b.missing} (book not added)` : b.classes.map((x) => x.join(' + ') || 'none').join(' or '))}</td><td>${esc(b.base.join(' / '))}</td><td>${N(b.xp)}</td></tr>`).join('')}</table>
+    ${r.backgrounds.filter(shown).map((b) => `<tr><td>${esc(b.name)}${b.species ? ' <span class="muted small">rare species</span>' : ''}</td><td>${esc(b.missing ? `${b.missing} (book not added)` : (B.bgOptions(b).length ? B.bgOptions(b).map((i) => b.classes[i]) : b.classes).map((x) => x.join(' + ') || 'none').join(' or '))}</td><td>${esc(b.base.join(' / '))}</td><td>${N(b.xp)}</td></tr>`).join('')}</table>
     <p class="muted small">Base is Skill, Body and Mind.</p></section>`;
 }
 const factList = (facts) => `<dl class="swl-facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
@@ -147,8 +150,8 @@ function list(s, q) {
   const found = L.search(f);
   const words = L.fold(q).trim();
   const pages = sec || !words ? [] : [
-    ...B.book().classes.filter((c) => L.fold(c.name).includes(words)).map((c) => card('class', c.name, c.name, 'Class')),
-    ...B.book().races.filter((r) => L.fold(r.name).includes(words)).map((r) => card('race', r.id, r.name, 'Race'))];
+    ...B.classList().filter((c) => L.fold(c.name).includes(words)).map((c) => card('class', c.name, c.name, 'Class')),
+    ...B.raceList().filter((r) => L.fold(r.name).includes(words)).map((r) => card('race', r.id, r.name, 'Race'))];
   const select = (key, label, options, all, first = '') => `<label>${label}<select data-draft="${key}" data-rerender><option value="">${all}</option>${first}${options.map((o) => `<option ${ui.drafts[key] === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
   const level = (key, label) => `<label>${label}<input type="number" inputmode="numeric" min="1" max="15" data-draft="${key}" data-rerender value="${esc(ui.drafts[key] || '')}"></label>`;
   const filters = [cls.length > 1 && select('libCls', sec === 'uniques' ? 'Race' : 'Class', cls, 'All'), groups.length > 1 && select('libGroup', { spells: 'God or element', arcane: 'Rank', items: 'Category', mounts: 'Type', people: 'Race', work: 'Where', traps: 'Where', infusions: 'Who can learn it', tactics: 'Type', schools: 'Where', abyss: 'Type', secrets: 'School' }[sec] || 'Kind', groups, 'All', god && `<option value="${L.MINE}" ${f.group === L.MINE ? 'selected' : ''}>What ${esc(SW.pc().name)} can use</option>`),

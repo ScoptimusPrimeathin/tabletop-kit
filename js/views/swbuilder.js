@@ -34,6 +34,8 @@ import * as A from '../swabyss.js';
 import { arcaneCard } from './swarcane.js';
 import { CLS as ARCANIST } from '../swarcane.js';
 import * as S from '../swschools.js';
+import { on, shown } from '../swbooks.js';
+import { offHint } from './swbooks.js';
 import { schoolCard, bonusRow, vagrantBox, flexToggle, schoolActions } from './swschools.js';
 
 import { waiting } from '../swloot.js';
@@ -122,15 +124,15 @@ function raceStep(c, b) {
   </section>
   ${chooseField(b)}
   <section class="card"><h3>Race</h3>
-    ${B.book().races.map((r) => `<details class="ref" ${b.race === r.id ? 'open' : ''}><summary>${b.race === r.id ? '✓ ' : ''}<b>${esc(r.name)}</b>
+    ${offHint()}${B.raceList(b).map((r) => `<details class="ref" ${b.race === r.id ? 'open' : ''}><summary>${b.race === r.id ? '✓ ' : ''}<b>${esc(r.name)}</b>
       <span class="muted small">${esc(r.abilities.map((a) => a.name).join(', '))}</span></summary>
       <p class="small">${para(r.text)}</p>
       ${r.abilities.map((a) => `<p class="small"><b>${esc(a.name)}</b><br>${para(a.text)}</p>`).join('')}
       ${(r.enhanced || []).map((a) => `<p class="small muted"><b>From level ${a.level}: ${esc(a.name)}</b><br>${para(a.text)}</p>`).join('')}
       ${kindText(r)}
-      ${Object.keys(r.species || {}).length ? `<p class="small">Rare species: ${esc(Object.keys(r.species).join(', '))}. Choose one after choosing the race.</p>` : ''}
+      ${B.speciesList(r, b).length ? `<p class="small">Rare species: ${esc(B.speciesList(r, b).join(', '))}. Choose one after choosing the race.</p>` : ''}
       <p class="small">Languages: ${esc(r.languages.map((l) => `${l.name}${l.speak && l.write ? '' : l.speak ? ' (spoken)' : ' (written)'}`).join(', '))}
-        ${r.restricted?.length ? `<br>Can't learn: ${esc(r.restricted.join(', '))}` : ''}
+        ${B.cantLearn(r).length ? `<br>Can't learn: ${esc(B.cantLearn(r).join(', '))}` : ''}
         ${r.soulscars ? `<br>Soulscars: ${r.soulscars}` : ''}${r.cap ? `<br>Classes stop at level ${r.cap}` : ''}
         <br>Dice: ${B.ABILITIES.map(([, name], i) => `${name} ${esc(r.dice['ABCDEF'[i]])}`).join(', ')}
         <br><span class="muted">${esc(r.src)}</span></p>
@@ -145,17 +147,19 @@ function bgStep(c, b) {
   const r = B.raceOf(b);
   if (!r) return needFirst('race', 'Choose a race first.');
   // Each book has its own table of rolls, so group them by page. A rare species has one more.
-  const groups = [...new Set(r.backgrounds.filter((x) => !x.species || b.species || b.free).map((x) => x.src))];
+  const groups = [...new Set(r.backgrounds.filter((x) => (!x.species || b.species || b.free) && shown(x)).map((x) => x.src))];
   const cur = b.bg && r.backgrounds[b.bg.i];
+  // Which starting classes are on offer; one already chosen stays in the menu.
+  const open = (x, i) => x.classes.map((_, o) => o).filter((o) => B.bgOptions(x).includes(o) || (b.bg?.i === i && b.bg.opt === o));
   return `${cur ? `<section class="card"><h3>${esc(b.bg.name)}</h3>
-      ${cur.classes.length > 1 ? `<label>Starting class<select data-swb="opt">${cur.classes.map((o, i) => option(i, optName(o), i === b.bg.opt)).join('')}</select></label>` : `<p>Starts with: <b>${esc(optName(b.bg.classes))}</b></p>`}
+      ${open(cur, b.bg.i).length > 1 ? `<label>Starting class<select data-swb="opt">${open(cur, b.bg.i).map((i) => option(i, optName(cur.classes[i]), i === b.bg.opt)).join('')}</select></label>` : `<p>Starts with: <b>${esc(optName(b.bg.classes))}</b></p>`}
       <div class="sw-fields">${B.BASES.map((n, i) => `<label>${n}<input type="number" inputmode="numeric" data-swb="base" data-i="${i}" value="${b.bg.base[i]}"></label>`).join('')}</div>
       <p class="muted small">${b.bg.xp.toLocaleString('en-US')} XP to spend.${cur.note ? ` ${esc(cur.note)}` : ''}
       ${cur.base.some((x) => typeof x !== 'number') ? 'Its base scores are rolled; change them if you rolled real dice.' : ''}</p></section>` : ''}
   ${groups.map((src) => `<section class="card"><div class="row spread"><h3>${esc(src)}</h3><button class="chip" data-act="swbRollBg" data-src="${esc(src)}">🎲 Roll 2d</button></div>
-    ${r.backgrounds.map((x, i) => (x.src !== src ? '' : `<button class="mon-row ${b.bg?.i === i ? 'swb-on' : ''}" data-act="swbBg" data-i="${i}" ${x.missing && !b.free ? 'disabled' : ''}>
+    ${r.backgrounds.map((x, i) => (x.src !== src ? '' : `<button class="mon-row ${b.bg?.i === i ? 'swb-on' : ''}" data-act="swbBg" data-i="${i}" ${B.bgBlock(x, b) ? 'disabled' : ''}>
       <span class="mon-level">${x.roll ? (x.roll[0] === x.roll[1] ? x.roll[0] : `${x.roll[0]}–${x.roll[1]}`) : '·'}</span>
-      <span class="grow"><b>${b.bg?.i === i ? '✓ ' : ''}${esc(x.name)}</b> <span class="muted small">${esc(x.classes.length ? x.classes.map(optName).join(' or ') : x.missing ? `${x.missing}, from a book you haven't added` : 'No starting class')}</span><br>
+      <span class="grow"><b>${b.bg?.i === i ? '✓ ' : ''}${esc(x.name)}</b> <span class="muted small">${esc(B.bgBlock(x, b) || (open(x, i).length ? open(x, i).map((o) => optName(x.classes[o])).join(' or ') : x.classes.length ? x.classes.map(optName).join(' or ') : x.missing || 'No starting class'))}</span><br>
       <span class="muted small">Skill ${x.base[0]} · Body ${x.base[1]} · Mind ${x.base[2]} · ${x.xp.toLocaleString('en-US')} XP</span></span></button>`)).join('')}</section>`).join('')}`;
 }
 const needFirst = (step, text) => `<section class="card"><p>${text}</p><button class="wide" data-act="swbStep" data-id="${step}">Go there</button></section>`;
@@ -180,7 +184,7 @@ function scoreStep(c, b, d) {
       <button class="grow" data-act="swbTypeSet">${b.set == null ? 'Type my own dice' : 'Change these dice'}</button></div>
     ${b.sets.length ? '<button class="chip" data-act="swbClearSets">Start the rolls over</button>' : ''}
   </section>`;
-  const start = b.buy ? buyCard(b, r) : sets + (extras()?.pointBuy ? `<section class="card"><details class="help"><summary>Buy scores with points instead (optional rule)</summary><p class="small">No dice: choose each result yourself. High ones cost points and low ones give points back. The total must be 0 or less.</p><button class="wide" data-act="swbBuyOn">Buy with points</button></details></section>` : '');
+  const start = b.buy ? buyCard(b, r) : sets + (extras()?.pointBuy && on('treasury') ? `<section class="card"><details class="help"><summary>Buy scores with points instead (optional rule)</summary><p class="small">No dice: choose each result yourself. High ones cost points and low ones give points back. The total must be 0 or less.</p><button class="wide" data-act="swbBuyOn">Buy with points</button></details></section>` : '');
   return `${played ? '' : start}
   ${allowed || grown ? `<section class="card"><h3>Growth: ${grown} of ${allowed}</h3>
     <p class="muted small">Each growth rolls 2d. Pick one of the two abilities the dice name, and it goes up by 1.</p>
@@ -219,7 +223,7 @@ function classStep(c, b, d) {
   if (!b.bg) return needFirst('background', 'Choose a background first.');
   const x = B.xp(b);
   return `<section class="card"><div class="row spread"><span>XP left: <b class="${x.left < 0 ? 'warn' : ''}">${x.left.toLocaleString('en-US')}</b> of ${x.pool.toLocaleString('en-US')}</span><span>Adventurer level: <b>${d.level}</b></span></div></section>
-  ${CLASS_KINDS.map(([kind, label]) => `<section class="card"><h3>${label}</h3>${B.book().classes.filter((k) => k.kind === kind).map((k) => {
+  ${CLASS_KINDS.map(([kind, label]) => `<section class="card"><h3>${label}</h3>${B.classList(b).filter((k) => k.kind === kind).map((k) => {
     const lv = b.classes[k.name] || 0;
     const why = B.classBlock(b, k.name);
     const free = b.bg.classes.includes(k.name);
@@ -227,7 +231,7 @@ function classStep(c, b, d) {
       <p class="small">${para(k.text)}</p><p class="muted small">${esc(k.src)}</p></details></span>
       <button class="round" data-act="swbClass" data-i="${esc(k.name)}" data-d="-1" aria-label="${esc(k.name)}: level down" ${lv > B.classFloor(b, k.name) ? '' : 'disabled'}>−</button><span class="cval">${lv || '–'}</span>
       <button class="round" data-act="swbClass" data-i="${esc(k.name)}" data-d="1" aria-label="${esc(k.name)}: level up" ${why ? 'disabled' : ''}>＋</button></div>`;
-  }).join('')}</section>`).join('')}`;
+  }).join('')}</section>`).join('')}${offHint()}`;
 }
 
 // ---------- 5. feats and languages ----------
@@ -286,7 +290,7 @@ export function pickFeat(b, slot, take) {
   const draw = () => {
     const q = el.querySelector('#swb-q').value.trim().toLowerCase();
     const all = el.querySelector('#swb-all').checked;
-    const list = B.book().feats.filter((f) => !f.auto && (!q || `${f.name} ${f.sum}`.toLowerCase().includes(q))).map((f) => {
+    const list = B.featList(b).filter((f) => !f.auto && (!q || `${f.name} ${f.sum}`.toLowerCase().includes(q))).map((f) => {
       const guild = B.vagrantBlock(b, f, slot.choice?.id === f.id ? slot.choice : null);
       const picks = B.featChoices(b, f).map((p) => [p, B.featProblems(b, f, slot.level, slot.before, p)]);
       const why = f.pick ? (picks.some(([, w]) => !w.length) ? [] : picks[0][1]) : [...guild, ...B.featProblems(b, f, slot.level, slot.before)];
@@ -296,6 +300,7 @@ export function pickFeat(b, slot, take) {
       ${featBody(f)}
       ${why.length && !b.free ? '' : f.pick ? `<div class="chip-row">${picks.map(([p, w]) => `<button class="chip" data-take="${esc(f.id)}" data-pick="${esc(p)}" ${w.length && !b.free ? 'disabled' : ''}>${esc(p)}</button>`).join('')}</div>`
         : `<button class="primary wide" data-take="${esc(f.id)}">Take ${esc(f.name)}</button>`}</details>`).join('') || '<p class="muted">Nothing matches.</p>';
+    el.querySelector('#swb-list').innerHTML += offHint(true);
   };
   draw();
   el.addEventListener('input', draw);
@@ -385,18 +390,20 @@ function openShop() {
     const m = B.money(b);
     const left = m.left;
     $('#swb-money').innerHTML = `Money left: <b class="${left < 0 ? 'warn' : ''}">${G(left)}</b>`;
-    const inKind = B.book().gear.filter((g) => !g.natural && g.kind === f.kind);
+    const stock = B.book().gear.filter((g) => !g.natural && shown(g));
+    const inKind = stock.filter((g) => g.kind === f.kind);
     const groups = [...new Set(inKind.flatMap(groupOf))];
     if (!groups.includes(f.group)) f.group = '';
     $('#swb-group').innerHTML = option('', 'All', !f.group) + groups.map((g) => option(g, g, f.group === g)).join('');
     // A search looks through everything; the menus only narrow browsing.
-    const found = (q ? B.book().gear.filter((g) => !g.natural && g.name.toLowerCase().includes(q)) : inKind.filter((g) => !f.group || groupOf(g).includes(f.group)))
+    const found = (q ? stock.filter((g) => g.name.toLowerCase().includes(q)) : inKind.filter((g) => !f.group || groupOf(g).includes(f.group)))
       .map((g) => ({ g, no: S.gearBlock(b, g), why: B.equipProblems(b, { id: g.id }, d) }))
       .map((x) => ({ ...x, why: x.no ? [x.no, ...x.why] : x.why }))
       .filter(({ g, why }) => !f.fits || (!why.length && (g.price || 0) <= left && (g.rep || 0) <= m.repLeft));
     $('#swb-list').innerHTML = found.slice(0, limit).map(({ g, no, why }) => `<details class="ref"><summary><span class="row spread swb-buy"><span><b>${esc(g.name)}</b> <span class="small">${esc(priceOf(g))}</span></span><button class="chip primary" data-buy="${esc(g.id)}" aria-label="Buy ${esc(g.name)}" ${no ? 'disabled' : ''}>Buy</button></span>
         <span class="muted small">${esc(itemLine(g) || g.note || '')}</span>${why.length ? `<br><span class="warn small">${esc(why.join('; '))}</span>` : ''}</summary>${itemBody(g)}</details>`).join('')
       + (found.length > limit ? `<button class="wide" data-more>Show more (${found.length - limit})</button>` : '') || '<p class="muted">Nothing matches. Turn off "Only what I can use and afford" to see everything.</p>';
+    if (found.length <= limit) $('#swb-list').innerHTML += offHint(true);
   };
   draw();
   const refilter = () => { f.kind = $('#swb-kind').value; f.group = $('#swb-group').value; f.fits = $('#swb-fits').checked; limit = SHOP_PAGE; draw(); };
@@ -459,10 +466,10 @@ function finishStep(c, b, d) {
     ${aboutLines(who(c)) || '<p class="muted small">Face, body, noticeable features, personality, how they talk, and hooks. Roll it all, keep what you like and change the rest. It never changes any numbers.</p>'}
     <button class="wide" data-act="swbPerson">${hasAbout(who(c)) ? '✎ Edit or reroll' : '🎲 Generate'}</button></section>
   <section class="card"><h3>About ${esc(c.name)}</h3>
-    ${ST.tables() ? `<div class="chip-row"><button class="chip" data-act="styNames">🎲 Name ideas</button><button class="chip" data-act="styPersonality">🎲 Creeds and pride</button><button class="chip" data-act="styBond">🎲 Tie to another character</button><button class="chip" data-act="styFaith">🎲 Faith</button></div>` : ''}
+    ${ST.offered() ? `<div class="chip-row"><button class="chip" data-act="styNames">🎲 Name ideas</button><button class="chip" data-act="styPersonality">🎲 Creeds and pride</button><button class="chip" data-act="styBond">🎲 Tie to another character</button><button class="chip" data-act="styFaith">🎲 Faith</button></div>` : ''}
     <div class="sw-fields">${INFO.map(([k, l]) => `<label>${l}<input type="text" data-swb="info" data-key="${k}" value="${esc(b.info[k] || '')}"></label>`).join('')}</div>
     <label>${hasAbout(who(c)) ? 'More about looks' : 'Looks'}<textarea rows="2" data-swb="info" data-key="looks">${esc(b.info.looks || '')}</textarea></label>
-    ${ST.tables() ? PERSONALITY.map(([k, l]) => `<label>${l}<textarea rows="2" data-swb="info" data-key="${k}">${esc(k === 'creed' ? ST.creedText(b.info.creed) : b.info[k] || '')}</textarea></label>${k === 'creed' ? '<p class="muted small">Two principles: one they live by helps them decide, and one they reject is something they avoid or fight. The words in parentheses are other choices, so keep the one that fits. Roleplay only.</p>' : ''}`).join('') : ''}
+    ${ST.offered() || PERSONALITY.some(([k]) => b.info[k]) ? PERSONALITY.map(([k, l]) => `<label>${l}<textarea rows="2" data-swb="info" data-key="${k}">${esc(k === 'creed' ? ST.creedText(b.info.creed) : b.info[k] || '')}</textarea></label>${k === 'creed' ? '<p class="muted small">Two principles: one they live by helps them decide, and one they reject is something they avoid or fight. The words in parentheses are other choices, so keep the one that fits. Roleplay only.</p>' : ''}`).join('') : ''}
     <label>Story<textarea rows="4" data-swb="info" data-key="story">${esc(b.info.story || '')}</textarea></label></section>`;
 }
 
@@ -558,14 +565,14 @@ function openLearn(cls) {
     el.querySelector('#swb-learn-n').innerHTML = `Chosen: <b>${have.length}</b> of ${B.learnCount(cls, B.derive(b))}`;
     const open = new Set([...box.querySelectorAll('details[open]')].map((x) => x.dataset.id));
     if (cls === 'Heritor') {
-      const mine = L.search({ cls, max: level }).filter((r) => b.free || !r.of.race || r.of.race === b.race);
+      const mine = L.search({ cls, max: level, keep: known }).filter((r) => b.free || !r.of.race || r.of.race === b.race);
       box.innerHTML = (F.formOf(b)?.parts ? '' : '<p class="warn small">Infusions only help Diablos, Drakes, Basilisks and Scissorscorpions.</p>') + mine.map((r) => {
         const p = infusionPick(b, r, have);
         return `<details class="ref" data-id="${esc(r.id)}" ${open.has(r.id) ? 'open' : ''}><summary><span class="row spread swb-buy"><span><b>${esc(r.name)}</b> <span class="muted small">level ${r.lvl}</span></span>${p.many ? '' : p.chips}</span><span class="small">${esc(r.sum || '')}</span>${p.why ? `<br><span class="warn small">${esc(p.why)}</span>` : ''}${p.many ? `<span class="chip-row">${p.chips}</span>` : ''}</summary>${entryBody(r.of)}</details>`;
       }).join('');
       return;
     }
-    box.innerHTML = L.search({ cls, max: level }).filter((r) => r.sec !== 'mounts').map((r) => `<details class="ref" data-id="${esc(r.id)}" ${open.has(r.id) ? 'open' : ''}><summary><span class="row spread swb-buy"><span><b>${esc(L.mark(r.of))}${esc(r.name)}</b> <span class="muted small">level ${r.lvl}</span></span><button class="chip ${known.has(r.id) ? 'primary' : ''}" data-learn="${esc(r.id)}">${known.has(r.id) ? '✓ Learned' : 'Learn'}</button></span><span class="small">${esc(r.sum || '')}</span>${needs(r.of)}</summary>${entryBody(r.of)}</details>`).join('') || '<p class="muted">Nothing at this level.</p>';
+    box.innerHTML = L.search({ cls, max: level, keep: known }).filter((r) => r.sec !== 'mounts').map((r) => `<details class="ref" data-id="${esc(r.id)}" ${open.has(r.id) ? 'open' : ''}><summary><span class="row spread swb-buy"><span><b>${esc(L.mark(r.of))}${esc(r.name)}</b> <span class="muted small">level ${r.lvl}</span></span><button class="chip ${known.has(r.id) ? 'primary' : ''}" data-learn="${esc(r.id)}">${known.has(r.id) ? '✓ Learned' : 'Learn'}</button></span><span class="small">${esc(r.sum || '')}</span>${needs(r.of)}</summary>${entryBody(r.of)}</details>`).join('') || '<p class="muted">Nothing at this level.</p>';
   };
   draw();
   el.addEventListener('click', (e) => {
@@ -704,7 +711,8 @@ export const actions = {
     const list = B.raceById(b.race).backgrounds;
     const i = list.findIndex((x) => x.src === el.dataset.src && x.roll && n >= x.roll[0] && n <= x.roll[1]);
     if (i < 0) { toast(`Rolled ${n}`); return; }
-    if (list[i].missing && !b.free) { toast(`Rolled ${n}: ${list[i].name} needs the ${list[i].missing} class. Roll again.`); return; }
+    const why = B.bgBlock(list[i], b);
+    if (why) { toast(`Rolled ${n}: ${list[i].name} needs ${why}. Roll again.`); return; }
     B.pickBackground(b, i);
     toast(`Rolled ${n}: ${list[i].name}`);
     goTop();
