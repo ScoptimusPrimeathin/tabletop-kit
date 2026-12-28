@@ -69,7 +69,7 @@ function page(m) {
   const stats = M.statsKnown(m);
   const last = ui.monRoll?.id === m.id ? ui.monRoll : null;
   return `
-  <div class="row spread"><button data-act="closeMonster">← ${{ quest: 'Quest', fight: 'Fight' }[ui.monFrom] || 'Monsters'}</button>
+  <div class="row spread"><button data-act="closeMonster">← ${{ quest: 'Quest', fight: 'Fight', job: 'Job' }[ui.monFrom] || 'Monsters'}</button>
     ${stats ? `<span><button class="chip" data-act="editMonster" data-id="${esc(m.id)}">Edit</button>
       <button class="chip" data-act="copyMonster" data-id="${esc(m.id)}">Copy and change</button></span>` : ''}</div>
   <section class="card">
@@ -137,7 +137,8 @@ export const actions = {
   openMonster: (el) => { ui.monFrom = null; ui.monId = el.dataset.id; ui.monScroll = document.getElementById('main').scrollTop; ui.monRoll = null; top(); emit(); },
   closeMonster: () => {
     ui.monId = null;
-    if (ui.monFrom) { ui.swTab = ui.monFrom; ui.monFrom = null; }
+    if (ui.monFrom === 'job') { ui.tab = 'jobs'; ui.swTab = 'rolls'; ui.monFrom = null; }
+    else if (ui.monFrom) { ui.swTab = ui.monFrom; ui.monFrom = null; }
     emit();
     // Back to where you were in the list, once it has been drawn.
     requestAnimationFrame(() => { document.getElementById('main').scrollTop = ui.monScroll || 0; });

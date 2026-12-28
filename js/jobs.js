@@ -7,7 +7,8 @@
 //
 //   Global   : the lists it rolls from, in Tables → General/Job Board
 //              (data/jobs.js; added when a campaign first uses the board)
-//   Campaign : state.jobs = { on, board: [notice], list: [job], loose: [end] }
+//   Campaign : state.jobs = { on, board: [notice], list: [job], loose: [end],
+//                             arcs: [arc] }
 //     notice = { id, title, client, why, where, offer, catch, link }
 //       client = { npc: id | '', name, role } (name and role in case the
 //                card is gone) · link = the loose end it follows from
@@ -19,6 +20,9 @@
 //       entry  = its line in the log
 //     end    = { id, text, kind, job, client, where, faction, next }
 //       kind   = the column of Linked Jobs it leads to · next = the job it became
+//     arc    = { id, jobs: [job id], who: { type: 'npc' | 'faction', id, name },
+//                say: '' | 'yes' | 'no' }   who is behind linked jobs, once you say yes
+//     Sword World adds a few fields of its own, see jobsw.js.
 //
 // An NPC's own motivation (UNE, or "Wants now" from the generator) is the
 // reason for the job they post. Nothing here rolls UNE or changes Mythic's chaos.
@@ -33,6 +37,7 @@ import { randomName } from './names.js';
 import { addLog, updateEntry } from './log.js';
 import { read } from './people.js';
 import { getNpc, newNpc, addNpc, addToMythic, inMythic } from './npcs.js';
+import * as SWJ from './jobsw.js';
 import { ensureMythicLists, getList, addListItem, removeListItem, meaningOptions, rollMeaning } from './mythic.js';
 
 export const BOARD_SIZE = 5;
@@ -92,8 +97,9 @@ export function posters() {
 }
 const foes = () => state.npcs.filter((n) => !n.archived && !n.party && n.attitude < 0);
 
-function rollCatch() {
-  const foe = foes().length && rollDie(3) === 1 ? pick(foes()) : null;
+/** behind: who is behind the jobs this one follows from. They are part of every other catch. */
+function rollCatch(behind = '') {
+  const foe = behind ? rollDie(2) === 1 && { name: behind } : foes().length && rollDie(3) === 1 && pick(foes());
   return foe ? fill(roll('job-foes'), { foe: foe.name }) : roll('job-catches');
 }
 
@@ -107,7 +113,7 @@ export function makeNotice({ client = null, end = null } = {}) {
     if (end.kind === 'Place') where = end.where;
   } else title = roll('job-kinds', pick(columns('job-kinds')));
   who ??= stranger();
-  return { id: uid(), title, client: who, why: reasonFor(who), where, offer: roll('job-offers'), catch: rollCatch(), link: end?.id || '' };
+  return { id: uid(), title, client: who, why: reasonFor(who), where, offer: roll('job-offers'), catch: rollCatch(end && mastermind(end)), link: end?.id || '' };
 }
 
 /** Like makeNotice, but not a job that is on the board already. */
@@ -129,6 +135,7 @@ export function rollBoard() {
     if (rollDie(4) === 1) continue;
     board.push(fresh({ client: asClient(known.splice(rollDie(known.length) - 1, 1)[0]) }, board));
   }
+  board.push(...SWJ.extraNotices(makeNotice).slice(0, BOARD_SIZE - board.length));
   while (board.length < BOARD_SIZE) board.push(fresh({}, board));
   // In any order, so the linked one isn't always on top.
   data().board = board.map((n) => [rollDie(10000), n]).sort((a, b) => a[0] - b[0]).map(([, n]) => n);
@@ -281,6 +288,7 @@ export function finish(j, outcome, end = null, closeThread = true) {
   }
   if (closeThread && j.thread) { removeListItem('mythic-threads', j.thread); j.thread = ''; }
   const story = j.loose ? `Loose end: ${looseById(j.loose).text}` : '';
+  offerArc(j);
   addLog('job', `Job ${outcome.toLowerCase()}: ${j.title}`, story, story);
   store();
 }
@@ -314,3 +322,47 @@ export function removeJob(j) {
 
 /** The jobs before and after this one: { from, to } (either can be null). */
 export const chain = (j) => ({ from: jobById(looseById(j.link)?.job), to: jobById(looseById(j.loose)?.next) });
+
+// ---------------------------------------------------------------
+// Someone behind it all
+// ---------------------------------------------------------------
+const arcs = () => (data().arcs ??= []);
+/** This job and every job linked to it, oldest first. */
+export function chainOf(j) {
+  const out = [j];
+  for (let x = chain(j).from; x && !out.includes(x); x = chain(x).from) out.unshift(x);
+  for (let x = chain(j).to; x && !out.includes(x); x = chain(x).to) out.push(x);
+  return out;
+}
+export const arcOf = (j) => { const ids = chainOf(j).map((x) => x.id); return arcs().find((a) => a.jobs.some((id) => ids.includes(id))) || null; };
+const cardOf = (who) => (who.type === 'npc' ? getNpc(who.id) : state.factions.find((f) => f.id === who.id));
+/** Today's name, or the last one we knew when the card is gone. */
+export const nameBehind = (a) => cardOf(a.who)?.name || a.who.name;
+export const jobsBehind = (a) => a.jobs.map(jobById).filter(Boolean);
+/** Offers you haven't answered. */
+export const openArcs = () => arcs().filter((a) => !a.say && jobsBehind(a).length > 1);
+
+/** An NPC or faction you already have. Whoever dislikes you is twice as likely. */
+function suspect(not = '') {
+  const all = [...state.npcs.filter((n) => !n.archived && !n.party).map((x) => ['npc', x]), ...state.factions.map((x) => ['faction', x])]
+    .flatMap(([type, x]) => Array(x.attitude < 0 ? 2 : 1).fill({ type, id: x.id, name: x.name }));
+  const others = all.filter((x) => x.id !== not);
+  return others.length ? pick(others) : all[0] || null;
+}
+/** Two linked jobs are done: suggest someone behind them, once. */
+function offerArc(j) {
+  const jobs = chainOf(j).filter((x) => x.done).map((x) => x.id);
+  const who = jobs.length > 1 && !arcOf(j) && suspect();
+  if (who) arcs().push({ id: uid(), jobs, who, say: '' });
+}
+export const arcById = (id) => arcs().find((a) => a.id === id) || null;
+export function rerollArc(a) { a.who = suspect(a.who.id) || a.who; store(); }
+export function answerArc(a, say) {
+  a.say = say;
+  if (say === 'yes') addLog('job', `Behind it all: ${nameBehind(a)}`, jobsBehind(a).map((j) => j.title).join('\n'));
+  store();
+}
+function mastermind(end) {
+  const j = jobById(end.job), a = j && arcOf(j);
+  return a?.say === 'yes' ? nameBehind(a) : '';
+}

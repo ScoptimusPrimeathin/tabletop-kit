@@ -380,6 +380,8 @@ input[data-draft="logFind"] { margin-bottom: 8px; }
 .job-notice .chip { background: var(--panel); }
 .job-part { display: flex; align-items: center; gap: 8px; }
 .job-part > .muted, .job-part p { flex: 1; margin: 0; }
+.job-foes { border-top: 1px solid var(--line); margin: 12px 0; }
+.job-foes h4 { margin: 10px 0 4px; }
 .loose-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
 .loose-row > span { flex: 1; min-width: 0; }
 

@@ -1,5 +1,5 @@
 // =============================================================
-// swcity.js — cities, quests and ★ in Daemon's Line (v0.8.43)
+// swcity.js — cities, quests and ★ in Daemon's Line (v0.8.45)
 // -------------------------------------------------------------
 // Inns, baths, information, the temple, trains, quests, growing with ★,
 // coming back from the dead, and the list of relics. The clock, the map

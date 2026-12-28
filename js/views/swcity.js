@@ -1,5 +1,5 @@
 // =============================================================
-// views/swcity.js — Travel in Daemon's Line: a city, quests and ★ (v0.8.43)
+// views/swcity.js — Travel in Daemon's Line: a city, quests and ★ (v0.8.45)
 // -------------------------------------------------------------
 // The part of the Travel screen that a city adds, the card with quests,
 // stars and relics, and the pop-ups behind them. Rules in ../swcity.js.
