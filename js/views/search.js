@@ -17,6 +17,7 @@ import { esc, sheet, closeSheet, askConfirm, toast } from '../ui.js';
 import { openAt } from './recall.js';
 import { openLook } from './looks.js';
 import { openCampaigns } from './campaigns.js';
+import { openFolder } from './tables.js';
 import { openRow, openPage } from './swlibrary.js';
 import { actions as mythicActions } from './mythic.js';
 import { actions as monsterActions } from './swmonsters.js';
@@ -170,9 +171,7 @@ const GO = {
   reagent: (id) => apo('reagents', id),
   table: (id) => {
     if (ui.drafts.editing) { show('tables'); toast('Save or cancel the table you are editing first'); return; }
-    const open = (ui.drafts.openFolders ||= {});
-    const parts = (getTable(id)?.folder || '').split('/');
-    parts.forEach((_, i) => { open[parts.slice(0, i + 1).join('/')] = true; });
+    openFolder(getTable(id)?.folder || '');
     ui.drafts.tableSearch = '';
     show('tables');
     light(`[data-act=roll]${has('id', id)}`, '.table-row');

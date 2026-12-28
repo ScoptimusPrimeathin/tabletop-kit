@@ -25,6 +25,7 @@ export function openCampaigns() {
   const row = (x) => `<button class="wide camp-row" data-c="switch" data-id="${x.id}">
       <b>${esc(x.name)}</b> <span class="muted small">${esc(x.game || '')}</span></button>`;
 
+  const val = (id) => el.querySelector(id).value;
   const el = sheet('Campaigns', `
     ${others.length ? `<h3>Switch to</h3>${others.map(row).join('')}` : ''}
     ${archived.length ? `<details class="help"><summary>Archived (${archived.length})</summary>${archived.map(row).join('')}</details>` : ''}
@@ -57,7 +58,7 @@ export function openCampaigns() {
     <label>Log note <input type="text" id="ov-log" autocapitalize="off" value="${esc(vault().logNote)}"></label>
     <label>Overview note <input type="text" id="ov-over" autocapitalize="off" value="${esc(vault().overviewNote)}"></label>
     <p class="muted small">Folders sit at the vault root; use / for sub-folders (e.g. The World/Factions).</p>` : ''}
-    <button class="primary wide" data-c="save">Save changes</button>
+    <p class="muted small">Changes are saved as you type.</p>
     <div class="row spread">
       <button data-c="export">⇪ Export campaign</button>
       <button data-c="archive">🗄 Archive</button>
@@ -84,6 +85,21 @@ export function openCampaigns() {
       dice favourites and Mythic progress belong to each campaign.</p>
   `);
 
+  // "This campaign" is saved as you type, so closing the menu never loses anything.
+  const oldName = c.name; // stays while the box is empty
+  const saveCampaign = () => updateCampaign(c.id, {
+    name: val('#cp-name').trim() || oldName, game: val('#cp-game').trim(), notes: val('#cp-notes'),
+    overrides: { ...c.overrides, method: val('#cp-method'), variant: val('#cp-variant') },
+  });
+  const saveVault = () => updateVault({ name: val('#ov-name').trim(), npcFolder: val('#ov-npc').trim() || 'NPC', factionFolder: val('#ov-fac').trim() || 'Factions', characterFolder: val('#ov-char').trim() || 'Characters',
+    logMode: val('#ov-logmode'), logNote: val('#ov-log').trim() || 'Sessions/Session Log', overviewNote: val('#ov-over').trim() || 'Campaign Overview' });
+  const saveField = (e) => {
+    if (e.target.id.startsWith('cp-')) saveCampaign();
+    if (e.target.id.startsWith('ov-')) saveVault();
+  };
+  el.addEventListener('input', saveField);
+  el.addEventListener('change', saveField); // some menus only report this one
+
   el.querySelector('#nc-from').addEventListener('change', (e) => {
     el.querySelector('#nc-copy').style.display = e.target.value ? '' : 'none';
   });
@@ -99,22 +115,12 @@ export function openCampaigns() {
   el.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-c]');
     if (!b) return;
-    const val = (id) => el.querySelector(id).value;
     try {
       switch (b.dataset.c) {
         case 'switch':
           closeSheet();
           await switchCampaign(b.dataset.id);
           toast(`Now playing: ${activeCampaign().name}`);
-          break;
-        case 'save':
-          updateCampaign(c.id, {
-            name: val('#cp-name').trim() || c.name, game: val('#cp-game').trim(), notes: val('#cp-notes'),
-            overrides: { method: val('#cp-method'), variant: val('#cp-variant') },
-          });
-          if (obsidianOn()) updateVault({ name: val('#ov-name').trim(), npcFolder: val('#ov-npc').trim() || 'NPC', factionFolder: val('#ov-fac').trim() || 'Factions', characterFolder: val('#ov-char').trim() || 'Characters',
-            logMode: val('#ov-logmode'), logNote: val('#ov-log').trim() || 'Sessions/Session Log', overviewNote: val('#ov-over').trim() || 'Campaign Overview' });
-          closeSheet(); toast('Saved');
           break;
         case 'export': {
           const data = await exportCampaign(c.id);

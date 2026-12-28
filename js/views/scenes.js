@@ -135,8 +135,9 @@ function sendScene(s) {
   openSendPicker(toMarkdown(entries, { onlyNew: fresh.length > 0 }), () => markEntriesSent(entries));
 }
 
-/** Fix any line: what you typed, or the text of a result. The dice are not rolled again. */
-export function openLineSheet(entry) {
+/** Fix any line: what you typed, or the text of a result. The dice are not rolled again.
+ *  copy, remove: what the buttons at the top do. */
+export function openLineSheet(entry, { copy: copyLine, remove }) {
   if (!entry) return;
   // A typed line can also change its mode and speaker. A few old ones only make sense as they were typed.
   const line = entry.kind === 'note' ? lineOf(entry) : null;
@@ -146,6 +147,7 @@ export function openLineSheet(entry) {
   const people = [...players(), ...npcPeople()];
   const lost = typed && line.name && !people.some((p) => p.key === line.who); // deleted, archived, or never had a card
   const el = sheet('Edit line', `
+    <div class="row line-acts"><button class="chip" data-copy>⧉ Copy</button><button class="chip danger" data-remove>Delete this line</button></div>
     ${typed ? `<div class="row"><select id="line-mode" aria-label="Kind of line">${MODES.map(([id, name]) => `<option value="${id}" ${id === mode ? 'selected' : ''}>${name}</option>`).join('')}</select>
       <select id="line-who" aria-label="Who">
         <option value="">No name</option>
@@ -166,9 +168,11 @@ export function openLineSheet(entry) {
   });
   fit();
   ta.focus();
+  el.querySelector('[data-copy]').addEventListener('click', copyLine);
+  el.querySelector('[data-remove]').addEventListener('click', () => { closeSheet(); remove(); });
   el.querySelector('[data-save]').addEventListener('click', () => {
     const title = ta.value.trim();
-    if (!title) return toast('Use ✕ in the log to delete a line');
+    if (!title) return toast('Use Delete this line to remove it');
     const body = el.querySelector('#line-body')?.value.trim() ?? entry.body;
     const changes = { body, ...(entry.story && body !== entry.body ? { story: newStory(entry, body) } : {}) };
     // An untouched line stays exactly as it was typed.

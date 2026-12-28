@@ -523,8 +523,8 @@ function sheetPage(c) {
       ${d.magic.map((x) => tile(x.key, x.magic, x.power, 'Magic Power')).join('')}</div>
     <p class="muted small">Tap a number to see where it comes from or change it by hand.</p></section>
   <section class="card"><div class="row spread"><h3>Attacks${d.sections.length ? `: ${esc(F.formOf(b).main.name)}` : ''}</h3>${editChip('gear')}</div>
-    ${d.attacks.map((a) => `<div class="sw-weapon">${star('weapon', `s-${a.key}`, a.name, 'icon-btn fav-side')}<button class="swb-link" data-act="swbAttack" data-id="${esc(a.key)}"><b>${esc(a.name)}</b><br>
-      <span class="${a.why ? 'warn' : 'muted'} small">${a.why ? esc(a.why) : `Accuracy ${a.acc} · ${a.power == null ? 'Power from the bullet' : `Power ${a.power}`} · Crit ${a.crit == null ? '—' : a.crit + (a.critDown ? -1 : 0)} · Extra ${signed(a.extra)}${a.range ? ` · Range ${esc(a.range)}` : ''}`}</span></button>
+    ${d.attacks.map((a) => `<div class="sw-weapon"><div class="row swb-attack"><button class="swb-link" data-act="swbAttack" data-id="${esc(a.key)}"><b>${esc(a.name)}</b><br>
+      <span class="${a.why ? 'warn' : 'muted'} small">${a.why ? esc(a.why) : `Accuracy ${a.acc} · ${a.power == null ? 'Power from the bullet' : `Power ${a.power}`} · Crit ${a.crit == null ? '—' : a.crit + (a.critDown ? -1 : 0)} · Extra ${signed(a.extra)}${a.range ? ` · Range ${esc(a.range)}` : ''}`}</span></button>${star('weapon', `s-${a.key}`, a.name, 'icon-btn')}</div>
       ${a.why && !b.free ? '' : `<div class="row"><button class="grow" data-act="swbHit" data-id="${esc(a.key)}">🎯 Accuracy</button><button class="grow" data-act="swbDmg" data-id="${esc(a.key)}">💥 Damage</button></div>`}</div>`).join('') || '<p class="muted small">No weapon in use.</p>'}
     <button class="wide" data-act="swTab" data-id="rolls">⚔️ Rolls screen <span class="muted small">(target numbers, bonuses)</span></button></section>
   ${sectionCards(c, d)}

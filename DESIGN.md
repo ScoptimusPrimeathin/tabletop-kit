@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.48 (search across everything)
+**Version:** 0.8.50 (tidying up)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -867,7 +867,7 @@ Planned as 0.8.40. 0.8.42 is another release, and 0.8.43 was never used.
   and Daemon's Line: its places, events, topics, untaken quests, Combat Events and Guardian Fellows are never in the list, and a monster or item whose `src` starts with that book's name shows only once it is in the log, in someone's gear, or was identified.
 - **Switched off** games, the job board and books aren't searched. Archived NPCs are, marked as archived. Archived Sword World characters aren't.
 - **All campaigns** (off, not saved) adds what the others have of their own. `visiting()` in `js/state.js` puts a copy of another campaign in `state` for one function call that doesn't wait, then puts everything back. Going to a result there asks first.
-- The search in the Log, the library and the other screens is unchanged.
+- The library, monsters, NPCs, tables and reagents keep their own search, which filters the list on screen. The Log's own search is gone since v0.8.50.
 
 ## v0.8.49 — Apothecaria expansions per campaign
 - **Data (per campaign):** `campaign.apoBooks`, by the name of the source, like `books` for Sword World. New campaigns start with `{}` (base game only). Older campaigns have none and keep everything on.
@@ -876,6 +876,15 @@ Planned as 0.8.40. 0.8.42 is another release, and 0.8.43 was never used.
   Locales follow the reagents. Setup still lists every locale, because event tables are shared by all campaigns.
 - Pasting or saving an entry switches its source on for the campaign you are in.
 - **Not covered:** event tables and Your own gear aren't tied to a book. Tables are linked by hand in Setup, gear is typed in per campaign.
+
+## v0.8.50 — Tidying up
+From a review of the whole app. **Data:** nothing new, and nothing saved changes.
+- **Campaign menu:** "This campaign" is saved as you type (`saveField` in `js/views/campaigns.js`). An empty name keeps the old one.
+- **⚙ is in the top bar** on every device, not in the sidebar, so all tabs fit on an iPad held sideways.
+- **Log lines** only have ☆. Tap a line to edit, copy or delete it; for a round of a fight, open it. The top row has Read; Copy this session is under ⋯.
+- **One search for the journal:** 🔍 in the top bar. Starred lines stay in the Log.
+- **Threads and Characters** only show on Mythic → Lists. They are still stored in `state.trackers.lists`, so a new screen that shows lists has to leave out ids that start with `mythic-`.
+- **Table folders start closed** each time the app opens. Saving, pasting, moving or finding a table opens its folder (`openFolder`).
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

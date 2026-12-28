@@ -341,7 +341,7 @@ export async function switchCampaign(id) {
   await store.set('campaigns', state.campaigns);
   ui.results = {};
   ui.makers = {}; // half-made characters
-  ui.logRead = false; ui.historyAll = null; ui.drafts.logFind = '';
+  ui.logRead = false; ui.historyAll = null;
   ui.logSession = ui.logPick = null; // the Log opens at this campaign's current session
   emit();
 }
@@ -438,7 +438,7 @@ export async function importBackup(obj) {
   await load();
   ui.results = {};
   ui.makers = {}; // half-made characters
-  ui.logRead = false; ui.historyAll = null; ui.drafts.logFind = '';
+  ui.logRead = false; ui.historyAll = null;
   ui.logSession = ui.logPick = null;
 }
 
