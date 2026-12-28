@@ -26,6 +26,8 @@ import { historyCard, actions as recallActions } from './recall.js';
 import { hasAbout, hasUne, read, summary } from '../people.js';
 import { players, party, person } from '../voices.js';
 import { gameOn } from '../games.js';
+import { on as jobsOn } from '../jobs.js';
+import { askAboutWork } from './jobs.js';
 import { esc, fold, toast, sheet, closeSheet, askConfirm } from '../ui.js';
 
 export const title = 'NPCs';
@@ -172,6 +174,11 @@ function renderCard(n) {
     <label>Relationship these use
       <select data-npcfield="relationship"><option value="">Match attitude (${esc(relationshipOf({ ...n, relationship: '' }))})</option>
         ${RELATIONSHIPS.map((r) => `<option value="${r}" ${n.relationship === r ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
+  </section>` : ''}
+  ${jobsOn() && !n.archived ? `<section class="card">
+    <h3>Job board</h3>
+    <button class="wide" data-act="askWork">📌 Ask about work</button>
+    <p class="muted small">Puts one job from them on the board.</p>
   </section>` : ''}
   <section class="card">
     <h3>This card</h3>
@@ -692,6 +699,7 @@ function needUne(group) {
 // ---------------------------------------------------------------
 export const actions = {
   openAt: recallActions.openAt,
+  askWork: () => { const n = getNpc(ui.drafts.npcOpen); if (n) askAboutWork(n); },
   historyAll: recallActions.historyAll,
   newNpc: () => {
     const n = addNpc(newNpc((ui.drafts.npcSearch || '').trim() || 'New NPC'));
