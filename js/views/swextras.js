@@ -19,6 +19,7 @@ import * as X from '../swextras.js';
 import { newNpc, addNpc } from '../npcs.js';
 import { doCheck, show } from './swrolls.js';
 import { mountBody, workBody, openRow } from './swlibrary.js';
+import { on } from '../swbooks.js';
 
 const { signed, num } = SW;
 const G = (n) => `${Number(n).toLocaleString('en-US')}G`;
@@ -28,7 +29,7 @@ const option = (value, label, on) => `<option value="${esc(value)}" ${on ? 'sele
 // ---------- work skills ----------
 export function workCard(c) {
   const b = c.build;
-  const w = X.extras()?.work;
+  const w = X.work();
   if (!w && !b.work?.length) return '';
   const list = b.work || [];
   return `<section class="card"><div class="row spread"><h3>Work skills</h3>${w && !b.free ? `<span class="muted small">${X.workTotal(b)}${w.most ? ' levels' : ` of ${X.freeWork(b)} levels`}${X.workXp(b) ? ` · ${X.workXp(b)} Work XP` : ''}</span>` : ''}</div>
@@ -43,7 +44,7 @@ export function workCard(c) {
 
 function openWork() {
   const c = SW.pc(); const b = c.build;
-  const { work } = X.extras();
+  const work = X.work();
   const why = X.workBlock(b);
   if (why) { toast(why); return; }
   const el = sheet('Work skill', `<input type="search" id="swx-q" placeholder="Search, or type your own" aria-label="Work skill">
@@ -190,7 +191,7 @@ function openDay() {
 // ---------- treasure drops ----------
 export function treasureCard() {
   const t = X.extras()?.treasure;
-  if (!t) return '';
+  if (!t || !(on('treasury') || state.swPlay?.treasure?.finds?.length)) return '';
   const h = X.hoard();
   const party = B.builtPcs();
   const levels = party.reduce((n, c) => n + B.adventurerLevel(c.build), 0);

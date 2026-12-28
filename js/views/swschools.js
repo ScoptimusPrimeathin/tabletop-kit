@@ -13,6 +13,7 @@ import * as SW from '../swordworld.js';
 import * as B from '../swbuilder.js';
 import * as S from '../swschools.js';
 import { entryBody } from './swlibrary.js';
+import { shown } from '../swbooks.js';
 
 const para = (s) => esc(s).replace(/\n/g, '<br>');
 const option = (value, label, on) => `<option value="${esc(value)}" ${on ? 'selected' : ''}>${esc(label)}</option>`;
@@ -51,6 +52,7 @@ export function schoolCard(c) {
   const b = c.build;
   if (!S.schools().length) return '';
   const mine = (b.schools || []).map((x) => ({ x, s: S.schoolById(x.id) })).filter(({ s }) => s);
+  if (!mine.length && !S.schools().some(shown)) return '';
   const known = S.learned(b);
   return `<section class="card"><div class="row spread"><h3>Schools and Secrets</h3><button class="chip" data-act="swsOpen">${mine.length ? 'Change' : 'Join a school'}</button></div>
     ${mine.length ? mine.map(({ x, s }) => `<p><b>${esc(s.name)}</b>${x.out ? ' <span class="muted small">(expelled)</span>' : ''}</p>
@@ -71,8 +73,8 @@ export function bonusRow(d) {
 
 /** Life outside the Guild: the switch, and what replaces automatic feats. */
 export function vagrantBox(b, d) {
-  const feats = B.book().feats;
-  if (!feats.some((f) => f.vagrant)) return '';
+  const feats = B.featList(b);
+  if (!b.vagrant && !feats.some((f) => f.vagrant)) return '';
   const swaps = d.known.filter((k) => k.of).map((k) => ({ k, choices: feats.filter((f) => f.insteadOf?.includes(k.of)) })).filter((x) => x.choices.length && (b.vagrant || x.k.id !== x.k.of));
   return `<label class="toggle"><input type="checkbox" data-act="swsVagrant" ${b.vagrant ? 'checked' : ''}><span>Vagrant <span class="muted small">Not in the Adventurer's Guild. Opens the Vagrant feats, and you keep the ones you have if you join later.</span></span></label>
     ${swaps.map(({ k, choices }) => `<label>${esc(k.auto)} level ${B.featById(k.of).auto.level} feat<select data-swb="instead" data-id="${esc(k.of)}">${option('', B.featById(k.of).name, k.id === k.of)}${choices.filter((f) => f.id === k.id || !d.known.some((x) => x.id === f.id)).map((f) => option(f.id, f.name, f.id === k.id)).join('')}</select></label>`).join('')}`;
@@ -92,7 +94,7 @@ function openSchools() {
     const free = S.freeRep(b);
     const open = new Set([...box.querySelectorAll('details[open]')].map((x) => x.dataset.id));
     el.querySelector('#sws-rep').innerHTML = `Reputation: <b>${B.money(b).repLeft}</b>${free ? ` <span class="muted small">Your Adventurer Rank also covers anything up to ${free}.</span>` : ''}`;
-    const all = [...S.schools()].sort((x, y) => !!S.joined(b, y.id) - !!S.joined(b, x.id));
+    const all = S.schools().filter((s) => shown(s) || S.joined(b, s.id)).sort((x, y) => !!S.joined(b, y.id) - !!S.joined(b, x.id));
     box.innerHTML = all.map((s) => {
       const me = S.joined(b, s.id);
       return `<details class="ref" data-id="${esc(s.id)}" ${open.has(s.id) ? 'open' : ''}><summary><b>${me ? '✓ ' : ''}${esc(s.name)}</b> <span class="muted small">${list([me?.out ? 'expelled' : me ? 'member' : joinText(s), s.from])}</span></summary>

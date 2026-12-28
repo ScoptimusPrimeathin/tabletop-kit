@@ -20,6 +20,7 @@
 import { state, save } from './state.js';
 import { uid } from './rng.js';
 import { play, rollCheck } from './swordworld.js';
+import { shown } from './swbooks.js';
 
 export const TYPES = ['Barbarous', 'Animal', 'Plant', 'Undead', 'Construct', 'Magitech', 'Mythical Beast', 'Fairy', 'Daemon', 'Humanoid', 'Other'];
 export const INTELLECTS = ['None', 'Animal', 'Low', 'Average', 'High', 'Servant'];
@@ -94,10 +95,11 @@ export function removeMonster(id) {
   save('sw', 'swPlay');
 }
 
-/** Filtered and sorted by level, then name. Blank filters match everything. */
+/** The books that are on, filtered and sorted by level, then name. Blank filters match everything. */
 export function search({ q = '', type = '', min = null, max = null, mine = false } = {}) {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   return monsters().filter((m) => {
+    if (!shown(m)) return false;
     if (type && m.type !== type) return false;
     if (mine && !m.custom) return false;
     if (min != null && (m.level == null || m.level < min)) return false;

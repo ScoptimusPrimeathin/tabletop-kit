@@ -21,15 +21,19 @@ import { openSession } from './swplay.js';
 import { actions as fightActions } from './swfight.js';
 import * as Fight from '../swfight.js';
 import { bookText, peekPerson } from './swextras.js';
+import { on } from '../swbooks.js';
+import { offHint } from './swbooks.js';
 
 const { num } = SW;
 const G = (n) => `${Number(n).toLocaleString('en-US')}G`;
-export const available = () => !!(Q.data() || Q.quest() || shallow.available());
+const offered = () => !!Q.data() && on('raxia');
+export const available = () => !!(offered() || Q.quest() || shallow.available());
 const levels = (r) => (r.al[1] > 20 ? `${r.al[0]} and up` : r.al.join(' or '));
 const btn = (act, label, data = '', cls = '') => `<button class="chip ${cls}" data-act="${act}" ${data}>${label}</button>`;
 
 export function render() {
   if (shallow.running()) return shallow.render();
+  if (!offered() && !Q.quest()) return `${shallow.startCard()}${offHint()}`;
   if (!Q.data()) return '<section class="card"><p class="muted">Import your private Sword World file again to continue this scenario.</p><button class="wide" data-act="importData">Import file</button></section>';
   const q = Q.quest();
   return q ? running(q) : board();

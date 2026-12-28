@@ -30,6 +30,7 @@ import { state, save } from './state.js';
 import * as B from './swbuilder.js';
 import * as S from './swschools.js';
 import * as AR from './swarcane.js';
+import { shown, on, bookOf } from './swbooks.js';
 
 export const library = () => state.sw.library || null;
 
@@ -57,7 +58,7 @@ export function importLibrary(lib) {
   return lib.entries.length;
 }
 
-/** One searchable row per thing: { id, sec, name, cls, group, lvl, sum, src, of }. */
+/** One searchable row per thing: { id, sec, name, cls, group, lvl, sum, src, of }. All of them: see listed() for what this campaign offers. */
 let cache = null;
 export function rows() {
   const lib = library(); const book = B.book(); const work = state.sw.extras?.work; const people = state.sw.extras?.people; const traps = state.sw.extras?.traps; const arcane = AR.spells();
@@ -96,17 +97,32 @@ const ITEM_KINDS = { weapon: 'Weapons', armor: 'Armor', shield: 'Shields', acces
 /** Lower case without accents or curly quotes, so "epee" finds "Épée". */
 export const fold = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’‘]/g, "'").toLowerCase();
 
+/** The class of a row, when someone in this campaign has it although its book is off. */
+const keptClasses = () => new Set((B.book()?.classes || []).filter((c) => !shown(c) && B.hasClass(c.name)).map((c) => c.name));
+/**
+ * The rows of the books that are on in this campaign (see swbooks.js).
+ * A class or god someone already has brings its own spells along.
+ */
+export function listed(keep = null) {
+  const mine = keptClasses();
+  const gods = new Set((state.swPlay?.pcs || []).map((c) => godOf(c.build)).filter(Boolean));
+  const book = (r) => (r.sec === 'arcane' ? 'crypts' : bookOf(r.src));
+  return rows().filter((r) => (r.sec === 'arcane' ? on('crypts') : shown(r.of.src ? r.of : r)) || (r.sec === 'work' && r.of.more && on('raxia'))
+    || (mine.has(r.cls) && book(r) === bookOf(B.classByName(r.cls).src)) || (r.cls === 'Priest' && gods.has(r.group)) || keep?.has(r.id));
+}
+
 /**
  * Find rows. Every word must appear somewhere; name matches come first.
  *   sec   section id, or '' for all
  *   max   highest level (rows without a level always pass)
+ *   keep  ids to show even when their book is off
  *   group a group name, or MINE with `god` for what a Priest of that god can use
  */
-export function search({ q = '', sec = '', cls = '', group = '', god = '', min = null, max = null } = {}) {
+export function search({ q = '', sec = '', cls = '', group = '', god = '', min = null, max = null, keep = null } = {}) {
   const other = group === MINE ? otherGod(god) : null;
   const words = fold(q).split(/\s+/).filter(Boolean);
   const inName = (r) => { const n = fold(r.name); return words.every((w) => n.includes(w)); };
-  const found = rows().filter((r) => (!sec || r.sec === sec) && (!cls || r.cls === cls) && (!group || (other ? !other(r) : r.group === group))
+  const found = listed(keep).filter((r) => (!sec || r.sec === sec) && (!cls || r.cls === cls) && (!group || (other ? !other(r) : r.group === group))
     && (r.lvl == null || ((min == null || r.lvl >= min) && (max == null || r.lvl <= max)))
     && words.every((w) => r.find.includes(w)));
   const by = (r) => (words.length && !inName(r) ? 1 : 0);
@@ -120,7 +136,7 @@ export function search({ q = '', sec = '', cls = '', group = '', god = '', min =
 export function godOf(b) {
   const said = new Set(fold(b?.info?.god || '').split(/[^a-z]+/));
   const names = (g) => fold(g.replace(/^Barbarous: /, '').split(',')[0]).split(/[^a-z]+/).filter((w) => w && !['divine', 'ancestor', 'basic', 'cantrips'].includes(w));
-  return groups('spells', 'Priest').find((g) => names(g).some((w) => said.has(w))) || '';
+  return groupsOf(rows(), 'spells', 'Priest').find((g) => names(g).some((w) => said.has(w))) || '';
 }
 /** Spells of other gods, which this Priest can't use. */
 const otherGod = (god) => (r) => r.cls === 'Priest' && r.group !== god && !['Basic', 'Cantrips'].includes(r.group)
@@ -128,22 +144,22 @@ const otherGod = (god) => (r) => r.cls === 'Priest' && r.group !== god && !['Bas
 export const MINE = 'mine';
 
 /** The groups to filter a section by (gods, elements, item categories). */
-export function groups(sec, cls = '') {
-  return [...new Set(rows().filter((r) => r.sec === sec && (!cls || r.cls === cls) && r.group).map((r) => r.group))];
-}
+const groupsOf = (list, sec, cls) => [...new Set(list.filter((r) => r.sec === sec && (!cls || r.cls === cls) && r.group).map((r) => r.group))];
+export const groups = (sec, cls = '') => groupsOf(listed(), sec, cls);
 /** Classes that have entries in a section. */
-export const classesIn = (sec) => [...new Set(rows().filter((r) => r.sec === sec && r.cls).map((r) => r.cls))];
+export const classesIn = (sec) => [...new Set(listed().filter((r) => r.sec === sec && r.cls).map((r) => r.cls))];
 
-/** The sections your data file has something for. */
-export const sections = () => SECTIONS.filter(([id]) => !['arcane', 'mounts', 'work', 'people', 'traps', 'infusions', 'aspects', 'tactics', 'weavings', 'daemons', 'uniques', 'schools', 'secrets', 'abyss'].includes(id) || rows().some((r) => r.sec === id));
+/** The sections this campaign has something for. */
+export const sections = () => { const has = new Set(listed().map((r) => r.sec)); return SECTIONS.filter(([id]) => !['arcane', 'mounts', 'work', 'people', 'traps', 'infusions', 'aspects', 'tactics', 'weavings', 'daemons', 'uniques', 'schools', 'secrets', 'abyss'].includes(id) || has.has(id)); };
 
 /** Everything for a class, by section: [[sec, rows], …]. */
 export const learnedBy = (cls) => Object.keys(KINDS).map((sec) => [sec, search({ sec, cls })]).filter(([, r]) => r.length);
-export const notesFor = (cls) => (library()?.notes || []).filter((n) => n.cls === cls);
+export const notesFor = (cls) => (library()?.notes || []).filter((n) => n.cls === cls && (shown(n) || bookOf(n.src) === bookOf(B.classByName(cls)?.src)));
 
 /** Feats that name a class: gained automatically, or usable by it only. */
 export function featsFor(cls) {
-  const feats = B.book()?.feats || [];
+  const from = bookOf(B.classByName(cls)?.src); // a class you can see shows its own book's feats
+  const feats = (B.book()?.feats || []).filter((f) => shown(f) || (from && bookOf(f.src) === from));
   return {
     auto: feats.filter((f) => f.auto?.classes?.includes(cls)).sort((a, b) => a.auto.level - b.auto.level),
     only: feats.filter((f) => !f.auto && (f.req?.classes?.includes(cls) || String(f.use || '').includes(cls))),

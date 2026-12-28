@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.32 (your party in conversations, more themes)
+**Version:** 0.8.33 (Sword World books on and off per campaign)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -85,6 +85,8 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/views/swfight.js` | The fight screen, from setup to loot |
 | `js/swloot.js`, `js/views/swloot.js` | Loot from fights: what waits, who took what, into the gear |
 | `js/views/swfavs.js` | Favorites of a Sword World character |
+| `js/swbooks.js` | Which Sword World books a campaign uses: the list, the switches, `shown()` for everything on offer |
+| `js/views/swbooks.js` | Those switches: the Settings card, the New campaign form, the pop-up, the line under a filtered list |
 | `js/people.js`, `js/views/people.js` | Character generator; its lists are in `js/data/people.js` |
 | `js/views/looks.js` | Draws a log line; pop-ups for colors, emojis and choosing people |
 | `js/views/scenes.js` | Scene pop-ups: start, edit/end/send, edit a note, Lonelog symbol reminder |
@@ -102,6 +104,7 @@ Every piece of data is either **global** or **per-campaign**. A new feature MUST
 | Global by default | tables (`campaign: null`). A table with `campaign: id` belongs to that campaign only | `tables` |
 | Per-campaign | Apothecaria game (`apoPlay`), Sword World characters with their sheets, weapons, checks and failures, and identified monsters (`swPlay`), log, decks, trackers (counters and lists, including Mythic Threads and Characters), dice favourites, Mythic play state (chaos, scene, tracks, keyed scenes), NPC cards, social options (Let's Talk + KC), the dialogue in progress, NPC↔NPC pairs and faction ties (`relations`), factions | `c:<campaignId>` |
 | Per-campaign overrides | Mythic method, chaos variant (`campaign.overrides`, '' = use global) | in `campaigns` |
+| Per-campaign books | Sword World books switched on (`campaign.books`, missing = a campaign from before v0.8.33) | in `campaigns` |
 | Per-campaign vault | `campaign.vault` = { name, npcFolder, factionFolder, logMode, logNote, overviewNote, pinned, recent } | in `campaigns` |
 
 In memory, `state.log/decks/trackers/dice` always hold the current campaign; `state.mythic` is global setup and current play
@@ -710,6 +713,18 @@ Scott plays several characters alone, and in Sword World with Fellows. Fights ar
 - **Talk:** someone else can take over between exchanges, and then their own attitude counts from there. Let's Talk is written for one character, so this is our own addition.
 - **Themes (shared):** `settings.theme` = an id from `js/themes.js`. Colors are in `css/themes.css`; `data-mode` (light or dark) is for the few rules that need it.
   Every theme keeps text at 4.5:1 or better.
+
+## v0.8.33 — Sword World books per campaign
+Scott's rule: every expansion can be switched on and off, and a new campaign starts with all of them off. Core Rulebooks I to III are always on.
+- **Data (per campaign):** `campaign.books = { magus: true, … }`. Ids are in `BOOKS` in `js/swbooks.js`. A new campaign has `{}`. A campaign from before has nothing there, and
+  every book of that time is on; the first switch you touch writes the others down as on. An imported campaign file without `books` keeps that meaning. Copying from a campaign doesn't copy its books.
+- **Off hides, never deletes.** Look things up by id or name in the full data (`B.raceById`, `L.byName`, `L.rows`), because characters keep what they have. Everything that is
+  *offered* or rolled at random goes through the switches: `B.classList / raceList / speciesList / featList / bgOptions`, `L.listed` (behind `search`, `groups`, `sections`), `M.search`, `X.work`, `ST.allTypes / offered`, or `shown(x)`.
+  A class, god, race, school or running quest that someone in the campaign already has stays on offer to them.
+- A thing belongs to the book its `src` names, so new data needs a `src`. Epic Treasury repeats the core books' mounts and golem materials: those carry `core: true` in the data file (`builder.coreMarks` says
+  the file has these marks). Files without marks go by page, so a few mounts and materials that only Epic Treasury has still show.
+- A later book gets `late: true` in `BOOKS`: off in old campaigns too.
+- Automatic extras go with their book as well: Deep Magic (Magus Arts), Work XP (Raxia Life), Sword's Grace (Character Building Book, unless it is already in use).
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

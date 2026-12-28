@@ -43,6 +43,7 @@ import * as L from './swlibrary.js';
 import { now, part as removeGear } from './swplay.js';
 import { rollCheck } from './swordworld.js';
 import { uid } from './rng.js';
+import { shown } from './swbooks.js';
 
 const RANKS = ['B', 'A', 'S', 'SS'];
 export const data = () => B.book()?.barbarous || null;
@@ -408,7 +409,7 @@ const swordRank = (b) => Math.max(0, ...fxOf(b, 'sword').map((r) => RANKS.indexO
 export function swordChoices(b) {
   const melee = new Set(B.book().weaponCats.filter((c) => c.use === 'melee').map((c) => c.name));
   const best = b.free ? 3 : swordRank(b);
-  return B.book().gear.filter((g) => g.kind === 'weapon' && !g.natural && !g.rep && !g.school && !g.special && melee.has(g.modes?.[0]?.cat) && RANKS.indexOf(g.rank) <= best)
+  return B.book().gear.filter((g) => shown(g) && g.kind === 'weapon' && !g.natural && !g.rep && !g.school && !g.special && melee.has(g.modes?.[0]?.cat) && RANKS.indexOf(g.rank) <= best)
     .sort((x, y) => RANKS.indexOf(y.rank) - RANKS.indexOf(x.rank));
 }
 export const swordOf = (b) => b.gear.find((g) => g.sword) || null;

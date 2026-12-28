@@ -14,6 +14,7 @@ import { esc, toast, sheet, closeSheet, askConfirm } from '../ui.js';
 import * as SW from '../swordworld.js';
 import * as B from '../swbuilder.js';
 import * as S from '../swstory.js';
+import { on } from '../swbooks.js';
 
 const G = (n) => `${Number(n).toLocaleString('en-US')}G`;
 const option = (value, label, on) => `<option value="${esc(value)}" ${on ? 'selected' : ''}>${esc(label)}</option>`;
@@ -27,7 +28,7 @@ const addLine = (old, line) => [String(old || '').trim(), line].filter(Boolean).
 
 /** The way in, shown in the builder. */
 export function storyEntry(b) {
-  if (!S.tables() || b.done) return '';
+  if (!S.tables() || b.done || !(S.offered() || b.story)) return '';
   return `<section class="card"><h3>${b.story ? 'Life story' : 'Roll a life story instead?'}</h3>
     <p class="muted small">${b.story ? 'This character came from a life story. You can go back to it, but making it again replaces the sheet.' : 'Pick a type and a race, roll their childhood and youth, and get a finished level 2 or level 4 adventurer. You can reroll or choose anything.'}</p>
     <button class="wide" data-act="styOpen">🎲 ${b.story ? 'Back to the life story' : 'Start with a life story'}</button></section>`;
@@ -69,7 +70,7 @@ function raceCard(s, t) {
   const mains = S.mainOptions(s);
   const r = S.raceRow(s);
   return `<section class="card"><h3>2. Race${r ? `: ${esc(B.raceById(s.race)?.name)}` : ''}</h3>
-    <div class="chip-row">${t.races.map((x) => `<button class="chip ${x.race === s.race ? 'primary' : ''}" data-act="styRace" data-id="${esc(x.race)}">${esc(B.raceById(x.race)?.name || x.race)}</button>`).join('')}</div>
+    <div class="chip-row">${S.racesOf(s).map((x) => `<button class="chip ${x.race === s.race ? 'primary' : ''}" data-act="styRace" data-id="${esc(x.race)}">${esc(B.raceById(x.race)?.name || x.race)}</button>`).join('')}</div>
     ${r ? `<p class="muted small">Skill ${r.base[0]} · Body ${r.base[1]} · Mind ${r.base[2]} · ${esc(B.raceById(s.race).abilities.map((a) => a.name).join(', '))}</p>` : '<p class="muted small">These races suit the type.</p>'}
     ${mains.length ? `<label>Main class<select data-sty="main">${mains.map((m) => option(m, m, m === t.primary[0])).join('')}</select></label>` : ''}
     ${s.race && magic.length ? `<label>Wizard class<select data-sty="magic">${option('', 'Choose…', !s.magic)}${magic.map((m) => option(m, m, m === s.magic)).join('')}</select></label>` : ''}
@@ -274,7 +275,7 @@ function openBond() {
 // =============================================================
 // Sword's Grace (optional roleplay bonus)
 // =============================================================
-export const graceToggle = () => (S.tables() ? `<section class="card"><label class="toggle"><input type="checkbox" data-act="styGrace" ${S.graceOn() ? 'checked' : ''}> Roleplay bonus: Sword's Grace <span class="muted small">(this campaign)</span></label>
+export const graceToggle = () => (S.tables() && (on('character') || S.graceOn()) ? `<section class="card"><label class="toggle"><input type="checkbox" data-act="styGrace" ${S.graceOn() ? 'checked' : ''}> Roleplay bonus: Sword's Grace <span class="muted small">(this campaign)</span></label>
   <p class="muted small">Optional rule. Each character gets it once per session, for speaking in character: +${S.GRACE_OWN} before your own check, or +${S.GRACE_OTHER} after seeing someone else's.</p></section>` : '');
 
 export function graceCard(c) {

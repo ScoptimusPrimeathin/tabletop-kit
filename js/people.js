@@ -23,7 +23,7 @@ import { visibleTables, columnTable, rollTable } from './tables.js';
 import { PEOPLE_TABLES, MORE_TABLES, LIFE_TABLES, LOVE_TABLES, POWER_TABLES, SW_TABLES } from './data/people.js';
 import { randomName } from './names.js';
 import { gameOn } from './games.js';
-import { book, raceOf } from './swbuilder.js';
+import { book, raceList, raceOf } from './swbuilder.js';
 import * as ST from './swstory.js';
 import * as UNE from './une.js';
 
@@ -84,7 +84,7 @@ const tableFor = (key) => {
   const id = `people-${TABLE[key] || key}`;
   return visibleTables().find((t) => t.id === id) || [...PEOPLE_TABLES, ...MORE_TABLES, ...LIFE_TABLES, ...LOVE_TABLES, ...POWER_TABLES, ...SW_TABLES].find((t) => t.id === id);
 };
-const races = () => (gameOn('swordworld') && book()?.races) || null;
+const races = () => (gameOn('swordworld') && book() ? raceList() : null);
 const traitColumn = (species) => (races() || species) && tableFor('trait').columns?.find((c) => c.name.toLowerCase() === String(species).toLowerCase())?.name;
 
 // ---------------------------------------------------------------
@@ -147,8 +147,8 @@ export const hasUne = (who) => who.type === 'npc' && Object.values(uneOf(who.it)
 // ---------------------------------------------------------------
 function rollName(v) {
   // Sword World names suit the race; without the story tables, the campaign's own name style.
-  const race = races()?.find((r) => r.name.toLowerCase() === String(v.species).toLowerCase());
-  if (race && ST.tables()?.names) {
+  const race = races() && book().races.find((r) => r.name.toLowerCase() === String(v.species).toLowerCase());
+  if (race && ST.offered() && ST.tables().names) {
     const kind = /\bwoman\b|^(female|f)$/i.test(v.gender) ? 'f' : /\bman\b|^(male|m)$/i.test(v.gender) ? 'm' : pick(['f', 'm']);
     return `${ST.randomName(race.id, kind)} ${ST.randomName(race.id, 's')}`;
   }

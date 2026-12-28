@@ -52,7 +52,7 @@ function totals({ start, end }) {
 }
 
 function adder(b) {
-  const open = B.book().classes.filter((k) => PL.planned(b, k.name) < PL.ceiling(b, k.name));
+  const open = B.classList(b).filter((k) => PL.planned(b, k.name) < PL.ceiling(b, k.name));
   const cls = open.find((k) => k.name === ui.drafts.planCls)?.name || '';
   const from = cls ? PL.planned(b, cls) + 1 : 0;
   const to = cls ? Math.min(PL.ceiling(b, cls), Math.max(from, Number(ui.drafts.planTo) || from)) : 0;
@@ -90,13 +90,13 @@ const FACTS = [
   ['Needs', (c) => esc(c.needs || '')],
   ['Armor', (c) => [c.light && 'Light only, no shield', c.onlyCat && `${esc(c.onlyCat)} gear only`, c.halfStr && 'Strength counts half', c.armorPenalty && `Metal ${signed(c.armorPenalty.metal)} to magic`, c.armorPenalty?.heavy && `Strength 10+ ${signed(c.armorPenalty.heavy)}`].filter(Boolean).join('<br>')],
   ['Feats it brings', (c) => L.featsFor(c.name).auto.map((f) => `${f.auto.level}: ${esc(f.name)}`).join('<br>')],
-  ['Not for', (c) => B.book().races.filter((r) => r.restricted?.includes(c.name)).map((r) => esc(r.name)).join(', ')],
+  ['Not for', (c) => B.raceList().filter((r) => r.restricted?.includes(c.name)).map((r) => esc(r.name)).join(', ')],
   ['Book', (c) => esc(c.src)],
 ];
 const picked = () => (ui.swCompare ??= ['', '', '']);
 
 export function comparePage(back) {
-  const all = B.book().classes;
+  const all = B.classList();
   const names = picked();
   const cols = names.map((n) => B.classByName(n));
   const used = cols.filter(Boolean);

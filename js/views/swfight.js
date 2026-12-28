@@ -185,7 +185,7 @@ function weaponReach(c, w) {
   const use = a && B.book().weaponCats.find((x) => x.name === a.mode.cat)?.use;
   return { n: use && use !== 'melee' ? 1 : w.power == null ? 1 : 0, form: '' };
 }
-const bullets = (c) => L.rows().filter((r) => r.sec === 'spells' && /bullet/i.test(r.of.tar || '') && r.of.rolls && L.caster(c.build, r.of)).map((r) => r.of);
+const bullets = (c) => L.listed().filter((r) => r.sec === 'spells' && /bullet/i.test(r.of.tar || '') && r.of.rolls && L.caster(c.build, r.of)).map((r) => r.of);
 const spellById = (id) => L.rows().find((r) => r.sec === 'spells' && r.id === id)?.of;
 function spellsOf(c) {
   const d = B.derive(c.build);

@@ -15,6 +15,7 @@ import * as L from '../swlibrary.js';
 import * as P from '../swplay.js';
 import * as A from '../swabyss.js';
 import { doCheck, rollDmg, show } from './swrolls.js';
+import { on } from '../swbooks.js';
 
 const { signed } = SW;
 const G = (n) => `${Number(n).toLocaleString('en-US')}G`;
@@ -98,7 +99,7 @@ function abyss(b) {
 
 // ---------- enhancing an item ----------
 /** The button for an item, or ''. */
-export const enhanceChip = (g) => (A.enhanceable(g) ? `<button class="chip" data-act="swaOpen" data-id="${g.uid}">Abyss Enhancement${g.abyss?.length ? ` (${g.abyss.length})` : '…'}</button>` : '');
+export const enhanceChip = (g) => (A.enhanceable(g) && (on('abyss') || g.abyss?.length) ? `<button class="chip" data-act="swaOpen" data-id="${g.uid}">Abyss Enhancement${g.abyss?.length ? ` (${g.abyss.length})` : '…'}</button>` : '');
 
 function openEnhance(id) {
   const c = me(); const b = c.build;
