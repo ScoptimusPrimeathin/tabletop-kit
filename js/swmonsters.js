@@ -145,9 +145,9 @@ export function judgeKnowledge(m, r, sage) {
 }
 
 /** Roll Monster Knowledge for a character. */
-export function rollKnowledge(c, m, mod = 0) {
+export function rollKnowledge(c, m, mod = 0, dice = null) {
   const { sv = 0, sage = false } = c.know || {};
-  const r = rollCheck(c, { sv, mod, target: m.rep });
+  const r = rollCheck(c, { sv, mod, target: m.rep, dice });
   const got = judgeKnowledge(m, r, sage);
   const k = known()[m.id] ??= {};
   k.tried = sessionId();
