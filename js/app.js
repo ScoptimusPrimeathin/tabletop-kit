@@ -31,6 +31,7 @@ import { importPack } from './tables.js';
 import { installGeneralTables } from './general.js';
 import { upgradeLibrary } from './apothecaria.js';
 import { EXAMPLES_PACK } from './data/examples.js';
+import { openSearch } from './views/search.js';
 import { closeSheet } from './ui.js';
 
 // Tabs and their icons. The log is 'Play' on screen.
@@ -179,6 +180,7 @@ document.addEventListener('click', (e) => {
     return;
   }
   if (e.target.closest('#settings-btn')) { ui.tab = 'settings'; emit(); return; }
+  if (e.target.closest('#search-btn')) { openSearch(); return; }
   if (e.target.closest('#campaign-btn')) { openCampaigns(); return; }
 
   // data-act buttons (checkboxes are handled on "change" below)

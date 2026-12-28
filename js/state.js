@@ -203,6 +203,22 @@ function currentCampaignData() {
   };
 }
 
+/** The saved data of any campaign, to read. */
+export const readCampaign = (id) => (id === state.campaigns.active ? currentCampaignData() : store.get(campaignKey(id)));
+
+/**
+ * Run fn() as if another campaign were open, and return its result. For
+ * reading only: fn must not wait for anything, and what it changes is lost.
+ */
+export function visiting(id, data, fn) {
+  const here = { ...state };
+  try {
+    state.campaigns = { ...state.campaigns, active: id };
+    applyCampaignData(structuredClone(data));
+    return fn();
+  } finally { Object.assign(state, here); }
+}
+
 // ---------- load ----------
 export async function load() {
   const settings = await store.get('settings');

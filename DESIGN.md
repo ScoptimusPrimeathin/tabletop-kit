@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.46 (using the party bag, also in fights)
+**Version:** 0.8.48 (search across everything)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -98,6 +98,7 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/views/swline.js` | Its Travel screen under Quests, and the Fatigue line on the HP card |
 | `js/swcity.js` | Daemon's Line: cities (inn, information, temple, trains), quests, ★ and growing, debts, relics |
 | `js/views/swcity.js` | The city part of the Travel screen, the Quests and ★ card, their pop-ups |
+| `js/search.js`, `js/views/search.js` | 🔍 in the top bar: the list of everything that can be found, what stays hidden, going there |
 | `js/people.js`, `js/views/people.js` | Character generator; its lists are in `js/data/people.js` |
 | `js/views/looks.js` | Draws a log line; pop-ups for colors, emojis and choosing people |
 | `js/views/scenes.js` | Scene pop-ups: start, edit/end/send, edit a note, Lonelog symbol reminder |
@@ -841,6 +842,17 @@ Planned as 0.8.40. 0.8.42 is another release, and 0.8.43 was never used.
 - **Shop:** two switches, "Pay from the party purse" and "Put it in the party bag". The purse pays the whole price or nothing. Paid for a character, it is a ledger line with `purse`; into the bag it never touches
   a character, except for reputation, which is always someone's own.
 - Only things that are used up are on the Item tab. Weapons and armor in the bag are moved in the Inventory.
+
+## v0.8.48 — Search across everything
+🔍 in the top bar of every screen. (0.8.47 is the Daemon's Line fights release.)
+- **Data:** none, per campaign or shared. The list is made from what is there each time the panel opens. Your last search is kept in memory only.
+- **Groups:** Journal (newest first), People, Characters, Quests and lists, Rules, Tables. The first five of each, or one group in full. The inside of tables is only searched in the Tables group.
+- **A new feature with things to find** adds rows in `collect()` in `js/search.js` and a way to open them in `GO` in `js/views/search.js`. A row's `to` holds only ids, because it can belong to another campaign.
+- **No spoilers. Anything the app hides must stay hidden here too:** sealed catches and parts of a job you haven't reached, what an unidentified monster can do (its name, type and habitat show, as in the monster list),
+  and Daemon's Line: its places, events, topics and untaken quests are never in the list, and a monster or item whose `src` starts with that book's name shows only once it is in the log, in someone's gear, or was identified.
+- **Switched off** games, the job board and books aren't searched. Archived NPCs are, marked as archived. Archived Sword World characters aren't.
+- **All campaigns** (off, not saved) adds what the others have of their own. `visiting()` in `js/state.js` puts a copy of another campaign in `state` for one function call that doesn't wait, then puts everything back. Going to a result there asks first.
+- The search in the Log, the library and the other screens is unchanged.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.
