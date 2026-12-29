@@ -83,6 +83,7 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/data/jobs.js` | What the board rolls from, original to this app |
 | `js/places.js`, `js/views/places.js` | Place cards: people, rumors, the scenes played there, and which card a scene belongs to |
 | `js/data/places.js` | Rumors to roll, original to this app |
+| `js/placemaker.js`, `js/data/placemaker.js` | Places generator: its lines per kind of place, rolling, and the lists. Its pop-up is the one in `js/views/people.js` |
 | `js/foes.js`, `js/views/foes.js` | Enemies tab (off by default) for games without a fight screen: what they do, whether they run, Rare and Legendary ones. Holds the general switches |
 | `js/tune.js`, `js/views/tune.js` | Fine-tuning: your changes to personalities, traits and numbers, your own ones, and the closed parts in Settings |
 | `js/data/foes.js` | Personalities, titles and traits, for that tab and for Sword World |
@@ -1020,6 +1021,17 @@ Scott didn't like the general enemy screen and wanted the current game's fight s
 - It is `fightTab` in `js/views/swordworld.js` and shares its actions. `ui.swTab === 'fight'` still means "on the fight screen"; `render()` in `js/app.js` moves `ui.tab` between `swordworld` and `fight` to match, so the buttons that lead to a fight need not know about the tab.
 - **Enemies tab:** off everywhere until switched on in Features, also where 0.8.60 showed it. Its enemies stay saved. **Data (per campaign):** `foes.screen`, missing = off. It needs one of the two general switches: switching it on alone brings personalities, and it goes off with the last of them.
 - **Settings** warns when personalities or Rare monsters are on in general but off for Sword World, because its fights then don't show them.
+
+## v0.8.63 — Places generator
+Scott asked for the NPC generator, but for places. First of two releases; the second adds "What's in here?" and the Sword World details.
+- **Kinds:** Town, Building, Dungeon, Wilds, or a rolled one. Each has its own lines (`GROUPS` in `js/placemaker.js`). It is part of Places: no switch of its own.
+- **One pop-up for both generators:** `openMaker()` in `js/views/people.js` takes a `kit` that knows the lines and lists. `PEOPLE_KIT` is the default, `PLACE_KIT` is in `js/placemaker.js`. Changing the pop-up changes both.
+- **Data (per campaign):** `about` on a place = `{ kind, <line>: text, auto }`. The name stays in `name`, and a town's "Right now" is the card's `now`. `auto` is the short description the generator gave the card; only that one is ever replaced. Older cards need no change.
+- **Data (shared):** the lists `place-g-…` in General/Places, added once (`settings.placeMakerTables`), `settings.placeOff` (`kind:line`) and `settings.placeShort` (Short is the default here).
+- **Existing card:** "Add details" asks for the kind, keeps and locks what you wrote, and rolls the rest. Later edits start with everything locked and never fill a line you emptied.
+- **Another kind** in the pop-up has other lines; going back brings the earlier ones back until you save.
+- **The secret** is covered in the pop-up, folded on the card, and left out of the summary and of search.
+- **Names** use the campaign's name style, plus the list "Words for place names"; for a building, dungeon or wilds also what it is. A name that already has a card is rolled again.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

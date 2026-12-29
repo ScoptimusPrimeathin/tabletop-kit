@@ -53,6 +53,10 @@ const DEFAULT_SETTINGS = {
   makerShort: false,        // the generator shows only the most important lines
   peopleSwTables: false,    // and for its Sword World list, added when that game is switched on
   jobTables: false,         // the lists of the job board, added when it is first switched on
+  placeTables: false,       // the rumors for place cards
+  placeMakerTables: false,  // the lists of the places generator
+  placeOff: [],             // its lines you switched off, as 'kind:line' (see placemaker.js)
+  placeShort: true,         // it shows only the most important lines
   generalTables: false,     // the app's own tables were copied into Tables → General (see general.js)
 };
 

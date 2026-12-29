@@ -31,6 +31,8 @@ const FILES = [
   './js/jobs.js',
   './js/jobsw.js',
   './js/places.js',
+  './js/placemaker.js',
+  './js/data/placemaker.js',
   './js/foes.js',
   './js/tune.js',
   './js/data/foes.js',

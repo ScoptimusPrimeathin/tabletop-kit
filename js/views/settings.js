@@ -115,7 +115,7 @@ function features() {
   return `<section class="card">
     <p class="muted small">These work with any game. Off only hides them; what you made stays. A new campaign starts with all of them off.</p>
     ${toggle('toggleJobs', Jobs.on(), 'Job board', 'Roll quests from a board and play them over a few sessions. It adds a Jobs tab next to Play.')}${Jobs.on() ? Tune.jobTune() : ''}
-    ${toggle('togglePlaces', Places.on(), 'Places', 'A card for each town or dungeon, with its people, rumors and scenes. It adds a Places tab next to NPCs.')}
+    ${toggle('togglePlaces', Places.on(), 'Places', 'A card for each town or dungeon, with its people, rumors and scenes, and a generator to roll one. It adds a Places tab next to NPCs.')}
     ${toggle('toggleFoes', Foes.on('moods'), 'Enemy personalities', 'The app says what each enemy does, whom it goes for and whether it runs. ' + where, 'data-which="moods"')}${inSw('moods', tacticsOn())}${Foes.on('moods') ? Tune.moodTune() : ''}
     ${toggle('toggleFoes', Foes.on('rare'), 'Rare and Legendary monsters', 'Now and then one enemy in a fight is special, with a title and a trait or two. ' + where, 'data-which="rare"')}${inSw('rare', rareOn())}${Foes.on('rare') ? Tune.rareTune() : ''}
     ${toggle('toggleFoes', Foes.on('screen'), 'General enemy screen', `An Enemies tab next to Play for a game without its own fight screen: you type in the enemies, and it uses the two switches above.${sw ? ' Sword World has the Fight tab instead.' : ''}`, 'data-which="screen"')}

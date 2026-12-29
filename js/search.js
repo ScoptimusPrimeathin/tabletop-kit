@@ -30,6 +30,7 @@ import { attitudeName } from './npcs.js';
 import { trackFor } from './mythic.js';
 import { visibleTables, textFor } from './tables.js';
 import * as P from './places.js';
+import { details } from './placemaker.js';
 import * as J from './jobs.js';
 import { offered, requestOf } from './jobsw.js';
 import * as SW from './swordworld.js';
@@ -98,12 +99,14 @@ function people(add) {
   for (const c of state.voice.cast) add('chars', c.icon || '🙂', c.name, ['cast', c.id], { text: join(about({ type: 'cast', it: c })) });
 }
 
+/** What the generator made. Not the secret: it would show in the results. */
+const made = (p) => { const { rows, parts } = details(p); return [...rows, ...parts.flatMap(([, list]) => list)].map(([label, text]) => `${label}: ${text}`); };
 function places(add) {
   for (const p of P.data().list) {
     const outer = P.getPlace(p.in);
     add('places', p.icon || '📍', p.name, ['place', p.id], {
       sub: inline(p.desc, outer && `in ${outer.name}`, p.archived && 'Archived'),
-      text: join(p.now, p.notes, p.rumors.map((r) => `Rumor: ${r.text}${r.state ? ` (${r.state})` : ''}`)),
+      text: join(p.now, p.notes, made(p), p.rumors.map((r) => `Rumor: ${r.text}${r.state ? ` (${r.state})` : ''}`)),
     });
   }
 }
