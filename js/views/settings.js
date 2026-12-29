@@ -113,16 +113,17 @@ export function lastBackupText() {
   return days <= 0 ? 'today' : days === 1 ? 'yesterday' : days < 14 ? `${days} days ago` : date(at);
 }
 
-/** Save a full backup file. Remembers when, unless you closed the share sheet. */
+/** Save a full backup file. Remembers when, unless you closed the share sheet. Returns whether it was saved. */
 export async function backupNow() {
   const at = Date.now();
   const file = await exportBackup();
   file.data.settings = { ...file.data.settings, lastBackup: at }; // restoring it counts as backed up
-  if (!(await saveJSON(`tabletop-kit-backup-${new Date(at).toISOString().slice(0, 10)}.json`, file))) return;
+  if (!(await saveJSON(`tabletop-kit-backup-${new Date(at).toISOString().slice(0, 10)}.json`, file))) return false;
   state.settings.lastBackup = at;
   save('settings');
   toast('Backup saved');
   emit();
+  return true;
 }
 
 export const actions = {

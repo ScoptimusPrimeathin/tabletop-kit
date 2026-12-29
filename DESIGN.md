@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.53 (no spells a Lykant can't say in Beast Form)
+**Version:** 0.8.54 (wrap up a session)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -82,6 +82,7 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/jobsw.js`, `js/views/jobsw.js` | Sword World on the job board: enemies, pay, notices from Raxia Life and the Shallow Abyss |
 | `js/data/jobs.js` | What the board rolls from, original to this app |
 | `js/voices.js` | Who speaks, what kind of line it is, colors and emojis |
+| `js/views/wrapup.js` | 🏁 Wrap up: rewards for each character, backup, next session |
 | `js/views/composer.js` | The log's text box: modes, speaker, who's here, quick rolls |
 | `js/recall.js`, `js/views/recall.js` | Search, stars, reading view, Story so far, NPC history |
 | `js/swfight.js` | Sword World fights: tokens, turns, reach, attacks, spells, reminders, undo, the log lines, the end |
@@ -915,6 +916,16 @@ From a review of the whole app. **Data:** nothing new, and nothing saved changes
 - The two herbivore Lykants lose every spell that needs speech (Arcane Relic p. 42-43). Read literally: no exception for Divine or Nature Magic. A spell that says it needs no vocalization still works.
 - Checked, no such limit: the forms of Diablo, Drake, Basilisk, Baba Yaga (Barbarous Rage p. 54), Broken Drake, Spriggan, and Nightmare, whose form even casts without speech.
 - A Tactician in Beast Form gets a reminder that Stratagems only reach those who speak Lycant (Magus Arts p. 31). Nothing is blocked.
+
+## v0.8.54 — Wrap up a session
+🏁 Wrap up in the log's top row, for the current session. ＋ Session without it is under ⋯ and in the list of sessions.
+- **Data:** nothing new. Rewards are the same line in a character's history as End of session (per campaign), through the shared `rewardForm()` in `js/views/swplay.js`.
+- **Pages:** rewards for each finished Sword World character (goal, money, other XP and reputation carry over to the next one; monsters and shards are their own), then one page with the next goal, the next session's name, and one button that backs up and starts it.
+  Other games only have the last page. Each character counts as soon as you tap Add, so closing halfway loses nothing.
+- **Already rewarded** since the session began (a quest, a job, or a second try): Skip is suggested, with no goal XP and no growth filled in.
+- **Daemon's Line** pays XP for ★ at a Guild, so the rewards are left out, with a button to add them anyway.
+- **The backup can't be automatic:** iOS only lets a web app save a file after a tap, and asks where. If you close that window, the next session doesn't start.
+- **The date:** an empty session that is still named after its date takes the day of its first line (`dateSession` in `js/log.js`).
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

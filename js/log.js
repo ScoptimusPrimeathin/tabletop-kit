@@ -42,6 +42,7 @@ import { voiceOf, parse, person, players, unquote } from './voices.js';
  *          NPC wants…), one item per line. Dice math stays out of it.
  */
 export function addLog(kind, title, body = '', story) {
+  if (kind !== 'session') dateSession();
   const entry = { id: uid(), ts: Date.now(), kind, title, body, sent: false };
   if (story !== undefined) entry.story = story;
   if (kind === 'session') endScene(); // a new session never continues an open scene
@@ -81,7 +82,13 @@ export function addTableRoll(r, name = r.table.name, replace = null) {
 export function startSession(name) {
   return addLog('session', name || sessionTitle());
 }
-export const sessionTitle = () => `Session — ${new Date().toLocaleDateString()}`;
+export const sessionTitle = (ts = Date.now()) => `Session — ${new Date(ts).toLocaleDateString()}`;
+/** An empty session named after its date, made when you wrapped up the last one, gets the day you play. */
+function dateSession() {
+  const s = state.log.at(-1);
+  if (s?.kind !== 'session' || s.sent || s.title !== sessionTitle(s.ts) || s.title === sessionTitle()) return;
+  Object.assign(s, { title: sessionTitle(), ts: Date.now() });
+}
 
 /** Entries in the current session (from the last divider on). */
 export function currentSession() {
