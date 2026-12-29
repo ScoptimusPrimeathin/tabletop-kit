@@ -9,6 +9,8 @@
 // =============================================================
 
 import { state, ui, emit } from '../state.js';
+import * as Places from '../places.js';
+import { openPlace } from './places.js';
 import { esc, sheet, closeSheet, toast, askConfirm } from '../ui.js';
 import * as SW from '../swordworld.js';
 import * as B from '../swbuilder.js';
@@ -40,7 +42,7 @@ const startCard = () => `<section class="card"><h3>Daemon's Line</h3>
 function clock(t) {
   const mod = T.dayMod(t.day);
   return `<div class="row spread"><h3>${t.night ? '🌙' : '☀️'} ${T.when(t)}</h3><span class="sl-tools">${T.canUndo() ? btn('slUndo', '↶ Undo') : ''}${btn('slHand', '✎', 'aria-label="Change by hand"')}</span></div>
-    <p class="small">${T.areaOf(t.at) ? '' : '🏠 '}<b>${esc(T.placeName(t.at))}</b> <span class="muted">${page(T.placePage(t.at))}${mod ? ` · events +${mod}` : ''}</span></p>
+    <p class="small">${T.areaOf(t.at) ? '' : '🏠 '}<b>${esc(T.placeName(t.at))}</b> <span class="muted">${page(T.placePage(t.at))}${mod ? ` · events +${mod}` : ''}</span>${Places.on() && T.whereNow() ? ` ${btn('slPlace', Places.findPlace(T.whereNow()) ? '📍 Place card' : '📍 Make a card')}` : ''}</p>
     ${t.day >= T.book().last ? `<p class="warn"><b>Day ${T.book().last}:</b> go to ${page(T.book().lastPage)} at noon.</p>` : ''}`;
 }
 
@@ -288,6 +290,7 @@ const then = (fn) => (el) => {
 };
 
 export const actions = {
+  slPlace: () => { const name = T.whereNow(); openPlace((Places.findPlace(name) || Places.addPlace(name)).id); },
   ...cityActions(then),
   slStart: () => { ui.slMap = null; T.start(); document.getElementById('main').scrollTop = 0; },
   slUndo: () => { ui.slMap = null; T.undo(); toast('Taken back'); },

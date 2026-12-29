@@ -9,6 +9,9 @@ import { attitudeName, getNpc, updateNpc } from '../npcs.js';
 import { npcPeople } from '../voices.js';
 import { sceneTitle } from '../log.js';
 import { rollGeneral } from '../general.js';
+import * as J from '../jobs.js';
+import { offered } from '../jobsw.js';
+import { openJob } from './jobs.js';
 import { openStartScene } from './scenes.js';
 import { hit, actions as recallActions } from './recall.js';
 import { openPerson } from './looks.js';
@@ -104,6 +107,7 @@ function renderCard(p) {
   ${renderRumors(p)}
   ${renderPeople(p)}
   ${inside.length ? `<section class="card"><h3>Inside</h3>${inside.map(placeRow).join('')}</section>` : ''}
+  ${J.on() ? renderJobs(p) : ''}
   ${renderHistory(p)}
   <section class="card"><div class="row spread">
     <button data-act="archivePlace">${p.archived ? '↩︎ Unarchive' : '🗄 Archive'}</button>
@@ -115,7 +119,8 @@ function renderRumors(p) {
     const who = P.heardFrom(r);
     return `<div class="rumor ${r.state ? 'done' : ''}"><p>“${richText(r.text)}”${who ? ` <span class="muted small">Heard from ${esc(who)}</span>` : ''}</p>
       <div class="chip-row"><button class="chip" data-act="editRumor" data-id="${esc(r.id)}">✎ ${esc(P.RUMOR_STATES.find(([s]) => s === r.state)[1])}</button>
-      ${P.threadOf(r) ? '<span class="muted small rumor-thread">🧵 On Mythic\'s Threads list</span>' : r.state ? '' : `<button class="chip ghost" data-act="rumorThread" data-id="${esc(r.id)}">🧵 Make a thread</button>`}</div></div>`;
+      ${P.threadOf(r) ? '<span class="muted small rumor-thread">🧵 On Mythic\'s Threads list</span>' : r.state ? '' : `<button class="chip ghost" data-act="rumorThread" data-id="${esc(r.id)}">🧵 Make a thread</button>`}
+      ${!J.on() ? '' : jobOf(r) ? `<button class="chip" data-act="openJob" data-id="${esc(r.job)}">📌 ${J.jobById(r.job) ? 'Your job' : 'On the job board'}</button>` : r.state ? '' : `<button class="chip ghost" data-act="rumorJob" data-id="${esc(r.id)}">📌 Make a job</button>`}</div></div>`;
   };
   return `<section class="card"><h3>Rumors</h3>
     ${[...P.openRumors(p), ...p.rumors.filter((r) => r.state)].map(row).join('') || '<p class="muted small">What people say about this place. You decide what is true.</p>'}
@@ -130,6 +135,16 @@ function renderPeople(p) {
   return `<section class="card"><h3>People</h3>
     ${rows.join('') || '<p class="muted small">NPCs who are in a scene here show up by themselves.</p>'}
     ${state.npcs.some((n) => !n.archived) ? '<button class="wide" data-act="pickResidents">＋ Who lives here?</button>' : ''}</section>`;
+}
+
+/** The notice or job made from a rumor, while it exists. */
+const jobOf = (r) => (r.job && (J.noticeById(r.job) || J.jobById(r.job))) || null;
+
+function renderJobs(p) {
+  const { board, running, done } = J.jobsAt(p.id);
+  const row = (n, right) => `<button class="npc-row" data-act="openJob" data-id="${esc(n.id)}"><span class="npc-name">${esc(n.title)}</span><span class="muted small">${esc(J.clientOf(n).name)}</span><span class="att">${esc(right)}</span></button>`;
+  const rows = [...running.map((j) => row(j, J.nowPart(j)?.kind || 'Yours')), ...board.filter(offered).map((n) => row(n, 'On the board')), ...done.map((j) => row(j, j.outcome))];
+  return rows.length ? `<section class="card"><h3>Jobs here</h3>${rows.join('')}</section>` : '';
 }
 
 function renderHistory(p) {
@@ -225,6 +240,8 @@ export const actions = {
   rollRumor: () => openRumor(current(), null, rollGeneral('place-rumors').text),
   editRumor: (el) => openRumor(current(), P.getRumor(current(), el.dataset.id)),
   rumorThread: (el) => toast(P.makeThread(P.getRumor(current(), el.dataset.id)) ? "Added to Mythic's Threads" : 'The Threads list is full (25)'),
+  rumorJob: (el) => { const p = current(), r = P.getRumor(p, el.dataset.id); P.updateRumor(r, { job: J.askRumor(r.text, p, r.npc) }); toast('On the job board'); },
+  openJob: (el) => openJob(el.dataset.id),
   pickResidents: () => openResidents(current()),
   archivePlace: () => { const p = current(); P.updatePlace(p.id, { archived: !p.archived }); if (p.archived) openPlace(null); },
   deletePlace: async () => {

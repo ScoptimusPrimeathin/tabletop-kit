@@ -9,7 +9,8 @@
 //              (data/jobs.js; added when a campaign first uses the board)
 //   Campaign : state.jobs = { on, board: [notice], list: [job], loose: [end],
 //                             arcs: [arc] }
-//     notice = { id, title, client, why, where, offer, catch, link }
+//     notice = { id, title, client, why, where, place, offer, catch, link }
+//       place = id of the place card it is about, or '' (missing before v0.8.57)
 //       client = { npc: id | '', name, role } (name and role in case the
 //                card is gone) · link = the loose end it follows from
 //     job    = a notice + { taken, thread, parts: [part], opened, notes,
@@ -18,7 +19,7 @@
 //       opened = the catch is no longer sealed
 //     part   = { kind, prompt, words: [], entry, state: '' | 'now' | 'done' }
 //       entry  = its line in the log
-//     end    = { id, text, kind, job, client, where, faction, next }
+//     end    = { id, text, kind, job, client, where, place, faction, next }
 //       kind   = the column of Linked Jobs it leads to · next = the job it became
 //     arc    = { id, jobs: [job id], who: { type: 'npc' | 'faction', id, name },
 //                say: '' | 'yes' | 'no' }   who is behind linked jobs, once you say yes
@@ -37,6 +38,7 @@ import { randomName } from './names.js';
 import { addLog, updateEntry } from './log.js';
 import { read } from './people.js';
 import { getNpc, newNpc, addNpc, addToMythic, inMythic } from './npcs.js';
+import * as P from './places.js';
 import * as SWJ from './jobsw.js';
 import { ensureMythicLists, getList, addListItem, removeListItem, meaningOptions, rollMeaning } from './mythic.js';
 
@@ -103,17 +105,30 @@ function rollCatch(behind = '') {
   return foe ? fill(roll('job-foes'), { foe: foe.name }) : roll('job-catches');
 }
 
+/** The place card a notice or job is about, or null. Its own link, or else a card with the name in "Where". */
+export const placeOf = (n) => (P.on() && !n.sw ? P.getPlace(n.place) || P.findPlace(n.where) : null);
+/** Every notice, job in play and finished job about a place or somewhere inside it. */
+export function jobsAt(id) {
+  const here = P.within(id), at = (n) => here.has(placeOf(n)?.id);
+  return { board: data().board.filter(at), running: running().filter(at), done: finished().filter(at) };
+}
+/** Make a card for the place of a notice or job. */
+export function makePlace(n) { n.place = P.addPlace(P.baseName(n.where)).id; store(); return n.place; }
+
 /** A notice. client: who posts it · end: the loose end it follows from. */
 export function makeNotice({ client = null, end = null } = {}) {
-  let title, where = roll('job-places'), who = client;
+  let title, where = roll('job-places'), who = client, place = '';
+  // One in four is set somewhere you know.
+  const cards = P.on() && rollDie(4) === 1 ? P.activePlaces() : [];
+  if (cards.length) { const p = pick(cards); where = p.name; place = p.id; }
   if (end) {
     const kinds = columns('job-linked');
     title = fill(roll('job-linked', kinds.includes(end.kind) ? end.kind : 'Anything'), { client: clientOf(end).name, place: end.where, faction: end.faction });
     if (end.kind === 'Promise') who ??= clientOf(end);
-    if (end.kind === 'Place') where = end.where;
+    if (end.kind === 'Place') { where = end.where; place = end.place || ''; }
   } else title = roll('job-kinds', pick(columns('job-kinds')));
   who ??= stranger();
-  return { id: uid(), title, client: who, why: reasonFor(who), where, offer: roll('job-offers'), catch: rollCatch(end && mastermind(end)), link: end?.id || '' };
+  return { id: uid(), title, client: who, why: reasonFor(who), where, place, offer: roll('job-offers'), catch: rollCatch(end && mastermind(end)), link: end?.id || '' };
 }
 
 /** Like makeNotice, but not a job that is on the board already. */
@@ -161,9 +176,18 @@ export function askNpc(npc) {
   store();
   return n;
 }
+/** A notice about a rumor. Who told you posts it, if they have a card. Returns its id, which the job keeps. */
+export function askRumor(text, place, npcId) {
+  const npc = getNpc(npcId), n = makeNotice({ client: npc && !npc.archived ? asClient(npc) : null });
+  Object.assign(n, { title: `Find out if it's true: ${text}`, where: place.name, place: place.id });
+  data().board.unshift(n);
+  store();
+  return n.id;
+}
 /** A notice of your own, or changes to one. sealed: roll a catch for it. */
 export function writeNotice(id, fields, sealed) {
   let n = noticeById(id);
+  if (n && fields.where !== n.where) n.place = ''; // written by hand: goes by its name from now on
   if (n) Object.assign(n, fields);
   else {
     n = { id: uid(), link: '', catch: sealed ? rollCatch() : '', ...fields };
@@ -282,7 +306,7 @@ export function finish(j, outcome, end = null, closeThread = true) {
   if (now) now.state = 'done';
   Object.assign(j, { done: Date.now(), outcome, opened: true });
   if (end?.text.trim()) {
-    const l = { id: uid(), text: end.text.trim(), kind: end.kind || 'Anything', job: j.id, client: clientOf(j), where: j.where, faction: end.faction || '', next: '' };
+    const l = { id: uid(), text: end.text.trim(), kind: end.kind || 'Anything', job: j.id, client: clientOf(j), where: j.where, place: j.place || '', faction: end.faction || '', next: '' };
     data().loose.push(l);
     j.loose = l.id;
   }

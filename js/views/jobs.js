@@ -6,6 +6,8 @@
 import { state, ui, emit } from '../state.js';
 import { getNpc } from '../npcs.js';
 import { randomName } from '../names.js';
+import * as P from '../places.js';
+import { openPlace } from './places.js';
 import { esc, fold, sheet, closeSheet, toast, askConfirm } from '../ui.js';
 import * as J from '../jobs.js';
 import { offered } from '../jobsw.js';
@@ -18,6 +20,12 @@ const act = (name, label, data = '', cls = '') => `<button class="${cls}" data-a
 const chip = (name, label, data = '') => act(name, label, data, 'chip');
 const byline = (n) => { const c = J.clientOf(n); return `${esc(c.name)}${c.role ? `, <span>${esc(c.role[0].toLowerCase() + c.role.slice(1))}</span>` : ''}`; };
 const known = (n) => !!getNpc(n.client.npc);
+/** Where it is: with a button to its card, or one to make a card for a job you took. */
+function where(n) {
+  const p = J.placeOf(n);
+  if (p) return `${P.norm(p.name) === P.norm(n.where) ? '' : `${esc(n.where)} `}${chip('jobPlace', `📍 ${esc(p.name)}`, `data-id="${p.id}"`)}`;
+  return `${esc(n.where)}${P.on() && J.jobById(n.id) && !n.sw && P.baseName(n.where) ? ` ${chip('jobMakePlace', '📍 Make a card', `data-id="${n.id}"`)}` : ''}`;
+}
 const facts = (rows) => `<dl class="facts">${rows.filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
 
 export function render() {
@@ -54,7 +62,7 @@ const jobRow = (j, right) => `<button class="npc-row" data-act="jobOpen" data-id
 function notice(n) {
   const id = `data-id="${n.id}"`, end = J.looseById(n.link), book = !!n.sw;
   return fold(`job:${n.id}`, `<b>${end ? '🔗 ' : ''}${esc(n.title)}</b><br><span class="small">${known(n) ? '👤 ' : ''}${byline(n)}</span>`, `
-    ${facts([['Why', esc(n.why)], ['Where', esc(n.where)], ['Offers', esc(n.offer)], ...SWV.noticeFacts(n), ['Follows from', end && esc(end.text)], ['The catch', n.catch && '<span class="muted">Sealed until the trouble starts</span>']])}
+    ${facts([['Why', esc(n.why)], ['Where', where(n)], ['Offers', esc(n.offer)], ...SWV.noticeFacts(n), ['Follows from', end && esc(end.text)], ['The catch', n.catch && '<span class="muted">Sealed until the trouble starts</span>']])}
     ${SWV.noticeText(n)}
     <button class="primary wide" data-act="jobTake" ${id}>${book ? SWV.takeLabel(n) : 'Take this job'}</button>
     <div class="chip-row">${chip('jobReroll', '🎲 Another one', id)}${book ? '' : chip('jobWrite', '✎ Change', id)}${chip('jobDrop', 'Take it down', id)}</div>`, 'job-notice');
@@ -73,7 +81,7 @@ function renderJob(j) {
     <h2 class="npc-title">${esc(j.title)}</h2>
     ${facts([
     ['Posted by', known(j) ? chip('jobClient', `👤 ${esc(J.clientOf(j).name)}`, id) + ` <span class="muted small">${esc(J.clientOf(j).role)}</span>` : byline(j)],
-    ['Why', esc(j.why)], ['Where', esc(j.where)], ['Offers', esc(j.offer)], ...(j.done ? [] : SWV.noticeFacts(j)),
+    ['Why', esc(j.why)], ['Where', where(j)], ['Offers', esc(j.offer)], ...(j.done ? [] : SWV.noticeFacts(j)),
     ['The catch', j.catch && (j.opened ? esc(j.catch) : chip('jobCatch', '🔒 Sealed. Open it now?', id))],
     ['Follows from', came && `${esc(came.text)}${from ? `<br>${link(from)}` : ''}`],
     ['Behind it', arc?.say === 'yes' && `${esc(J.nameBehind(arc))} ${chip('jobArcNo', 'Change', `data-id="${arc.id}"`)}`],
@@ -122,16 +130,19 @@ function openTake(n) {
   const c = J.clientOf(n), name = esc(c.name);
   const row = (key, label, off = '') => `<label class="toggle"><input type="checkbox" data-take="${key}" ${off ? 'disabled' : 'checked'}><span>${label}${off ? `<br><span class="muted small">${off}</span>` : ''}</span></label>`;
   const full = 'That list is full (25 lines).';
+  const newPlace = P.on() && !n.sw && !J.placeOf(n) && P.baseName(n.where); // off, like in New scene
   const el = sheet('Take this job', `<p><b>${esc(n.title)}</b></p>
     ${c.npc ? '' : row('card', `Make an NPC card for ${name}`)}
     ${row('thread', "Add it to Mythic's Threads list", J.threadsFull() ? full : '')}
     ${c.npc && J.onCharacters(c.npc) ? '' : row('character', `Add ${name} to Mythic's Characters list`, J.charactersFull() ? full : '')}
+    ${newPlace ? `<label class="toggle"><input type="checkbox" data-place><span>Make a place card for ${esc(newPlace)}</span></label>` : ''}
     <button class="primary wide" data-go>Take it</button>`);
   const box = (k) => el.querySelector(`[data-take="${k}"]`);
   // Everyone on the Characters list has a card.
   box('card')?.addEventListener('change', (e) => { const b = box('character'); if (b && !J.charactersFull()) { b.disabled = !e.target.checked; b.checked = e.target.checked; } });
   el.querySelector('[data-go]').addEventListener('click', () => {
     const j = J.take(n.id, Object.fromEntries(['card', 'thread', 'character'].map((k) => [k, !!box(k)?.checked])));
+    if (j && el.querySelector('[data-place]')?.checked) J.makePlace(j);
     closeSheet();
     if (j) show(j.id);
   });
@@ -210,6 +221,14 @@ function openFinish(j) {
 // Actions
 // ---------------------------------------------------------------
 const openFold = (id) => { (ui.folds ??= {})[`job:${id}`] = true; emit(); };
+/** From a place card: one job, or a notice on the board. */
+export function openJob(id) {
+  ui.tab = 'jobs';
+  if (J.jobById(id)) { show(id); return; }
+  ui.drafts.jobOpen = '';
+  document.getElementById('main').scrollTop = 0;
+  openFold(id);
+}
 function show(id) { ui.drafts.jobOpen = id; document.getElementById('main').scrollTop = 0; emit(); }
 /** From an NPC's card: roll one job from them and show it. */
 export function askAboutWork(npc) {
@@ -239,6 +258,8 @@ export const actions = {
   jobOpen: (el) => show(el.dataset.id),
   jobBack: () => show(''),
   jobClient: withJob((j) => { ui.tab = 'npcs'; ui.drafts.npcOpen = j.client.npc; ui.drafts.npcTalk = false; document.getElementById('main').scrollTop = 0; emit(); }),
+  jobPlace: (el) => openPlace(el.dataset.id),
+  jobMakePlace: withJob((j) => { J.makePlace(j); toast('Card made'); }),
   jobCatch: withJob((j) => J.openCatch(j)),
   jobPrompt: withJob((j) => J.reprompt(j)),
   jobWords: withJob((j) => J.wordPair(j)),
