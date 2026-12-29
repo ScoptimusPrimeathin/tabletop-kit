@@ -15,6 +15,8 @@ import { openJob } from './jobs.js';
 import { openStartScene } from './scenes.js';
 import { hit, actions as recallActions } from './recall.js';
 import { openPerson } from './looks.js';
+import { openMaker, table } from './people.js';
+import { PLACE_KIT, details, hasDetails } from '../placemaker.js';
 import { esc, richText, fold, toast, sheet, closeSheet, askConfirm } from '../ui.js';
 
 export const title = 'Places';
@@ -65,6 +67,7 @@ function renderList() {
       <input type="search" placeholder="Search places" data-draft="placeSearch" data-rerender value="${esc(ui.drafts.placeSearch || '')}">
       <button class="primary" data-act="newPlace">＋ New</button>
     </div>
+    <button class="wide" data-act="rollPlace">🎲 Roll a place</button>
     ${now.length ? `<h3 class="list-head">You are here</h3>${now.map(placeRow).join('')}${rest.length ? '<h3 class="list-head">Everywhere else</h3>' : ''}` : ''}
     ${rest.map(placeRow).join('')}
     ${list.length ? '' : `<p class="muted small">${any && q ? 'Nothing found.' : 'No places yet. Make a card for a town, a dungeon or anywhere you may come back to.'}</p>`}
@@ -96,7 +99,8 @@ function renderCard(p) {
     <h2 class="npc-title">${withIcon(p)}</h2>
     ${p.desc ? `<p class="muted npc-role">${esc(p.desc)}</p>` : ''}
     <button class="big-act primary" data-act="sceneHere"><span class="ico">🎬</span><span><b>Start a scene here</b><span class="small">Opens New scene with the place filled in</span></span></button>
-    <label>Right now <input type="text" data-placefield="now" value="${esc(p.now)}" placeholder="Bridge closed, guards at the gate"></label>
+    ${renderDetails(p)}
+    <label>Right now <textarea rows="2" data-placefield="now" placeholder="Bridge closed, guards at the gate">${esc(p.now)}</textarea></label>
     <label>Notes <textarea rows="3" data-placefield="notes" placeholder="Anything you want to remember">${esc(p.notes)}</textarea></label>
     ${fold(`place:${p.id}:name`, '✎ Change name, description or emoji', `
       <label>Name <input type="text" data-placefield="name" value="${esc(p.name)}"></label>
@@ -112,6 +116,21 @@ function renderCard(p) {
   <section class="card"><div class="row spread">
     <button data-act="archivePlace">${p.archived ? '↩︎ Unarchive' : '🗄 Archive'}</button>
     <button class="danger" data-act="deletePlace">Delete</button></div></section>`;
+}
+
+/** What the generator made: the main lines, the rest folded, the secret last. */
+function renderDetails(p) {
+  const { rows, parts, secret } = details(p), key = `place:${p.id}`;
+  return `${rows.length ? table(rows) : ''}
+    ${parts.map(([name, list]) => fold(`${key}:${name}`, `${esc(name)} <span class="muted small">${list.length}</span>`, table(list), 'about-fold')).join('')}
+    ${secret ? fold(`${key}:secret`, 'Secret <span class="muted small">tap to see it</span>', `<p>${esc(secret)}</p>`, 'about-fold') : ''}
+    <button class="wide" data-act="placeDetails">${hasDetails(p) ? '✎ Edit or reroll details' : '🎲 Add details'}</button>`;
+}
+
+/** Roll a new place. done(place) runs once it has a card, cancel when you discard it. */
+export function rollPlace(done, cancel) {
+  const it = P.newPlace('');
+  openMaker({ type: 'place', it, fresh: true }, { kit: PLACE_KIT, title: 'Roll a place', saveLabel: 'Add place', save: () => done(P.insertPlace(it)), cancel });
 }
 
 function renderRumors(p) {
@@ -227,6 +246,8 @@ export const actions = {
     (ui.folds ??= {})[`place:${p.id}:name`] = true; // no description yet
     openPlace(p.id);
   },
+  rollPlace: () => rollPlace((p) => openPlace(p.id)),
+  placeDetails: () => { const p = current(); openMaker({ type: 'place', it: p, kind: p.about?.kind }, { kit: PLACE_KIT, title: p.name, save: () => P.updatePlace(p.id, { name: p.name }) }); },
   pickOld: (el) => { const s = (ui.placePick ??= new Set()); if (el.checked) s.add(el.dataset.name); else s.delete(el.dataset.name); emit(); },
   addOld: () => {
     const names = P.unlinked().filter((x) => ui.placePick?.has(P.norm(x.name)));

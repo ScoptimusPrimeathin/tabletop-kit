@@ -8,6 +8,7 @@
 //
 //   Campaign : state.places = { on, list: [place] } · null until switched on
 //     place  = { id, name, icon, desc, now, in (id of the place around it, or ''),
+//                about (what the generator made, see placemaker.js; missing = nothing),
 //                notes, rumors: [rumor], archived, created }
 //     rumor  = { id, text, npc (id of who told you, or ''), from (their name),
 //                state: '' (open) | 'true' | 'false', thread (id of its line on
@@ -70,8 +71,9 @@ export function findPlace(text) {
 // ---------------------------------------------------------------
 export const newPlace = (name) => ({ id: uid(), name: name.trim() || 'New place', icon: '', desc: '', now: '', in: '', notes: '', rumors: [], archived: false, created: Date.now() });
 
-export function addPlace(name) {
-  const p = newPlace(name);
+export const addPlace = (name) => insertPlace(newPlace(name));
+/** Add a card that is already filled in (the generator's). */
+export function insertPlace(p) {
   data().list.push(p);
   adopt(p);
   store();
