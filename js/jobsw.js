@@ -3,10 +3,11 @@
 // -------------------------------------------------------------
 // Enemies for a part of a job, the pay, and notices that lead to a
 // Raxia Life request or the random Shallow Abyss. Only while the
-// Sword World module is on. No screen code (see views/jobsw.js) and
+// Sword World module and its own switch are on. No screen code (see views/jobsw.js) and
 // no book text: monsters, requests and pay come from your data file.
 //
 //   Campaign : on the jobs of state.jobs (jobs.js)
+//     jobs.sw = false when switched off (Settings → Sword World)
 //     notice.sw = { req: request id } | { shallow: true }
 //     job.party = { n, al } when you changed who fights
 //     job.pay   = money for each character, once you typed it
@@ -31,7 +32,9 @@ import * as F from './swfight.js';
 import { personById } from './swextras.js';
 import { on as bookOn, bookOf } from './swbooks.js';
 
-export const on = () => gameOn('swordworld');
+/** Its own switch per campaign. Missing = a board from before v0.8.59, where it was always there. */
+export const wanted = () => !!state.jobs && state.jobs.sw !== false;
+export const on = () => gameOn('swordworld') && wanted();
 export const hasMonsters = () => on() && M.monsters().length > 0;
 const raxia = () => on() && bookOn('raxia') && Q.data();
 const abyss = () => on() && bookOn('abyss') && S.data();
