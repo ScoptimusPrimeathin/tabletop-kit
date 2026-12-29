@@ -12,6 +12,7 @@ import { pick } from '../rng.js';
 import * as SW from '../swordworld.js';
 import * as M from '../swmonsters.js';
 import { offHint } from './swbooks.js';
+import { moodCard, moodChange } from './swtactics.js';
 
 const PAGE = 40; // rows shown before "Show more"
 const show = (n) => (n == null ? '—' : n);
@@ -79,6 +80,7 @@ function page(m) {
     ${last ? `<div class="potion-check"><b>${esc(last.text)}</b><br><span class="muted small">${esc(last.detail)}</span></div>` : ''}
     ${stats && M.weakKnown(m) ? '' : knowledge(m, stats)}
   </section>
+  ${moodCard(m)}
   ${stats ? details(m) : ''}`;
 }
 
@@ -187,6 +189,7 @@ export const actions = {
 
 /** Fields that save as soon as they change (called from the tab's onChange). */
 export function onChange(el) {
+  moodChange(el);
   const key = el.dataset.know;
   if (!key) return;
   const c = SW.pc();

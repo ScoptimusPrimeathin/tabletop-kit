@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.54 (wrap up a session)
+**Version:** 0.8.55 (enemies with a personality)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -87,6 +87,7 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/recall.js`, `js/views/recall.js` | Search, stars, reading view, Story so far, NPC history |
 | `js/swfight.js` | Sword World fights: tokens, turns, reach, attacks, spells, reminders, undo, the log lines, the end |
 | `js/views/swfight.js` | The fight screen, from setup to loot |
+| `js/swtactics.js`, `js/views/swtactics.js` | How enemies act: personality, whom they go for, running away, the suggestion on their turn |
 | `js/swfate.js`, `js/views/swfate.js` | Change Fate: who has it, used today, the button and its preview |
 | `js/swfairy.js`, `js/views/swfairy.js` | Fairy Tamer: types of the day, contract patterns, gems, the picker |
 | `js/swuse.js`, `js/views/swuse.js` | Using items up: what each does, taking it out of the gear and back, Mako Stones paying for spells |
@@ -124,6 +125,7 @@ Every piece of data is either **global** or **per-campaign**. A new feature MUST
 | Per-campaign travel | Daemon's Line: day, place, Lords, supplies, quests, ★, debts, relics (`swPlay.line`), Fatigue on each character (`tired`, `awake`) | in `c:<id>` |
 | Per-campaign fairies | Sword World: a Fairy Tamer's types of the day (`build.fairy` on the character) | in `c:<id>` |
 | Per-campaign party bag | Sword World: shared things and purse, and its switch (`swPlay.bag`) | in `c:<id>` |
+| Per-campaign enemies | Sword World: whether enemies act by personality (`swPlay.tactics`), and in the fight what each one is like. A personality fixed for a monster is global (`settings.swMoods`) | in `c:<id>` |
 | Per-campaign vault | `campaign.vault` = { name, npcFolder, factionFolder, logMode, logNote, overviewNote, pinned, recent } | in `campaigns` |
 
 In memory, `state.log/decks/trackers/dice` always hold the current campaign; `state.mythic` is global setup and current play
@@ -926,6 +928,21 @@ From a review of the whole app. **Data:** nothing new, and nothing saved changes
 - **Daemon's Line** pays XP for ★ at a Guild, so the rewards are left out, with a button to add them anyway.
 - **The backup can't be automatic:** iOS only lets a web app save a file after a tap, and asks where. If you close that window, the next session doesn't start.
 - **The date:** an empty session that is still named after its date takes the day of its first line (`dateSession` in `js/log.js`).
+
+## v0.8.55 — Enemies with a personality
+On an enemy's turn the app suggests what it does and says why: Do it, Roll again, or Choose myself. Everything in `js/swtactics.js`; plan approved by Scott 2026-12-29.
+- **Switch (per campaign):** `swPlay.tactics`, off by default, in Settings and in a fight's setup. Off, a fight is as before and saves nothing new.
+- **Data (per campaign):** in the fight only, shape at the top of `js/swtactics.js`. **Data (shared):** `settings.swMoods`, a personality you fix for a monster on its page or in a fight. No new private file.
+- **From the book (Core I):** Low and Animal minds pick targets at random, a smarter commander directs them, Average and High minds use tactics (p. 360). Withdrawing takes a turn at −4 Evasion (p. 139). Nobody leaves when your side is in their rear (p. 146).
+- **House rules:** the seven personalities, all percentages (`MOODS`, `ODDS`), the roll to run, and full XP but no loot or Sword Shards for whoever you drove off.
+- **Readings:** the commander is the one enemy with an Average or High mind and the highest level among those; two of the same level means no commander. Minds of None never take orders, Servants do. A monster without an Intellect counts as Low.
+  A Protective enemy without friends left runs like a badly hurt one (30%).
+- **Running** is rolled once for each reason, when its turn starts, for the whole monster. The log has the roll.
+- **What it can pick:** the attack, major-action skills with numbers, damage spells it has the MP for (one of its four strongest), healing for a friend at 60% HP or less, Cover. After a normal move no shooting or casting at range. Areas only where they hit more of yours than of its own.
+  "Not on consecutive turns" and "only once" are followed; other conditions show a warning. A major-action skill without numbers is named with its text and played by hand. Minor actions and declared feats besides Cover are left to you.
+- **Another attack:** when its skills seem to allow one, the app suggests it, with a note to check.
+- **Combat Events** of Daemon's Line and Guardian Fellows are unchanged.
+- **Checked:** every monster of the library for four rounds; simulated fights of two characters against two monsters of their level: at level 3 and 5 as hard as before, at level 8 clearly harder (won 63% instead of 89%), because strong monsters now use their spells, skills and extra attacks.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.
