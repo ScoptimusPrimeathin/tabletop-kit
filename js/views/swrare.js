@@ -1,5 +1,5 @@
 // =============================================================
-// views/swrare.js — Rare and Legendary enemies, on screen (v0.8.57)
+// views/swrare.js — Rare and Legendary enemies, on screen (v0.8.58)
 // -------------------------------------------------------------
 // The switch with its chances, the card before a fight, and making an
 // enemy Rare or Legendary by hand. Rules in ../swrare.js.

@@ -1,5 +1,5 @@
 // =============================================================
-// swrare.js — Rare and Legendary enemies in Sword World (v0.8.57)
+// swrare.js — Rare and Legendary enemies in Sword World (v0.8.58)
 // -------------------------------------------------------------
 // Now and then an enemy turns out to be Rare or Legendary: tougher,
 // with traits of its own, and worth more. A house rule. Only the extra

@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.57 (Rare and Legendary enemies)
+**Version:** 0.8.58 (Rare and Legendary enemies)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -958,7 +958,7 @@ A card per town, dungeon or anywhere else. First of two releases; the second lin
 - **People:** "lives here" is set by you, "met here" is read from who was in the scenes. Who travels with you isn't listed.
 - **A new campaign** that copies NPCs from another doesn't copy places, so `home` is dropped there.
 
-## v0.8.57 — Rare and Legendary enemies
+## v0.8.58 — Rare and Legendary enemies
 Now and then an enemy is tougher, has something of its own, and is worth more. Everything in `js/swrare.js`; part two of the plan approved by Scott 2026-12-29.
 - **Switch and data (per campaign):** `swPlay.rare = { on, rare, legendary }`, off by default, in Settings (with the chances) and in a fight's setup. In the fight: `tokens[].rare`, `rareRoll`, `rareDone`, shapes at the top of `js/swrare.js`. No new private file.
 - **The roll:** a d100 once per fight, when you leave the setup: 3% Legendary, 15% Rare, one enemy at random. Left out: Combat Events, bosses, whoever already has Sword Shards, and monsters without a level or HP. With the switch on you can also make any enemy one yourself, or change what it got.
