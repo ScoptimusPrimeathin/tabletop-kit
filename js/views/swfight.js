@@ -31,6 +31,8 @@ import * as Y from '../swfairy.js';
 import { fairyLine } from './swfairy.js';
 import { speechNote } from './swforms.js';
 import * as T from '../swline.js';
+import * as TAC from '../swtactics.js';
+import { planBox, moodChip, moodIcon, openMood } from './swtactics.js';
 import { guardSetup, swarmFacts, swarmPanel, guardChips, guardTurn, fleeButton, actions as lineActions } from './swswarm.js';
 
 const { signed, num } = SW;
@@ -74,8 +76,9 @@ function setup() {
     <p class="muted small">Characters with a finished sheet. HP and MP are the ones on the sheet.</p>${bagRow(inIt)}</section>
   ${guardSetup()}
   ${event ? `<section class="card"><h3>${esc(event.name)} <span class="muted small">Combat Event, level ${event.level}</span></h3>${swarmFacts(event)}</section>` : `<section class="card"><h3>Enemies <span class="muted small">${count} of ${F.MAX_SIDE}</span></h3>
-    ${foes.map((g) => { const m = M.byId(g.mon); const s = g.tokens.reduce((n, t) => n + t.shards, 0); return `<div class="sf-foe"><span><b>${esc(g.tokens[0].name.split(':')[0])}</b> <span class="muted small">level ${m?.level ?? '—'}${g.tokens.length > 1 ? ` · ${g.tokens.length} sections` : ''}</span></span>
+    ${foes.map((g) => { const m = M.byId(g.mon); const s = g.tokens.reduce((n, t) => n + t.shards, 0); return `<div class="sf-foe"><span><b>${esc(g.tokens[0].name.split(':')[0])}</b> <span class="muted small">level ${m?.level ?? '—'}${g.tokens.length > 1 ? ` · ${g.tokens.length} sections` : ''}</span> ${moodChip(g)}</span>
       <span class="sf-step"><span class="muted small">Shards</span>${step('sfShard', s, `data-id="${g.id}"`)}<button class="icon-btn" data-act="sfDrop" data-id="${g.id}" aria-label="Remove">✕</button></span></div>`; }).join('') || '<p class="muted small">Tap a monster below to add it. Tap it again for another one.</p>'}
+    <label class="toggle small"><input type="checkbox" data-act="tacticsSwitch" ${TAC.on() ? 'checked' : ''}> <span>Enemies act by personality <span class="muted">(this campaign, a house rule)</span></span></label>
     <div class="row"><input type="search" placeholder="Search monsters" aria-label="Search monsters" data-draft="sfQ" data-live value="${esc(q)}"></div>
     <div class="sw-fields">${level('sfMin', 'Level from')}${level('sfMax', 'Level to')}</div>
     <div class="sf-list">${found.slice(0, LIST).map((m) => `<button class="mon-row" data-act="sfAdd" data-id="${esc(m.id)}" ${count + F.tokensFor(m) > F.MAX_SIDE ? 'disabled' : ''}><span class="mon-level">${m.level ?? '—'}</span><span class="grow"><b>${esc(m.name)}</b>${F.tokensFor(m) > 1 ? ` <span class="muted small">${F.tokensFor(m)} sections</span>` : ''}</span><span class="muted">＋</span></button>`).join('') || '<p class="muted small">Nothing matches.</p>'}</div>
@@ -138,7 +141,7 @@ function tokenBox(t) {
   const down = F.down(t);
   const cls = [t.side, f.turn === t.id ? 'now' : '', f.side === t.side && !down && !t.acted ? 'ready' : '', t.acted ? 'done' : '', down ? 'down' : ''].join(' ');
   return `<button class="sf-token ${cls}" data-act="sfToken" data-id="${t.id}">
-    <span class="sf-name"><span class="ico">${down ? (t.fled ? '🏃' : t.pc && !v.dead ? '💤' : '☠️') : esc(faceOf(t))}</span> ${esc(t.name)}</span>
+    <span class="sf-name"><span class="ico">${down ? (t.fled ? '🏃' : t.pc && !v.dead ? '💤' : '☠️') : esc(faceOf(t))}</span> ${down ? '' : moodIcon(t)}${esc(t.name)}</span>
     ${see ? `<span class="sf-hp">${v.hp == null ? `${t.taken || 0} taken` : `${v.hp}/${v.maxHp}`}${v.mp == null || !v.maxMp ? '' : ` · ${v.mp} MP`}</span>${v.hp == null ? '' : bar(v.hp, v.maxHp)}` : `<span class="sf-hp">${down ? '' : 'HP ?'}</span>`}
     ${t.fx.length ? `<span class="sf-fx">${t.fx.map((x) => `<span>⏳ ${esc(x.name)} ${left(x.left)}</span>`).join('')}</span>` : ''}</button>`;
 }
@@ -280,6 +283,7 @@ function turnPanel(t) {
   return `<section class="card sf-turn"><div class="row spread"><h3>${esc(faceOf(t))} ${esc(t.name)}'s turn</h3><button class="chip primary" data-act="sfDone">End turn</button></div>
     ${offered.map((h) => `<div class="sf-note row spread"><span>🤝 ${esc(F.byId(h.by).name)} hands you <b>${esc(h.name)}</b></span>${btn('sfTake', 'Take it <span class="small">(minor action)</span>', `data-id="${h.id}"`, 'primary')}</div>`).join('')}
     ${fxLine(t)}${t.moved && !t.full ? `<p class="sf-note muted">${F.fight().round === 1 && !s.went ? 'Placed in front, which counts as a normal move' : 'Moved'}: no shooting or spells this turn unless a feat allows it.</p>` : ''}${t.full ? '<p class="sf-note muted">Full move: no major action this turn.</p>' : ''}
+    ${planBox(t)}
     <div class="chip-row">${tab('attack', '⚔️ Attack')}${(t.pc ? B.derive(c.build).magic.some((m) => m.cls) : skills.some((x) => x.magic)) ? tab('spell', '✨ Spell') : ''}${t.pc ? '' : tab('skill', '🔥 Skill')}${F.itemsOf(t).length || F.beyond(t).length ? tab('item', '🧪 Item') : ''}${tab('move', '👣 Move')}${tab('effect', '⏳ Reminder')}${feats.length ? tab('feat', '🎖️ Feat') : ''}${tab('other', '✎ Other')}</div>
     ${s.act ? { attack: attackPanel, spell: spellPanel, skill: skillPanel, move: movePanel, effect: effectPanel, feat: featPanel, item: itemPanel, other: otherPanel }[s.act](t, s) : ''}
     ${qi ? `<details class="help" ${ui.sfField ? 'open' : ''}><summary data-act="sfField">Qi and Edge</summary>${qi}</details>` : ''}</section>`;
@@ -474,7 +478,7 @@ function ending() {
     <p><b>${o.xp} XP</b> for each character${o.shards ? ` and <b>${plural(o.shards, 'Sword Shard')}</b>` : ''}</p>
     <p class="muted small">${f.quest ? 'The quest already counts these monsters. Tap "We won" there.' : 'Monster levels and shards wait for you in End of session, on the character\'s sheet.'}</p>
 </section>
-  ${o.star ? `<section class="card"><p><b>${o.star}★</b> when you go back to Travel.</p></section>` : ''}${fateButton(F.fates().length, 'sfFate')}${o.how === 'won' ? lootCard({ always: true }) : ''}
+  ${o.driven ? `<section class="card"><p>🏃 Driven off: <b>${esc(o.driven.join(', '))}</b>. The XP is counted, there is no loot from ${o.driven.length === 1 ? 'it' : 'them'}.</p></section>` : ''}${o.star ? `<section class="card"><p><b>${o.star}★</b> when you go back to Travel.</p></section>` : ''}${fateButton(F.fates().length, 'sfFate')}${o.how === 'won' ? lootCard({ always: true }) : ''}
   <div class="row spread"><button data-act="sfUndo">↶ Not over yet</button><button class="primary" data-act="sfClose">${f.quest ? 'Back to the quest' : f.job ? 'Back to the job' : f.line ? 'Back to Travel' : 'Close'} ›</button></div>`;
 }
 
@@ -526,6 +530,7 @@ function openToken(id) {
       <p class="muted small">A physical hit subtracts Defense${see ? ` (${F.defense(t)})` : ''} for you.</p>
       ${t.pc && !t.fled && down && !v.dead ? `<div class="chip-row">${v.hp <= 0 ? '<button class="chip primary" data-do="death">🎲 Death Check</button>' : ''}<button class="chip" data-do="wake">Wake up</button></div>` : ''}
       ${see ? `<p class="small">Evasion ${fixed(F.guard(t, 'eva'))} · Fortitude ${fixed(F.guard(t, 'fort'))} · Willpower ${fixed(F.guard(t, 'will'))} · Defense ${F.defense(t)}${m ? `<br>Accuracy ${fixed(F.partOf(t)?.acc)} · Damage ${F.partOf(t)?.dmg == null ? '—' : `2d${F.partOf(t).dmg ? signed(F.partOf(t).dmg) : ''}`}` : ''}</p>` : ''}
+      ${TAC.moodOf(t) ? `<div class="row spread"><span>Personality: ${moodIcon(t)}<b>${TAC.moodOf(t).name}</b>${t.run ? ', running' : ''}</span><button class="chip" data-do="mood">Change</button></div>` : ''}
       ${m && F.weakness(m) ? `<p class="small sf-good">Weak Point: ${esc(F.weakness(m).text)}</p>` : ''}
       <h3>Reminders</h3>${t.fx.map((x) => `<div class="sf-foe"><span><b>${esc(x.name)}</b>${x.text ? `<br><span class="small">${esc(x.text)}</span>` : ''}</span><span class="sf-step">${x.left == null ? '<span class="muted small">whole fight</span>' : `<button class="round" data-fx="${x.id}" data-d="-1" ${x.left < 2 ? 'disabled' : ''} aria-label="Less">−</button><b class="sf-n">${x.left}</b><button class="round" data-fx="${x.id}" data-d="1" aria-label="More">＋</button>`}<button class="icon-btn" data-drop="${x.id}" aria-label="Remove ${esc(x.name)}">✕</button></span></div>`).join('') || '<p class="muted small">None.</p>'}
       <button class="chip ghost" data-do="fx">＋ Reminder</button>
@@ -547,6 +552,7 @@ function openToken(id) {
     if (act === 'turn') { closeSheet(); beginTurn(id); return; }
     if (act === 'fx') { openFx([id], id); return; }
     if (act === 'sheet') { closeSheet(); if (t.pc) { SW.play().active = t.pc; ui.swTab = 'sheet'; ui.swbEdit = false; } else { ui.swTab = 'monsters'; ui.monId = t.mon; ui.monFrom = 'fight'; } top(); emit(); return; }
+    if (act === 'mood') { closeSheet(); openMood(t.group); return; }
     if (act === 'flee') F.flee(id, !!t.fled);
     if (act === 'wake') F.wake(id);
     if (act === 'death') show(F.deathCheck(id));
@@ -586,7 +592,7 @@ function beginTurn(id) {
   ends(F.startTurn(id));
   ui.sf = null; ui.sfLast = null;
   if (t.pc) { state.voice.who = state.voice.doer = `pc:${t.pc}`; save('voice'); SW.play().active = t.pc; }
-  if (!F.isSwarm(t)) choose(t, 'attack'); else emit();
+  if (!F.isSwarm(t) && !F.byId(id).plan) choose(t, 'attack'); else emit();
   toPanel();
 }
 /** Pick an action, with the most likely choices filled in. */
@@ -612,6 +618,23 @@ function suggest(t, s) {
   } else if (x.e && t.pc && !F.resists(x.e, t, foes[0] || t)) s.pick = []; // a spell for friends: you choose
   else if (!t.pc) { const y = F.randomTarget(t, x.r); if (y) s.pick = [y.id]; }
   else if (foes.length === 1 && !x.heals) s.pick = [foes[0].id];
+}
+/** Fill the panel in with what the enemy is about to do. */
+function fill(t, p) {
+  const act = { attack: 'attack', skill: 'skill', spell: 'spell' }[p.do];
+  if (!act) { choose(t, 'attack'); return; }
+  choose(t, act);
+  const s = pickState(t);
+  if (act === 'attack') s.far = p.far;
+  if (act === 'skill') s.form = formOf(F.skillsOf(t)[p.i]);
+  if (act === 'spell') { s.skill = p.i; s.key = p.key; }
+  s.pick = [...p.ids];
+}
+/** A skill with its numbers, ready to change. */
+function formOf(k) {
+  const form = k?.act ? { ...k.act, text: k.text } : { name: k?.name || 'Skill', text: k?.text || '', sv: 0, kind: 'will', half: false, damage: '', magic: true, range: '2(30m)', own: true };
+  form.area = F.wide(k?.text);
+  return form;
 }
 const shuffled = (list) => list.map((x) => [crypto.getRandomValues(new Uint32Array(1))[0], x]).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
 const now = () => F.byId(F.fight()?.turn);
@@ -672,6 +695,26 @@ export const actions = {
   sfToPlace: () => { F.toStep('place'); top(); },
   sfPlace: (el) => F.place(F.byId(el.dataset.id), el.dataset.area),
   sfBegin: () => { F.begin(); ui.sf = ui.sfLast = null; top(); },
+
+  // ---------- enemies with a personality (swtactics.js) ----------
+  tacticsSwitch: (el) => TAC.setOn(el.checked),
+  stMood: (el) => openMood(el.dataset.id),
+  stAgain: () => { const t = now(); ui.sf = null; TAC.rethink(t.id); toPanel(); },
+  stOwn: () => { const t = now(); const p = t.plan; TAC.forget(t.id); fill(t, p); emit(); },
+  stDo: async () => {
+    let t = now(); const p = t.plan; const { id } = t;
+    if (['leave', 'back', 'hold'].includes(p.do)) { ends(F.backOff(id, p.do)); ui.sf = ui.sfLast = null; emit(); return; }
+    const kind = { prep: 'other', heal: 'cast' }[p.do];
+    if (kind && !await goAhead(t, kind)) return;
+    if (p.do === 'prep') { F.prepare(t); ui.sf = null; emit(); return; }
+    if (p.do === 'hand') { if (await goAhead(t, 'other')) { F.byHand(id, p.name); ui.sf = null; emit(); } return; }
+    if (p.do === 'heal') { const r = attempt(() => F.mend(id, p.key, p.ids[0])); if (r) show(r); return; }
+    if (p.move && t.area !== p.move) { F.move(t, p.move); t = now(); pickState(t).went = true; }
+    if (p.do === 'advance') { TAC.forget(id); ui.sf = null; emit(); return; }
+    if (p.cover) { F.coverFriend(id, p.cover); t = now(); }
+    fill(t, p);
+    await rollIt();
+  },
 
   sfToken: (el) => openToken(el.dataset.id),
   sfTurn: (el) => beginTurn(el.dataset.id),
@@ -769,8 +812,7 @@ export const actions = {
     const t = now(); const s = pickState(t); const { i } = el.dataset;
     if (i === '-1') { s.form = null; emit(); return; }
     const k = F.skillsOf(t)[+i];
-    s.form = k?.act ? { ...k.act, text: k.text } : { name: k?.name || 'Skill', text: k?.text || '', sv: 0, kind: 'will', half: false, damage: '', magic: true, range: '2(30m)', own: true };
-    s.form.area = /target:\s*(all|[\d-]+ areas?|\d+m radius)|any number|\/line/i.test(k?.text || '');
+    s.form = formOf(k);
     suggest(t, s); if (!s.form.area && s.pick.length > 1) s.pick = s.pick.slice(0, 1);
     emit();
   },

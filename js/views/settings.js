@@ -14,6 +14,8 @@ import { bookCard } from './swbooks.js';
 import { bookCard as expansionCard } from './apobooks.js';
 import { bagSwitch } from './swbag.js';
 import { setOn } from '../swbag.js';
+import { tacticsSwitch } from './swtactics.js';
+import { setOn as setTactics } from '../swtactics.js';
 import { setBook } from '../swbooks.js';
 import { setBook as setExpansion } from '../apobooks.js';
 import { installGeneralTables } from '../general.js';
@@ -46,6 +48,7 @@ export function render() {
   ${bookCard()}
   ${expansionCard()}
   ${bagSwitch()}
+  ${tacticsSwitch()}
 
   <section class="card">
     <h3>Job board</h3>
@@ -142,6 +145,7 @@ export const actions = {
     save('settings');
     emit();
   },
+  tacticsSwitch: (el) => setTactics(el.checked),
   bagSwitch: (el) => setOn(el.checked),
   toggleJobs: (el) => { Jobs.setOn(el.checked); installGeneralTables(); /* its lists */ },
   togglePlaces: (el) => { Places.setOn(el.checked); installGeneralTables(); /* its rumors */ },
