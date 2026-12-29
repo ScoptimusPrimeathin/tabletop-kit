@@ -16,6 +16,7 @@ import { nextScene } from '../mythic.js';
 import { rollGeneral } from '../general.js';
 import { obsidianOn } from '../obsidian.js';
 import { testNewScene } from './mythic.js';
+import { rollPlace } from './places.js';
 import { openSendPicker } from './send.js';
 import { MODES, lineOf, players, npcPeople, person } from '../voices.js';
 import { esc, toast, sheet, closeSheet, copy } from '../ui.js';
@@ -52,7 +53,7 @@ export function openStartScene(from = '') {
     const chips = [at && !at.archived ? at : null, ...P.recentPlaces().filter((p) => p !== at)].filter(Boolean).slice(0, CHIPS);
     if (card && !card.archived && !chips.includes(card)) chips.splice(CHIPS - 1, 1, card);
     el.querySelector('#sc-cards').innerHTML = `
-      ${chips.length || (travel && !at) ? `<div class="chip-row">${travel && !at ? `<button class="chip ${P.norm(place.value) === P.norm(travel) ? 'primary' : ''}" data-travel>🧭 ${esc(travel)}</button>` : ''}${chips.map((p) => `<button class="chip ${p === card ? 'primary' : ''}" data-place="${esc(p.id)}">${p.icon ? `${esc(p.icon)} ` : ''}${esc(p.name)}</button>`).join('')}</div>` : ''}
+      <div class="chip-row">${travel && !at ? `<button class="chip ${P.norm(place.value) === P.norm(travel) ? 'primary' : ''}" data-travel>🧭 ${esc(travel)}</button>` : ''}${chips.map((p) => `<button class="chip ${p === card ? 'primary' : ''}" data-place="${esc(p.id)}">${p.icon ? `${esc(p.icon)} ` : ''}${esc(p.name)}</button>`).join('')}<button class="chip ghost" data-rollplace>🎲 Roll a place</button></div>
       ${card ? `<p class="muted small">This scene will show on the card of ${esc(card.name)}.</p>`
     : name ? `<label class="toggle"><input type="checkbox" data-make ${make ? 'checked' : ''}> <span>Make a place card for ${esc(name)}</span></label>` : ''}`;
   };
@@ -69,6 +70,8 @@ export function openStartScene(from = '') {
   el.addEventListener('click', (e) => {
     const chip = e.target.closest('[data-place]');
     if (chip) { place.value = suggested = ui.drafts.scenePlace = P.getPlace(chip.dataset.place).name; drawCards(); }
+    // Back here afterwards, with the new place filled in.
+    if (e.target.closest('[data-rollplace]')) rollPlace((p) => { ui.drafts.scenePlace = p.name; openStartScene(from && p.name); }, () => openStartScene(from));
     if (e.target.closest('[data-travel]')) { place.value = suggested = ui.drafts.scenePlace = travel; drawCards(); }
     if (e.target.closest('[data-opener]')) {
       if (!place.value.trim() || place.value === suggested) {

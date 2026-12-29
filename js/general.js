@@ -13,12 +13,14 @@ import { GENERAL_TABLES } from './data/general.js';
 import { PEOPLE_TABLES, MORE_TABLES, LIFE_TABLES, LOVE_TABLES, POWER_TABLES, SW_TABLES } from './data/people.js';
 import { JOB_TABLES } from './data/jobs.js';
 import { PLACE_TABLES } from './data/places.js';
+import { MAKER_TABLES } from './data/placemaker.js';
 import { gameOn } from './games.js';
 
 // Each set is added once: [the setting that remembers it, its tables]
 const SETS = [['generalTables', () => GENERAL_TABLES], ['peopleTables', () => PEOPLE_TABLES], ['peopleMoreTables', () => MORE_TABLES], ['peopleLifeTables', () => LIFE_TABLES], ['peopleLoveTables', () => LOVE_TABLES], ['peoplePowerTables', () => POWER_TABLES], ['peopleSwTables', () => (gameOn('swordworld') ? SW_TABLES : [])],
   ['jobTables', () => (state.jobs?.on ? JOB_TABLES : [])],
-  ['placeTables', () => (state.places?.on ? PLACE_TABLES : [])]];
+  ['placeTables', () => (state.places?.on ? PLACE_TABLES : [])],
+  ['placeMakerTables', () => (state.places?.on ? MAKER_TABLES : [])]];
 const missing = (from = SETS.flatMap(([, list]) => list())) => from.filter((g) => !state.tables.some((t) => t.id === g.id));
 export const anyMissing = () => missing().length > 0;
 
@@ -37,11 +39,13 @@ export function installGeneralTables() {
   if (fresh.length) addGeneralTables(fresh);
 }
 
-/** Roll a general table by id, in one column if it's a grid. */
-export function rollGeneral(id, col) {
-  const t = visibleTables().find((x) => x.id === id && x.entries.length) || [...GENERAL_TABLES, ...JOB_TABLES, ...PLACE_TABLES].find((x) => x.id === id);
-  return rollTable(t.columns ? columnTable(t, col) : t);
+/** A general table by id, or one column of it if it's a grid: your copy, or else the original. */
+export function generalTable(id, col) {
+  const t = visibleTables().find((x) => x.id === id && x.entries.length) || [...GENERAL_TABLES, ...JOB_TABLES, ...PLACE_TABLES, ...MAKER_TABLES].find((x) => x.id === id);
+  return t.columns ? columnTable(t, col) : t;
 }
+
+export const rollGeneral = (id, col) => rollTable(generalTable(id, col));
 
 // ---------------------------------------------------------------
 // What an NPC says
