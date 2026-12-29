@@ -743,6 +743,9 @@ p.sf-note:has(> b) { border-left: 3px solid var(--warn); padding-left: 8px; }
 .fate { border-left: 3px solid var(--accent); padding-left: 10px; margin: 0 0 14px; }
 .fate-row { display: grid; grid-template-columns: 52px 52px minmax(0, 1fr); gap: 8px; margin: 4px 0; overflow-wrap: anywhere; }
 .sf-feat { margin: 8px 0 12px; }
+.st-plan { border: 1px solid var(--accent); border-radius: 12px; padding: 8px 10px; margin: 8px 0; overflow-wrap: anywhere; }
+.st-plan p { margin: 0 0 8px; }
+.st-plan .chip-row { margin-bottom: 0; }
 
 /* Daemon's Line: travel (v0.8.35) */
 .sl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(285px, 1fr)); grid-template-rows: auto 1fr; gap: 0 14px; align-items: start; }
