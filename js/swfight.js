@@ -32,6 +32,8 @@
 //                yet; until then it stays where it was (v0.8.46)
 //     lead, hurts, focus, and on tokens mood, nerve, run, used, plan: how the enemies
 //                act, only with its switch on (swtactics.js, v0.8.55)
+//     rareRoll, rareDone, and rare on tokens: Rare and Legendary enemies (swrare.js, v0.8.58).
+//                A reminder with dot = that much damage each time it counts down
 //     hist       snapshots for Undo; took = items used in that step (v0.8.42),
 //                or { moved } when one changed hands
 //     over       what the finished fight gave (see finish)
@@ -70,6 +72,7 @@ import * as I from './swbag.js';
 import * as S from './swswarm.js';
 import { tire } from './swline.js';
 import * as T from './swtactics.js';
+import * as R from './swrare.js';
 
 export const MAX_SIDE = 8;      // tokens a side
 const MAX_UNDO = 20;
@@ -126,12 +129,12 @@ function guardParts(t, kind) {
     return [...partsFor(parts, value, RESIST[kind]), ...plus];
   }
   const base = kind === 'eva' ? partOf(t)?.eva : monOf(t)?.[kind];
-  return base == null ? null : [[RESIST[kind], base], ['Sword Shards', kind === 'eva' ? 0 : shardBonus(t.shards)], ...plus];
+  return base == null ? null : [[RESIST[kind], base], ['Sword Shards', kind === 'eva' ? 0 : shardBonus(t.shards)], ...(kind === 'eva' ? R.evaParts(t) : []), ...plus];
 }
 export function guard(t, kind) { const parts = guardParts(t, kind); return parts && sum(parts); }
 export function defense(t) {
   const c = pcOf(t);
-  return Math.max(0, (t.pc ? (c?.build ? B.derive(c.build).stats.def.value : 0) : partOf(t)?.def || 0) + fxSum(t, 'def'));
+  return Math.max(0, (t.pc ? (c?.build ? B.derive(c.build).stats.def.value : 0) : (partOf(t)?.def || 0) + R.defPlus(t)) + fxSum(t, 'def'));
 }
 
 /** What the Weak Point adds, once found this session: { acc, phys, magic, type, n, text }. */
@@ -347,7 +350,7 @@ export function changeFate(x) {
 export function start(foes = [], quest = false, job = null, line = null) {
   SW.play().fight = { id: uid(), step: 'setup', round: 0, side: 'pc', first: null, turn: null, seq: 0, who: null, pre: [], tokens: [], hist: [], ...(quest ? { quest } : {}), ...(job ? { job } : {}), ...(line ? { line } : {}) };
   for (const c of B.builtPcs().slice(0, 2)) togglePc(c.id);
-  const left = foes.filter((f) => !addMonster(f.id, f.n || 1, f.shards || 0));
+  const left = foes.filter((f) => { const n = fight().tokens.length; const ok = addMonster(f.id, f.n || 1, f.shards || 0); if (f.boss) fight().tokens.slice(n).forEach((t) => { t.boss = true; }); return !ok; });
   if (line?.plus) sideOf('foe').forEach((t) => addFx(t, { name: 'Wrath of the Lord', text: 'all checks', mod: { acc: line.plus, eva: line.plus, res: line.plus, cast: line.plus } }));
   store(); emit();
   return left;
@@ -404,7 +407,7 @@ export function dropGroup(group) {
   if (f.tokens.length !== was) { rename(); store(); emit(); }
 }
 /** Goblin A, Goblin B: Head. Once the fight is on, a letter stays. */
-function rename() {
+export function rename() {
   const all = groups();
   if (fight().step === 'setup') fight().tokens.forEach((t) => { delete t.letter; });
   for (const g of all) {
@@ -415,7 +418,7 @@ function rename() {
       g.tokens.forEach((t) => { t.letter = letter; });
     }
     g.tokens.forEach((t) => {
-      t.name = `${monOf(t)?.name || t.name || 'Monster'}${t.letter ? ` ${t.letter}` : ''}${t.label ? `: ${t.label}` : ''}`;
+      t.name = `${R.nameOf(t, monOf(t)?.name) || `${monOf(t)?.name || t.name || 'Monster'}${t.letter ? ` ${t.letter}` : ''}`}${t.label ? `: ${t.label}` : ''}`;
     });
   }
 }
@@ -501,7 +504,7 @@ export function begin() {
     // The side that acts first was placed after it won: being in front counts as a normal move (p. 126).
     // In a Combat Event everyone is in the same place (Daemon's Line p. 22).
     if (!swarmed()) for (const t of alive(f.first)) if (t.area === 'front') t.moved = true;
-    const e = addLog('fight', `Fight: ${names('pc')} against ${names('foe')}. ${f.first === 'pc' ? 'Your side goes' : 'The enemies go'} first`, f.pre.join('\n'));
+    const e = addLog('fight', `Fight: ${names('pc')} against ${names('foe')}. ${f.first === 'pc' ? 'Your side goes' : 'The enemies go'} first`, [...f.pre, ...R.lines()].join('\n'));
     Object.assign(e, { fight: f.id, mark: 'start' });
     save('log');
   });
@@ -518,6 +521,7 @@ function tick(t) {
   for (const x of fight().tokens) {
     x.fx = x.fx.filter((fx) => {
       if (fx.by !== t.id || fx.left == null) return true;
+      if (fx.dot && !down(x)) { const l = lose(x, fx.dot); note(`${x.name}, ${fx.name}: ${l.text}`, l.hi); }
       fx.left -= 1;
       if (fx.left <= 0) { ended.push(`${fx.name} on ${x.name} ends`); fxOver(x, fx); }
       return fx.left > 0;
@@ -538,6 +542,8 @@ export function startTurn(id) {
     t.did = {};
     if (t.prep) t.prep = 'ready'; // prepared last turn, so now they may leave
     const ended = tick(t);
+    const n = R.heals(t);
+    if (n) note(`regenerates: ${gain(t, n)}`, `${t.name} +${n} HP`);
     T.onTurn(t, note);
     return ended;
   });
@@ -689,6 +695,7 @@ function allowance(t) {
     a.attack = Math.max(
       many(text, /\b(\d|two|three|four|five|double|triple)\s+(?:[\w-]+\s+){0,2}attacks?\b/gi), many(text, /\battacks?\s+(twice|\d times)/gi),
       /third attack|continuous attack ii/i.test(text) ? 3 : /second attack|additional (\w+ )?attack|continuous attack|chain attack|attack the same target again|twice/i.test(text) ? 2 : 1);
+    a.attack += R.moreAttacks(t);
     a.cast = many(text, /cast (two|three) spells/gi);
     a.both = /multi-?\s*action/i.test(text);
   }
@@ -879,11 +886,11 @@ const noDamage = (t) => `**Damage dice:** [1, 1], nothing${t.pc ? `, +${SW.XP_PE
 
 /** Take HP away. Returns a text like "7 damage, HP 10/17". */
 function lose(t, n) {
-  const was = down(t);
+  const was = down(t); let stood = '';
   if (n > 0) T.hurt(t);
-  if (t.pc) { const c = pcOf(t); P.harm(c.build, n); B.touch(c); } else if (t.hp != null) t.hp = Math.max(0, t.hp - n); else t.taken = (t.taken || 0) + n;
+  if (t.pc) { const c = pcOf(t); P.harm(c.build, n); B.touch(c); } else if (t.hp != null) { t.hp = Math.max(0, t.hp - n); if (!was && !t.hp && R.stands(t)) { t.hp = 1; stood = ' (Stubborn)'; } } else t.taken = (t.taken || 0) + n;
   const v = vit(t);
-  let text = `${n} damage, ${v.hp == null ? `${t.taken} in total` : `HP ${v.hp}/${v.maxHp}`}`;
+  let text = `${n} damage, ${v.hp == null ? `${t.taken} in total` : `HP ${v.hp}/${v.maxHp}`}${stood}`;
   const hi = [n ? `${t.name} takes ${n}` : ''];
   if (!was && down(t)) { hi[0] = `${t.name} falls`; text += `. **${t.name} falls**`; checkMain(t); }
   return { text, hi: hi[0] };
@@ -913,7 +920,7 @@ function pay(t, mp, stones = []) {
 function took(c, rec) { const h = fight().hist.at(-1); (h.took ??= []).push({ pc: c.id, rec }); }
 const canPay = (c, o) => { if (!U.canPay(c.build, o.mp, o.stones)) throw new Error('Not enough MP'); };
 /** Magic damage ignores Defense, but not an Anti-Magic Potion. */
-const against = (t, magic) => (magic ? fxSum(t, 'mdef') : defense(t));
+const against = (t, magic) => (magic ? fxSum(t, 'mdef') + R.magicLess(t) : defense(t));
 
 /** Damage after Defense and halving. Bonuses are never halved (p. 170). half: rounded up. */
 export function settle({ base, bonus = 0, half = false, def = 0 }) {
@@ -942,6 +949,38 @@ function foeDamage(d, name, x) {
   return { base, dice: `[${each.join(', ')}] = ${base}`, extra: [[name, Math.max(-base, d.plus)]] };
 }
 
+/** Fortitude against an enemy's trait. A monster that gets caught uses its fixed number. */
+const brace = (x, tn, key, was, then) => (x.pc ? withstand(x, 'fort', tn, key, was, then) : { ok: (guard(x, 'fort') ?? 0) + 7 >= tn, more: '' });
+/** Volatile enemies that just died hurt everyone around them. Already in the log; returns [{ line, more, hi }]. */
+function burst() {
+  const out = [];
+  for (let all = R.bursting(); all.length; all = R.bursting()) {
+    for (const { t, target } of all) {
+      const each = [one6(`burst:${t.group}`), one6(`burst:${t.group}:2`)];
+      for (const x of fight().tokens.filter((y) => y.area === t.area && !down(y))) {
+        const key = `burst:${t.group}:${x.id}`;
+        const safe = brace(x, target, key, 'full damage', 'half damage');
+        const def = against(x, true); const base = each[0] + each[1];
+        const l = lose(x, settle({ base, half: safe.ok, def }));
+        const line = `${t.name.split(':')[0]} bursts, ${x.name}: ${safe.ok ? 'half, ' : ''}${l.text}`;
+        const more = [safe.more, ...damageText({ dice: `[${each.join(', ')}] = ${base}`, base, half: safe.ok, def, magic: true })].filter(Boolean);
+        note(line, l.hi, more);
+        out.push({ line, more, hi: l.hi });
+      }
+    }
+  }
+  return out;
+}
+/** After a venomous attack hurt x: a Fortitude check, or poison. Returns { text, more }. */
+function envenom(t, x) {
+  const p = R.poisons(t);
+  if (!p || down(x)) return { text: '', more: [] };
+  const s = brace(x, p.target, `venom:${x.id}`, 'poisoned', 'not poisoned');
+  if (!s.ok) x.fx = x.fx.filter((y) => !(y.dot && y.by === t.id)); // a new dose starts over
+  if (!s.ok) addFx(x, { name: 'Poison', text: `${p.dot} damage each round`, left: 3, by: t.id, dot: p.dot });
+  return { text: s.ok ? '' : ', poisoned', more: [s.more].filter(Boolean) };
+}
+
 /** One target after another, with the result for the screen. */
 function resolve(t, name, list, one) {
   const lines = []; const hits = []; const more = [];
@@ -953,6 +992,7 @@ function resolve(t, name, list, one) {
     if (r.hi) hits.push(r.hi);
     note(`${name} on ${on}: ${r.text}`, r.hi, r.more);
   }
+  for (const b of burst()) { lines.push(b.line); more.push(b.more); if (b.hi) hits.push(b.hi); }
   return { who: t.name, name, lines, more, hi: hits };
 }
 
@@ -1120,7 +1160,7 @@ export function strike(t, act, r, list, o = {}) {
     pay(t, act.mp); tally(t, act.does);
     if (!t.pc && T.on()) { delete t.plan; (t.used ??= {})[act.name] = fight().round; if (list.length === 1) fight().focus = list[0].id; }
     const own = parsed?.power != null ? 'Magic Power' : act.name;
-    const a = act.kind ? check(t, 'acc', [[own, act.sv || 0], ...fxParts(t, act.kind === 'eva' ? 'acc' : 'cast'), [BY_HAND, o.acc || 0]], o.dice ?? t.dice) : null;
+    const a = act.kind ? check(t, 'acc', [[own, act.sv || 0], ...(act.kind === 'eva' ? R.accParts(t, act.does === 'attack') : []), ...fxParts(t, act.kind === 'eva' ? 'acc' : 'cast'), [BY_HAND, o.acc || 0]], o.dice ?? t.dice) : null;
     const hitBy = [];
     const out = resolve(t, act.name, list, (target) => {
       const x = !o.safe && list.length === 1 && strays(t, target, r) ? strayTo(target.area) : target;
@@ -1134,9 +1174,15 @@ export function strike(t, act, r, list, o = {}) {
       const roll = foeDamage(parsed, act.name, x);
       if (roll.fumble) return { on: x.name, text: `${stray}double 1s: no damage`, more: [...d.more, noDamage(t)] };
       const def = against(x, act.magic);
-      const bonus = [...(act.kind === 'eva' ? fxParts(t, 'dmg') : []), [BY_HAND, o.dmg || 0]];
-      const l = lose(x, settle({ base: roll.base + sum(roll.extra), bonus: sum(bonus), half: !d.hit, def }));
-      return { on: x.name, text: `${how}${l.text}`, hi: l.hi, more: [...d.more, ...damageText({ ...roll, half: !d.hit, bonus, def, magic: !!act.magic })] };
+      const bonus = [...(act.kind === 'eva' ? [...R.dmgParts(t), ...fxParts(t, 'dmg')] : []), [BY_HAND, o.dmg || 0]];
+      const normal = act.does === 'attack';
+      const fire = normal && R.burns(t) ? one6(`burn:${x.id}`) : 0;
+      const hurt = settle({ base: roll.base + sum(roll.extra), bonus: sum(bonus), half: !d.hit, def });
+      const burnt = fire ? Math.max(0, fire - against(x, true)) : 0;
+      const l = lose(x, hurt + burnt);
+      const venom = normal && hurt + burnt > 0 ? envenom(t, x) : { text: '', more: [] };
+      const drunk = normal && R.drinks(t) && hurt + burnt > 0 && t.hp < t.maxHp ? `. ${t.name} heals: ${gain(t, Math.ceil((hurt + burnt) / 2))}` : '';
+      return { on: x.name, text: `${how}${l.text}${venom.text}${drunk}`, hi: l.hi, more: [...d.more, ...damageText({ ...roll, half: !d.hit, bonus, def, magic: !!act.magic }), ...(fire ? [`**Burning:** [${fire}], ${burnt} more magic damage`] : []), ...venom.more] };
     });
     if (act.left !== undefined && hitBy.length) hitBy.forEach((x) => addFx(x, { name: act.name, text: act.effect || '', left: act.left, by: t.id }));
     if (act.does === 'attack' && !t.pc && T.on() && !tooMuch(t, 'attack')) T.again(t);
@@ -1397,6 +1443,7 @@ export function adjust(id, what, d, physical = false) {
     } else if (d < 0) {
       const l = lose(t, Math.max(0, -d - against(t, !physical)));
       note(`${t.name}: ${l.text}`, l.hi);
+      burst();
     } else {
       note(`${t.name}: ${gain(t, d)}`, `${t.name} +${d} HP`);
       if (t.out && !t.main && groupOk(t)) t.out = false;
@@ -1455,7 +1502,8 @@ export function skillsOf(t) {
     if (HEAD.test(l) || !out.length) out.push({ head: l.trim(), where, text: '' }); else out.at(-1).text += `${out.at(-1).text ? '\n' : ''}${l}`;
   }
   const own = (s) => !s.where || /^all/i.test(s.where) || !t.label || s.where.toLowerCase().split(/[,/&]| and /).some((x) => { const a = x.replace(/\(.*\)/, '').trim().replace(/s$/, ''); return a && t.label.toLowerCase().includes(a); });
-  return out.filter((s) => s.head && own(s)).map((s) => {
+  const extra = t.rare && R.borrowed(t);
+  return [...out.filter((s) => s.head && own(s)).map((s) => {
     const name = s.head.replace(/^(?:[●◯〇○►▶⏩🗨△\uFE0E\uFE0F]|\s)+/u, '');
     const h = name.match(/^(.*?)\s*\/\s*(\d+)\s*(?:\(\d+\))?\s*\/\s*(evasion|fortitude|willpower)\s*\/\s*(half|neg)/i);
     const spells = name.match(/^(.*?magi.*?)(\d+)\s*level?\s*[/,]\s*magic power\s*(\d+)/i);
@@ -1471,7 +1519,7 @@ export function skillsOf(t) {
         range: s.text.match(/range[^:]*:\s*["“]?([^”"]+)/i)?.[1] || '',
       },
     };
-  });
+  }), ...(extra ? [extra] : [])];
 }
 const SHOOTS = /\b(bow|crossbow|gun|cannon|battery|javelin)\b(?! for playing)/i;
 /**
@@ -1798,7 +1846,8 @@ export const winner = () => (!alive('foe').length ? 'pc' : !alive('pc').length ?
 const inRange = (range, n) => { const m = range.match(/^(\d+)\s*(?:-\s*(\d+)|(\+))?$/); return !!m && n >= +m[1] && n <= (m[2] ? +m[2] : m[3] ? 99 : +m[1]); };
 
 const sum2 = (d) => d[0] + d[1];
-const lootFor = (m, n) => m.loot.find(([r]) => inRange(r, n))?.[1] || `? (rolled ${n})`;
+/** What a roll gives. Over 12 (from bonuses) counts as 12 when the table ends there. */
+const lootFor = (m, n) => (m.loot.find(([r]) => inRange(r, n)) || (n > 12 && m.loot.find(([r]) => inRange(r, 12))))?.[1] || `? (rolled ${n})`;
 /** Loot of one monster: once for each section, and "Always" once (p. 388). */
 export function rollLoot(m, times, bonus = 0, roll = () => [rollDie(6), rollDie(6)]) {
   const out = [];
@@ -1815,7 +1864,8 @@ export function rollLoot(m, times, bonus = 0, roll = () => [rollDie(6), rollDie(
 function lootOf(g, bonus) {
   const m = M.byId(g.mon) || { loot: [] }; if (m.swarm) return [...m.swarm.loot]; const who = g.tokens[0].name.split(':')[0];
   const key = (i) => `loot:${g.id}:${i}`;
-  return rollLoot(m, g.tokens.length, (i) => bonus + turnedBy(key(i)), (i) => {
+  const more = R.worth(g.tokens[0]); bonus += more.loot;
+  return rollLoot(m, g.tokens.length + more.rolls, (i) => bonus + turnedBy(key(i)), (i) => {
     const d = two6(key(i)); const c = sideOf('pc').map(pcOf).find(Fate.ready);
     const was = lootFor(m, sum2(d) + bonus);
     const then = c && lootFor(m, 14 - sum2(d) + bonus + Fate.bonus(c));
@@ -1837,29 +1887,36 @@ export function finish(how, lootBonus = 0) {
     const beaten = groups().filter((g) => g.tokens.every((t) => down(t) && !t.fled));
     // House rule of the enemies' personalities: whoever you drove off gives XP, but no loot or shards.
     const driven = T.on() ? groups().filter((g) => g.tokens.every(down) && g.tokens.some((t) => t.fled)) : [];
-    const levels = [...beaten, ...driven].reduce((n, g) => n + (M.byId(g.mon)?.level || 0) * g.tokens.length, 0);
+    const base = (g) => (M.byId(g.mon)?.level || 0) * g.tokens.length;
+    // A Rare or Legendary one counts more than once. A quest counts its monsters itself, so only what is on top goes to the characters.
+    const extra = beaten.reduce((n, g) => n + base(g) * (R.worth(g.tokens[0]).xp - 1), 0);
+    const levels = [...beaten, ...driven].reduce((n, g) => n + base(g), 0) + extra;
     const shards = beaten.reduce((n, g) => n + g.tokens.reduce((k, t) => k + (t.shards || 0), 0), 0);
+    const spare = beaten.reduce((n, g) => n + (g.tokens[0].rare ? Math.max(0, g.tokens.reduce((k, t) => k + (t.shards || 0), 0) - g.tokens[0].rare.had) : 0), 0); // shards a quest doesn't know of
+    const rare = beaten.filter((g) => g.tokens[0].rare).map((g) => ({ name: g.tokens[0].name.split(':')[0], tier: g.tokens[0].rare.tier }));
     const loot = how === 'won' ? beaten.map((g) => ({ name: g.tokens[0].name.split(':')[0], items: lootOf(g, lootBonus) })) : [];
     loot.push(...(f.plunder || []));
     const left = sideOf('pc').map((t) => { const v = vit(t); return `${t.name} ${v.dead ? 'dead' : `HP ${v.hp}/${v.maxHp}`}${v.mp == null ? '' : `, MP ${v.mp}/${v.maxMp}`}`; });
     const event = monOf(sideOf('foe')[0] || {})?.swarm;
     const star = how === 'won' && event && S.partyLevel(sideOf('pc').map(pcOf).filter(Boolean)) <= event.star ? 1 : 0;
-    f.over = { how, rounds: f.round, levels, xp: levels * P.XP_PER_MONSTER_LEVEL, shards, loot, left, ...(star ? { star } : {}), ...(driven.length ? { driven: driven.map((g) => g.tokens[0].name.split(':')[0]) } : {}) };
+    f.over = { how, rounds: f.round, levels, xp: levels * P.XP_PER_MONSTER_LEVEL, shards, loot, left, ...(star ? { star } : {}), ...(driven.length ? { driven: driven.map((g) => g.tokens[0].name.split(':')[0]) } : {}), ...(rare.length ? { rare, top: { levels: extra, shards: spare } } : {}) };
     f.step = 'end';
     for (const t of sideOf('pc')) {
       const c = pcOf(t);
       if (!c?.build) continue;
       t.fx.forEach((x) => fxOver(t, x));
       endCombat(c.build);
-      if (!f.quest && (levels || shards)) c.won = { levels: (c.won?.levels || 0) + levels, shards: c.won?.shards || 0 };
+      const n = f.quest ? extra : levels; const k = f.quest ? spare : shards;
+      if (n || k) c.won = { levels: (c.won?.levels || 0) + n, shards: c.won?.shards || 0 };
       B.touch(c);
     }
     // Sword Shards belong to the party, so they are counted once.
     const one = pcOf(sideOf('pc')[0] || {});
-    if (shards && !f.quest && one) one.won.shards += shards;
+    const found = f.quest ? spare : shards;
+    if (found && one) one.won.shards += found;
     const items = collect(f.id, loot, dieFor()).map((x) => `${label(x)}${x.worth == null ? '' : ` (${x.worth.toLocaleString('en-US')}G/${x.kind || '-'})`}`);
     const e = addLog('fight', `${{ won: 'Fight won', lost: 'Fight lost', fled: 'Got away from the fight', other: 'Fight over' }[how]} after ${f.round} round${f.round === 1 ? '' : 's'}`,
-      [left.join('\n'), `${f.over.xp} XP for each character${shards ? `, ${shards} Sword Shard${shards === 1 ? '' : 's'}` : ''}`, driven.length ? `Driven off: ${f.over.driven.join(', ')} (XP, no loot)` : '', items.length ? `Loot: ${items.join(', ')}` : ''].filter(Boolean).join('\n'));
+      [left.join('\n'), `${f.over.xp} XP for each character${shards ? `, ${shards} Sword Shard${shards === 1 ? '' : 's'}` : ''}`, rare.length ? `Beaten: ${rare.map((x) => `${x.name} (${R.TIERS[x.tier].name}, ${R.TIERS[x.tier].xp}× XP)`).join(', ')}` : '', driven.length ? `Driven off: ${f.over.driven.join(', ')} (XP, no loot)` : '', items.length ? `Loot: ${items.join(', ')}` : ''].filter(Boolean).join('\n'));
     Object.assign(e, { fight: f.id, mark: 'end' });
     save('log');
   });

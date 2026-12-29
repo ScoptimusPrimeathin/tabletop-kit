@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.57 (place cards on the job board and in Daemon's Line)
+**Version:** 0.8.58 (Rare and Legendary enemies)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -90,6 +90,7 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/swfight.js` | Sword World fights: tokens, turns, reach, attacks, spells, reminders, undo, the log lines, the end |
 | `js/views/swfight.js` | The fight screen, from setup to loot |
 | `js/swtactics.js`, `js/views/swtactics.js` | How enemies act: personality, whom they go for, running away, the suggestion on their turn |
+| `js/swrare.js`, `js/views/swrare.js` | Rare and Legendary enemies: chances, traits, a borrowed skill, extra rewards |
 | `js/swfate.js`, `js/views/swfate.js` | Change Fate: who has it, used today, the button and its preview |
 | `js/swfairy.js`, `js/views/swfairy.js` | Fairy Tamer: types of the day, contract patterns, gems, the picker |
 | `js/swuse.js`, `js/views/swuse.js` | Using items up: what each does, taking it out of the gear and back, Mako Stones paying for spells |
@@ -127,7 +128,7 @@ Every piece of data is either **global** or **per-campaign**. A new feature MUST
 | Per-campaign travel | Daemon's Line: day, place, Lords, supplies, quests, ★, debts, relics (`swPlay.line`), Fatigue on each character (`tired`, `awake`) | in `c:<id>` |
 | Per-campaign fairies | Sword World: a Fairy Tamer's types of the day (`build.fairy` on the character) | in `c:<id>` |
 | Per-campaign party bag | Sword World: shared things and purse, and its switch (`swPlay.bag`) | in `c:<id>` |
-| Per-campaign enemies | Sword World: whether enemies act by personality (`swPlay.tactics`), and in the fight what each one is like. A personality fixed for a monster is global (`settings.swMoods`) | in `c:<id>` |
+| Per-campaign enemies | Sword World: whether enemies act by personality (`swPlay.tactics`), and in the fight what each one is like. A personality fixed for a monster is global (`settings.swMoods`). Whether Rare and Legendary enemies appear, and how often (`swPlay.rare`) | in `c:<id>` |
 | Per-campaign vault | `campaign.vault` = { name, npcFolder, factionFolder, logMode, logNote, overviewNote, pinned, recent } | in `campaigns` |
 
 In memory, `state.log/decks/trackers/dice` always hold the current campaign; `state.mythic` is global setup and current play
@@ -963,6 +964,19 @@ A card per town, dungeon or anywhere else. First of two releases; the second lin
   A rumor can become a notice; who told you posts it. When that notice is gone from the board, the rumor offers it again. A finished job doesn't decide whether the rumor was true.
 - **Daemon's Line:** `whereNow()` in `js/swline.js` is the only thing places read from it: the city or area you are in, by name, never the square, and nothing while at sea. New scene offers it, and the Travel screen opens or makes its card.
   No spoilers: a place you haven't reached is never offered, listed or found, unless you typed it yourself.
+
+## v0.8.58 — Rare and Legendary enemies
+Now and then an enemy is tougher, has something of its own, and is worth more. Everything in `js/swrare.js`; part two of the plan approved by Scott 2026-12-29.
+- **Switch and data (per campaign):** `swPlay.rare = { on, rare, legendary }`, off by default, in Settings (with the chances) and in a fight's setup. In the fight: `tokens[].rare`, `rareRoll`, `rareDone`, shapes at the top of `js/swrare.js`. No new private file.
+- **The roll:** a d100 once per fight, when you leave the setup: 3% Legendary, 15% Rare, one enemy at random. Left out: Combat Events, bosses, whoever already has Sword Shards, and monsters without a level or HP. With the switch on you can also make any enemy one yourself, or change what it got.
+- **From the book (Core I p. 384-385):** the extra HP and MP and the bonus to Fortitude and Willpower are Sword Shards, which are always found afterwards and give no XP. How many: what Raxia Life gives a boss of that level (p. 125), at least 1; a Legendary one twice that.
+- **House rules:** everything else. Rare: Accuracy and damage +1, one trait, XP ×2, one more loot roll and +1 on all of them. Legendary: +2, Evasion +1, one trait and a skill of another monster, never runs, XP ×3, two more loot rolls and +2 on all of them. Both bonuses count only for what is rolled against Evasion.
+  A loot result over 12 counts as 12 when the monster's table ends there. That is also so for a bonus you type in yourself.
+- **Borrowed skill:** a major-action skill with numbers and damage from a monster of its level or up to 3 lower (or any lower one when there is none), in the books that are on. Skills that need a body part it lacks, MP, or another section are left out. If nothing fits, it gets a second trait.
+- **Traits:** `TRAITS`. Poison and the last burst are resisted with Fortitude against its level + 8. A monster of several sections has the trait on all of them; healing, the last stand and the borrowed skill only on the main one.
+- **Quests** count their monsters themselves, so the fight only adds what is on top: the extra levels and the extra shards. One you drove off is worth its normal XP.
+- **Hidden numbers:** with the book's rule on, an enemy you haven't identified only shows that it is Rare or Legendary.
+- **Checked:** every monster of the library as Rare and as Legendary for four rounds; simulated fights of two characters against two monsters of their level, normal / one Rare / one Legendary: won 100 / 99 / 97% at level 3, 98 / 96 / 89% at level 5, 60 / 52 / 31% at level 8.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

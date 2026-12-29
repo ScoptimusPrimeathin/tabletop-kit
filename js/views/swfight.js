@@ -32,6 +32,8 @@ import { fairyLine } from './swfairy.js';
 import { speechNote } from './swforms.js';
 import * as T from '../swline.js';
 import * as TAC from '../swtactics.js';
+import * as R from '../swrare.js';
+import { rareCard, rareChip, rareFacts, rareIcon, rareToggle, actions as rareActions } from './swrare.js';
 import { planBox, moodChip, moodIcon, openMood } from './swtactics.js';
 import { guardSetup, swarmFacts, swarmPanel, guardChips, guardTurn, fleeButton, actions as lineActions } from './swswarm.js';
 
@@ -76,9 +78,10 @@ function setup() {
     <p class="muted small">Characters with a finished sheet. HP and MP are the ones on the sheet.</p>${bagRow(inIt)}</section>
   ${guardSetup()}
   ${event ? `<section class="card"><h3>${esc(event.name)} <span class="muted small">Combat Event, level ${event.level}</span></h3>${swarmFacts(event)}</section>` : `<section class="card"><h3>Enemies <span class="muted small">${count} of ${F.MAX_SIDE}</span></h3>
-    ${foes.map((g) => { const m = M.byId(g.mon); const s = g.tokens.reduce((n, t) => n + t.shards, 0); return `<div class="sf-foe"><span><b>${esc(g.tokens[0].name.split(':')[0])}</b> <span class="muted small">level ${m?.level ?? '—'}${g.tokens.length > 1 ? ` · ${g.tokens.length} sections` : ''}</span> ${moodChip(g)}</span>
+    ${foes.map((g) => { const m = M.byId(g.mon); const s = g.tokens.reduce((n, t) => n + t.shards, 0); return `<div class="sf-foe"><span><b>${esc(g.tokens[0].name.split(':')[0])}</b> <span class="muted small">level ${m?.level ?? '—'}${g.tokens.length > 1 ? ` · ${g.tokens.length} sections` : ''}</span> ${moodChip(g)} ${rareChip(g)}</span>
       <span class="sf-step"><span class="muted small">Shards</span>${step('sfShard', s, `data-id="${g.id}"`)}<button class="icon-btn" data-act="sfDrop" data-id="${g.id}" aria-label="Remove">✕</button></span></div>`; }).join('') || '<p class="muted small">Tap a monster below to add it. Tap it again for another one.</p>'}
     <label class="toggle small"><input type="checkbox" data-act="tacticsSwitch" ${TAC.on() ? 'checked' : ''}> <span>Enemies act by personality <span class="muted">(this campaign, a house rule)</span></span></label>
+    ${rareToggle()}
     <div class="row"><input type="search" placeholder="Search monsters" aria-label="Search monsters" data-draft="sfQ" data-live value="${esc(q)}"></div>
     <div class="sw-fields">${level('sfMin', 'Level from')}${level('sfMax', 'Level to')}</div>
     <div class="sf-list">${found.slice(0, LIST).map((m) => `<button class="mon-row" data-act="sfAdd" data-id="${esc(m.id)}" ${count + F.tokensFor(m) > F.MAX_SIDE ? 'disabled' : ''}><span class="mon-level">${m.level ?? '—'}</span><span class="grow"><b>${esc(m.name)}</b>${F.tokensFor(m) > 1 ? ` <span class="muted small">${F.tokensFor(m)} sections</span>` : ''}</span><span class="muted">＋</span></button>`).join('') || '<p class="muted small">Nothing matches.</p>'}</div>
@@ -99,6 +102,7 @@ function before() {
   const target = F.foeInitiative();
   const pcs = F.alive('pc');
   return `${steps(1)}
+  ${rareCard()}
   ${F.swarmed() ? '<section class="card"><p class="small">A Combat Event needs no Monster Knowledge check and no placement: everyone is in the same place (p. 22).</p></section>' : `<section class="card"><h3>Monster Knowledge</h3>
     ${F.kinds().map((m) => { const k = M.known()[m.id]; const weak = k?.weak === M.sessionId(); return `<div class="sf-know"><div class="row spread"><b>${esc(m.name)}</b><span class="small ${weak ? 'sf-good' : 'muted'}">${weak ? `Weak Point: ${esc(m.weakPoint || 'none')}` : M.statsKnown(m) ? 'identified, Weak Point not found' : 'not identified'}</span></div>
       <div class="chip-row">${weak ? '' : pcs.map((t) => { const c = F.pcOf(t); const did = f.asked?.includes(`${t.id}:${m.id}`); return btn('sfKnow', `🎲 ${esc(t.name)} ${signed(c.know?.sv || 0)}`, `data-id="${t.id}" data-mon="${esc(m.id)}" ${did ? 'disabled' : ''}`); }).join('') + btn('sfReveal', 'I know it', `data-mon="${esc(m.id)}"`)}</div></div>`; }).join('')}
@@ -139,9 +143,9 @@ function tokenBox(t) {
   const v = F.vit(t);
   const see = t.pc || F.statsShown(F.monOf(t));
   const down = F.down(t);
-  const cls = [t.side, f.turn === t.id ? 'now' : '', f.side === t.side && !down && !t.acted ? 'ready' : '', t.acted ? 'done' : '', down ? 'down' : ''].join(' ');
+  const cls = [t.side, f.turn === t.id ? 'now' : '', f.side === t.side && !down && !t.acted ? 'ready' : '', t.acted ? 'done' : '', down ? 'down' : '', t.rare?.tier || ''].join(' ');
   return `<button class="sf-token ${cls}" data-act="sfToken" data-id="${t.id}">
-    <span class="sf-name"><span class="ico">${down ? (t.fled ? '🏃' : t.pc && !v.dead ? '💤' : '☠️') : esc(faceOf(t))}</span> ${down ? '' : moodIcon(t)}${esc(t.name)}</span>
+    <span class="sf-name"><span class="ico">${down ? (t.fled ? '🏃' : t.pc && !v.dead ? '💤' : '☠️') : esc(faceOf(t))}</span> ${rareIcon(t)}${down ? '' : moodIcon(t)}${esc(t.name)}</span>
     ${see ? `<span class="sf-hp">${v.hp == null ? `${t.taken || 0} taken` : `${v.hp}/${v.maxHp}`}${v.mp == null || !v.maxMp ? '' : ` · ${v.mp} MP`}</span>${v.hp == null ? '' : bar(v.hp, v.maxHp)}` : `<span class="sf-hp">${down ? '' : 'HP ?'}</span>`}
     ${t.fx.length ? `<span class="sf-fx">${t.fx.map((x) => `<span>⏳ ${esc(x.name)} ${left(x.left)}</span>`).join('')}</span>` : ''}</button>`;
 }
@@ -325,7 +329,8 @@ function aim(t, s, x) {
 function attackPanel(t, s) {
   const x = chosen(t, s);
   if (!t.pc) {
-    return `<p class="small">${esc(x.name)} · Accuracy ${F.statsShown(F.monOf(t)) ? `${signed(x.act.sv)} (${M.fixed(x.act.sv)})` : '?'} · ${esc(x.act.damage)}</p>
+    const more = F.statsShown(F.monOf(t)) ? [['Accuracy', R.accParts(t, x.act.does === 'attack')], ['damage', R.dmgParts(t)]].filter(([, l]) => l.length).map(([n, l]) => `${n} ${l.map(([w, k]) => `${signed(k)} ${w}`).join(', ')}`) : [];
+    return `<p class="small">${esc(x.name)} · Accuracy ${F.statsShown(F.monOf(t)) ? `${signed(x.act.sv)} (${M.fixed(x.act.sv)})` : '?'} · ${esc(x.act.damage)}${more.length ? `<br><span class="muted">Added for you: ${more.join('; ')}</span>` : ''}</p>
       ${farChoice(t, s)}${aim(t, s, x)}`;
   }
   const c = F.pcOf(t);
@@ -476,7 +481,8 @@ function ending() {
   return `<section class="card"><h3>${{ won: '🏆 You won', lost: 'You lost', fled: 'You got away', other: 'The fight is over' }[o.how]} after ${plural(o.rounds, 'round')}</h3>
     ${o.left.map((x) => `<p class="small">${esc(x)}</p>`).join('')}
     <p><b>${o.xp} XP</b> for each character${o.shards ? ` and <b>${plural(o.shards, 'Sword Shard')}</b>` : ''}</p>
-    <p class="muted small">${f.quest ? 'The quest already counts these monsters. Tap "We won" there.' : 'Monster levels and shards wait for you in End of session, on the character\'s sheet.'}</p>
+    ${(o.rare || []).map((x) => `<p>${R.TIERS[x.tier].icon} <b>${esc(x.name)}</b> was ${R.TIERS[x.tier].name}: ${R.TIERS[x.tier].xp} times the XP, and better loot${o.how === 'won' ? '' : ' if you had won'}.</p>`).join('')}
+    <p class="muted small">${f.quest && o.top ? 'The quest already counts these monsters at their normal XP. The rest, for the special ones, waits in End of session. Tap "We won" there.' : f.quest ? 'The quest already counts these monsters. Tap "We won" there.' : 'Monster levels and shards wait for you in End of session, on the character\'s sheet.'}</p>
 </section>
   ${o.driven ? `<section class="card"><p>🏃 Driven off: <b>${esc(o.driven.join(', '))}</b>. The XP is counted, there is no loot from ${o.driven.length === 1 ? 'it' : 'them'}.</p></section>` : ''}${o.star ? `<section class="card"><p><b>${o.star}★</b> when you go back to Travel.</p></section>` : ''}${fateButton(F.fates().length, 'sfFate')}${o.how === 'won' ? lootCard({ always: true }) : ''}
   <div class="row spread"><button data-act="sfUndo">↶ Not over yet</button><button class="primary" data-act="sfClose">${f.quest ? 'Back to the quest' : f.job ? 'Back to the job' : f.line ? 'Back to Travel' : 'Close'} ›</button></div>`;
@@ -530,6 +536,7 @@ function openToken(id) {
       <p class="muted small">A physical hit subtracts Defense${see ? ` (${F.defense(t)})` : ''} for you.</p>
       ${t.pc && !t.fled && down && !v.dead ? `<div class="chip-row">${v.hp <= 0 ? '<button class="chip primary" data-do="death">🎲 Death Check</button>' : ''}<button class="chip" data-do="wake">Wake up</button></div>` : ''}
       ${see ? `<p class="small">Evasion ${fixed(F.guard(t, 'eva'))} · Fortitude ${fixed(F.guard(t, 'fort'))} · Willpower ${fixed(F.guard(t, 'will'))} · Defense ${F.defense(t)}${m ? `<br>Accuracy ${fixed(F.partOf(t)?.acc)} · Damage ${F.partOf(t)?.dmg == null ? '—' : `2d${F.partOf(t).dmg ? signed(F.partOf(t).dmg) : ''}`}` : ''}</p>` : ''}
+      ${rareFacts(t)}
       ${TAC.moodOf(t) ? `<div class="row spread"><span>Personality: ${moodIcon(t)}<b>${TAC.moodOf(t).name}</b>${t.run ? ', running' : ''}</span><button class="chip" data-do="mood">Change</button></div>` : ''}
       ${m && F.weakness(m) ? `<p class="small sf-good">Weak Point: ${esc(F.weakness(m).text)}</p>` : ''}
       <h3>Reminders</h3>${t.fx.map((x) => `<div class="sf-foe"><span><b>${esc(x.name)}</b>${x.text ? `<br><span class="small">${esc(x.text)}</span>` : ''}</span><span class="sf-step">${x.left == null ? '<span class="muted small">whole fight</span>' : `<button class="round" data-fx="${x.id}" data-d="-1" ${x.left < 2 ? 'disabled' : ''} aria-label="Less">−</button><b class="sf-n">${x.left}</b><button class="round" data-fx="${x.id}" data-d="1" aria-label="More">＋</button>`}<button class="icon-btn" data-drop="${x.id}" aria-label="Remove ${esc(x.name)}">✕</button></span></div>`).join('') || '<p class="muted small">None.</p>'}
@@ -686,7 +693,7 @@ export const actions = {
   sfAdd: (el) => { if (!F.addMonster(el.dataset.id)) toast(`No room: up to ${F.MAX_SIDE} on a side`); },
   sfDrop: (el) => F.dropGroup(el.dataset.id),
   sfShard: (el) => { const g = F.groups().find((x) => x.id === el.dataset.id); F.setShards(g.id, g.tokens.reduce((n, t) => n + t.shards, 0) + +el.dataset.d); },
-  sfToBefore: () => { F.toStep('before'); top(); },
+  sfToBefore: () => { R.atStart(); F.toStep('before'); top(); },
   sfKnow: (el) => { const r = F.knowledge(el.dataset.id, M.byId(el.dataset.mon)); toast(`${r.value}: ${r.text}${r.auto === 'failure' ? `, +${SW.XP_PER_FAIL} XP` : ''}`); },
   sfReveal: (el) => { M.reveal(M.byId(el.dataset.mon), { stats: true, weak: true }); emit(); },
   sfHide: (el) => { state.settings.swHideStats = el.checked; save('settings'); emit(); },
@@ -698,6 +705,7 @@ export const actions = {
 
   // ---------- enemies with a personality (swtactics.js) ----------
   tacticsSwitch: (el) => TAC.setOn(el.checked),
+  ...rareActions,
   stMood: (el) => openMood(el.dataset.id),
   stAgain: () => { const t = now(); ui.sf = null; TAC.rethink(t.id); toPanel(); },
   stOwn: () => { const t = now(); const p = t.plan; TAC.forget(t.id); fill(t, p); emit(); },
