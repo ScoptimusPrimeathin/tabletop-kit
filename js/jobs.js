@@ -7,7 +7,7 @@
 //
 //   Global   : the lists it rolls from, in Tables → General/Job Board
 //              (data/jobs.js; added when a campaign first uses the board)
-//   Campaign : state.jobs = { on, board: [notice], list: [job], loose: [end],
+//   Campaign : state.jobs = { on, sw (its Sword World part), board: [notice], list: [job], loose: [end],
 //                             arcs: [arc] }
 //     notice = { id, title, client, why, where, place, offer, catch, link }
 //       place = id of the place card it is about, or '' (missing before v0.8.57)
@@ -48,8 +48,10 @@ export const OUTCOMES = ['Done', 'Partly done', 'Failed', 'Walked away'];
 const LIST_MAX = 25; // lines on a Mythic list
 
 export const on = () => !!state.jobs?.on;
-export const data = () => (state.jobs ??= { on: false, board: [], list: [], loose: [] });
+export const data = () => (state.jobs ??= { on: false, sw: false, board: [], list: [], loose: [] });
 export function setOn(value) { data().on = value; store(); }
+/** The Sword World part (jobsw.js). It needs the board, so switching it on switches on both. */
+export function setSw(value) { data().sw = value; if (value) data().on = true; store(); }
 const store = () => { save('jobs'); emit(); };
 
 export const noticeById = (id) => data().board.find((n) => n.id === id) || null;

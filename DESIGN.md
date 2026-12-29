@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.58 (Rare and Legendary enemies)
+**Version:** 0.8.59 (Settings as a menu of pages)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -41,7 +41,7 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/obsidian.js` | Vault settings per campaign, obsidian:// links (append / replace / daily), app-owned note builders (NPC, faction, Campaign Overview), changed-since-sent, tiny ZIP writer |
 | `js/views/send.js` | "Send to note" picker: campaign log, daily note, pinned, recent, typed path |
 | `js/apothecaria.js` | Apothecaria library: reagent + ailment parsers (user-pasted pages), add/replace by source, potency, `curesFor`, `forageValue`, `bestLocale` |
-| `js/views/apothecaria.js` | Apothecaria tab (Settings → Game modules): library, ★ fixing, Cure finder, paste sheet |
+| `js/views/apothecaria.js` | Apothecaria tab (Settings → Games): library, ★ fixing, Cure finder, paste sheet |
 | `js/games.js` | Game module list + `gameOn(id)`; Settings shows a toggle per module, its tab shows only when on |
 | `js/apoplay.js` | Apothecaria game engine per campaign (`state.apoPlay`): reputation/tier, silver, calendar, tools, stock, patient draw, foraging (events, points, timer), brew check, pay, Witch clues, shop |
 | `js/views/apoplay.js` | Apothecaria Play and Setup screens (`data-change` fields → `onPlayChange`) |
@@ -243,7 +243,7 @@ Backup file: `{format: 'tabletop-kit-backup', version: 1, data: {...all keys}}`.
   spaces), season lines, `Add(s) N point(s) of POISON|SWEET`, part lines `X can be CRUSHED then BOILED for [A] and [B]` (nameless
   `Can be added RAW…`, wrapped tag lines, `but CAUSES [X]` = side effect). Ailment header `1) Name - [TAG ★★] - Timer: 6`, tier from a
   "Novice Ailments" heading, `Consequence:` (wrapped). Potency accepts ★, *, or a digit. Locale spellings unified ignoring a final "s".
-- **Tab** (v0.7.2: switched on in Settings → Game modules, global; the campaign Game field is just a label). Ailments by tier, Reagents (search name/tag/locale/type, season-adjusted
+- **Tab** (v0.7.2: switched on in Settings → Games, global; the campaign Game field is just a label). Ailments by tier, Reagents (search name/tag/locale/type, season-adjusted
   values), Needs-★ filter with tap-to-set stars, Cure finder (by ailment or tags; reagent potency ≥ tag potency; unknown potency still listed).
 - **Rule notes from the book (for 0.7.2+):** potion pays 20/30/40/50 by tier, Poison −4 / Sweet +4 each (cancel), 5 Poison = no pay +
   Consequence + −1 Rep; one part per reagent; foraging: event, card ≥ value finds it, else +1 point (+2 Sickle), events don't repeat per
@@ -977,6 +977,14 @@ Now and then an enemy is tougher, has something of its own, and is worth more. E
 - **Quests** count their monsters themselves, so the fight only adds what is on top: the extra levels and the extra shards. One you drove off is worth its normal XP.
 - **Hidden numbers:** with the book's rule on, an enemy you haven't identified only shows that it is Rare or Legendary.
 - **Checked:** every monster of the library as Rare and as Legendary for four rounds; simulated fights of two characters against two monsters of their level, normal / one Rare / one Legendary: won 100 / 99 / 97% at level 3, 98 / 96 / 89% at level 5, 60 / 52 / 31% at level 8.
+
+## v0.8.59 — Settings as a menu of pages
+First of three releases; the next ones add enemies for any game (0.8.60) and fine-tuning (0.8.61). Plan approved by Scott 2026-12-29.
+- **Scott's rule for features:** build them for any game, with a switch under Features. What a game adds has its own switch on that game's page, off in a new campaign, and never depends on one book or campaign.
+- **Menu:** `PAGES` in `js/views/settings.js`; `ui.settingsPage` is the page you are on, and ⚙ always goes to the menu. Lines show how things stand. Every page says whether it is for this campaign or for all.
+  A new feature gets a line under Features. A new game module gets a line under Games and a page with its switch first; the rest of that page only shows while the game is on. Export backup stays on the menu.
+- **Data (per campaign):** `jobs.sw`, the job board's Sword World part (enemies, pay, notices from books). Missing = a board from before, which keeps it on. A board first made from now on starts with `false`.
+  Switching it on switches on the board too; with the board off it is paused and remembered. Jobs already taken keep their enemies and pay, hidden while it is off.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

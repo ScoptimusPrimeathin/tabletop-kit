@@ -19,15 +19,18 @@ export const switches = (attr, isOn) => K.present().map((b) => `<label class="to
 
 export const about = 'The Core Rulebooks are always on. Off only hides a book: characters keep what they already have, and nothing is deleted.';
 
-/** The card in Settings, for the campaign you are in. */
-export const bookCard = () => (any() ? `<section class="card" id="sw-books"><h3>Sword World books</h3>
-  <p class="muted small">For <b>${esc(activeCampaign().name)}</b> only. ${about} A new campaign starts with all of them off.</p>
+/** How many are on, for the way in. */
+export const count = () => `${K.present().filter((b) => K.on(b.id)).length} of ${K.present().length} on`;
+
+/** Their page in Settings, for the campaign you are in. */
+export const bookCard = () => (any() ? `<section class="card" id="sw-books">
+  <p class="muted small">${about} A new campaign starts with all of them off.</p>
   ${switches('data-act="toggleBook"', (id) => K.on(id))}</section>` : '');
 
 /** Under a list that hides something. In a pop-up there is no button. */
 export function offHint(inSheet = false) {
   const text = K.offText();
-  return text ? `<p class="muted small">${text} ${inSheet ? 'Switch books on under Settings.' : '<button class="chip" data-act="swBooks">📖 Books</button>'}</p>` : '';
+  return text ? `<p class="muted small">${text} ${inSheet ? 'Switch books on under Settings → Sword World.' : '<button class="chip" data-act="swBooks">📖 Books</button>'}</p>` : '';
 }
 
 export function openBooks() {

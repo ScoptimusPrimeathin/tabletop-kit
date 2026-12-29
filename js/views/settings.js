@@ -1,5 +1,6 @@
 // =============================================================
-// views/settings.js — game modules, log, Obsidian, appearance, backups
+// views/settings.js — a menu of pages: features, games, journal,
+// appearance, backups
 // =============================================================
 
 import { THEMES } from '../themes.js';
@@ -9,8 +10,10 @@ import { obsidianOn } from '../obsidian.js';
 import { esc, toast, date, saveJSON, openJSON, askConfirm } from '../ui.js';
 import { openLooks } from './looks.js';
 import { requestPersistence } from '../store.js';
-import { GAMES } from '../games.js';
-import { bookCard } from './swbooks.js';
+import { GAMES, gameOn } from '../games.js';
+import { bookCard, any as anyBooks, count as booksCount } from './swbooks.js';
+import { book as builderBook } from '../swbuilder.js';
+import { wanted as jobExtras } from '../jobsw.js';
 import { bookCard as expansionCard } from './apobooks.js';
 import { bagSwitch } from './swbag.js';
 import { setOn } from '../swbag.js';
@@ -35,40 +38,109 @@ async function readVersion() {
   if (newest !== version) { version = newest; emit(); }
 }
 
+// ---------------------------------------------------------------
+// Pages (v0.8.59). The first one is a short menu; ui.settingsPage is
+// the page you are on. back = where its back button goes.
+// ---------------------------------------------------------------
+const campaignName = () => esc(activeCampaign()?.name || 'this campaign');
+const gameById = (id) => GAMES.find((g) => g.id === id);
+const PAGES = {
+  '': { title: 'Settings' },
+  features: { title: 'Features', here: true, draw: features },
+  swordworld: { title: 'Sword World 2.5', draw: swordWorld },
+  swbooks: { title: 'Sword World books', here: true, back: 'swordworld', draw: bookCard, shown: anyBooks },
+  apothecaria: { title: 'Apothecaria', draw: apothecaria },
+  journal: { title: 'Journal', draw: journal },
+  look: { title: 'Appearance', draw: appearance },
+  backup: { title: 'Backup', draw: backupPage },
+};
+/** The page you are on, or the menu when that page has nothing to show any more. */
+function here() {
+  const p = PAGES[ui.settingsPage];
+  return !p || (p.shown && !p.shown()) ? '' : ui.settingsPage || '';
+}
+export function openPage(id) { ui.settingsPage = id; document.getElementById('main').scrollTop = 0; emit(); }
+
+/** A line of the menu: what it is, how it stands now. */
+const line = (id, icon, name, now) => `<button class="mon-row set-row" data-act="setPage" data-id="${id}"><span class="set-icon" aria-hidden="true">${icon}</span>
+  <span class="grow"><b>${name}</b><br><span class="muted small">${now}</span></span><span class="muted" aria-hidden="true">›</span></button>`;
+const toggle = (act, on, name, text, data = '') => `<label class="toggle"><input type="checkbox" data-act="${act}" ${data} ${on ? 'checked' : ''}>
+  <span><b>${name}</b><br><span class="muted small">${text}</span></span></label>`;
+const only = () => `<p class="muted small set-scope">Only for <b>${campaignName()}</b></p>`;
+const everywhere = '<p class="muted small set-scope">For all campaigns</p>';
+
 export function render() {
   readVersion();
-  const s = state.settings;
+  const id = here(), page = PAGES[id];
+  if (!id) return menu();
+  return `<div class="set-head"><button class="chip" data-act="setPage" data-id="${page.back || ''}">‹ ${PAGES[page.back || ''].title}</button><h2>${page.title}</h2></div>
+    ${page.here ? only() : ''}${page.draw()}`;
+}
+
+function menu() {
+  const using = [Jobs.on() && 'Job board', Places.on() && 'Places'].filter(Boolean).join(', ');
+  const theme = THEMES.find((t) => t.id === state.settings.theme)?.name || 'Follows the device';
   return `
   <section class="card">
-    <h3>Game modules</h3>
-    <p class="muted small">Switch on the games you play. Each one adds its own tab. Switching one off only hides the tab; its data stays.</p>
-    ${GAMES.map((g) => `<label class="toggle"><input type="checkbox" data-act="toggleGame" data-game="${g.id}" ${s.games?.[g.id] ? 'checked' : ''}>
-      ${g.icon} <span><b>${esc(g.name)}</b><br><span class="muted small">${esc(g.desc)}</span></span></label>`).join('')}
+    ${line('features', '🧩', 'Features', `${using || 'All off'} in ${campaignName()}`)}
   </section>
-
-  ${bookCard()}
-  ${expansionCard()}
-  ${bagSwitch()}
-  ${tacticsSwitch()}
-  ${rareSwitch()}
-
   <section class="card">
-    <h3>Job board</h3>
-    <label class="toggle"><input type="checkbox" data-act="toggleJobs" ${Jobs.on() ? 'checked' : ''}>
-      <span>Use the job board in ${esc(activeCampaign()?.name || 'this campaign')}<br><span class="muted small">Roll quests from a board and play them over a few sessions. It adds a Jobs tab next to Play. Off only hides it; your jobs stay.</span></span></label>
+    <h3>Games</h3>
+    ${GAMES.map((g) => line(g.id, g.icon, esc(g.name), gameOn(g.id) ? 'On' : 'Off')).join('')}
   </section>
-
   <section class="card">
-    <h3>Places</h3>
-    <label class="toggle"><input type="checkbox" data-act="togglePlaces" ${Places.on() ? 'checked' : ''}>
-      <span>Use place cards in ${esc(activeCampaign()?.name || 'this campaign')}<br><span class="muted small">A card for each town or dungeon, with its people, rumors and scenes. It adds a Places tab next to NPCs. Off only hides it; your cards stay.</span></span></label>
+    ${line('journal', '📖', 'Journal', `Colors and emojis · Obsidian ${obsidianOn() ? 'on' : 'off'}`)}
+    ${line('look', '🎨', 'Appearance', esc(theme))}
   </section>
+  <section class="card">
+    <h3>Backup</h3>
+    <p class="small"><b>Last backup: ${esc(lastBackupText())}</b></p>
+    <button class="wide" data-act="exportBackup">⇪ Export backup</button>
+    ${line('backup', '🗄️', 'Restore and more', 'Bring a backup back, and how backups work')}
+  </section>
+  <p class="muted small center">Tabletop Kit${version ? ` v${version}` : ''} · works offline · ${state.campaigns.list.length} campaign${state.campaigns.list.length === 1 ? "" : "s"} · ${state.tables.length} tables</p>`;
+}
 
+/** What works in any game. A game's own additions are on that game's page. */
+function features() {
+  const more = gameOn('swordworld') ? '<button class="chip" data-act="setPage" data-id="swordworld">⚔️ Sword World extras</button>' : '';
+  return `<section class="card">
+    <p class="muted small">These work with any game. Off only hides them; what you made stays. A new campaign starts with all of them off.</p>
+    ${toggle('toggleJobs', Jobs.on(), 'Job board', 'Roll quests from a board and play them over a few sessions. It adds a Jobs tab next to Play.')}
+    ${toggle('togglePlaces', Places.on(), 'Places', 'A card for each town or dungeon, with its people, rumors and scenes. It adds a Places tab next to NPCs.')}
+    ${more}
+  </section>`;
+}
+
+/** On and off for a whole game: the first card on its page. */
+const gameSwitch = (id) => `${everywhere}<section class="card">${toggle('toggleGame', gameOn(id), `Use ${esc(gameById(id).name)}`, `${esc(gameById(id).desc)} Off only hides its tab; its data stays.`, `data-game="${id}"`)}</section>`;
+
+function swordWorld() {
+  const top = gameSwitch('swordworld');
+  if (!gameOn('swordworld')) return top;
+  const data = !!builderBook();
+  return `${top}${only()}
+  ${anyBooks() ? `<section class="card">${line('swbooks', '📚', 'Books', booksCount())}</section>` : ''}
+  <section class="card" id="sw-extras">
+    <h3>Extras</h3>
+    <p class="muted small">What Sword World adds. All but the party bag are off in a new campaign.</p>
+    ${toggle('toggleJobsSw', Jobs.on() && jobExtras(), 'Job board: Sword World jobs', `Enemies for each part, pay, and notices from Raxia Life and the Shallow Abyss when those books are on.${Jobs.on() ? '' : ' Switches on the job board too.'}`)}
+    ${data ? `${tacticsSwitch()}${rareSwitch()}${bagSwitch()}` : '<p class="muted small">Import your data file on the Sword World tab to see the switches for books, enemies and the party bag.</p>'}
+  </section>`;
+}
+
+function apothecaria() {
+  const cards = expansionCard();
+  return `${gameSwitch('apothecaria')}${cards ? only() + cards : ''}`;
+}
+
+function journal() {
+  const s = state.settings;
+  return `${everywhere}
   <section class="card">
     <h3>Log</h3>
     <button data-act="looks">🎨 Colors and emojis</button>
   </section>
-
   <section class="card">
     <h3>Obsidian</h3>
     <label class="toggle"><input type="checkbox" data-act="toggleObsidian" ${obsidianOn() ? 'checked' : ''}>
@@ -90,19 +162,24 @@ export function render() {
         <option value="plain" ${s.exportStyle === 'plain' ? 'selected' : ''}>Plain bullet list</option>
       </select></label>
     <button data-act="testObsidian">Send a test line</button>` : ''}
-  </section>
+  </section>`;
+}
 
+function appearance() {
+  const s = state.settings;
+  return `${everywhere}
   <section class="card">
-    <h3>Appearance</h3>
     <label>Theme
       <select data-setting="theme">
         <option value="auto">Follow the device (dark or light)</option>
         ${THEMES.map((t) => `<option value="${t.id}" ${s.theme === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}
       </select></label>
-  </section>
+  </section>`;
+}
 
+function backupPage() {
+  return `${everywhere}
   <section class="card">
-    <h3>Backup</h3>
     <p class="small"><b>Last backup: ${esc(lastBackupText())}</b></p>
     <p class="muted small">Everything is stored only on this device. iOS can clear web-app data that goes unused for a long time, so export a backup after each session. Save it to the Files app, which works offline, and keep a copy off this device when you can. A backup holds <b>every campaign</b> and moves your setup between iPhone and iPad. (To share or archive one campaign, use the campaign menu in the top bar.)</p>
     <div class="row spread">
@@ -110,10 +187,6 @@ export function render() {
       <button data-act="importBackup">⇩ Restore backup</button>
     </div>
     <p class="muted small" id="persist-status">${ui.drafts.persisted == null ? '' : ui.drafts.persisted ? '✓ Browser agreed to keep data persistent.' : 'Browser did not promise persistent storage, so keep backups.'}</p>
-  </section>
-
-  <section class="card">
-    <p class="muted small center">Tabletop Kit${version ? ` v${version}` : ''} · works offline · ${state.campaigns.list.length} campaigns · ${state.tables.length} tables</p>
   </section>`;
 }
 
@@ -139,6 +212,7 @@ export async function backupNow() {
 }
 
 export const actions = {
+  setPage: (el) => openPage(el.dataset.id),
   looks: () => openLooks(),
   toggleObsidian: (el) => { state.settings.obsidian = el.checked; save('settings'); emit(); },
   toggleGame: (el) => {
@@ -151,6 +225,7 @@ export const actions = {
   rareSwitch: rareActions.rareSwitch,
   bagSwitch: (el) => setOn(el.checked),
   toggleJobs: (el) => { Jobs.setOn(el.checked); installGeneralTables(); /* its lists */ },
+  toggleJobsSw: (el) => { Jobs.setSw(el.checked); installGeneralTables(); },
   togglePlaces: (el) => { Places.setOn(el.checked); installGeneralTables(); /* its rumors */ },
   toggleBook: (el) => setBook(el.dataset.book, el.checked),
   toggleExpansion: (el) => setExpansion(el.dataset.expansion, el.checked),

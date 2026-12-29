@@ -15,9 +15,9 @@ export const any = () => gameOn('apothecaria') && K.expansions().length > 0;
 export const switches = (attr, isOn) => K.expansions().map((s) => `<label class="toggle"><input type="checkbox" ${attr} data-expansion="${esc(s)}" ${isOn(s) ? 'checked' : ''}> <b>${esc(s)}</b></label>`).join('');
 export const about = 'The base game is always on. Off only hides an expansion’s ailments and reagents: nothing is deleted, and you can still use what you have in stock.';
 
-/** The card in Settings, for the campaign you are in. */
-export const bookCard = () => (any() ? `<section class="card" id="apo-books"><h3>Apothecaria expansions</h3>
-  <p class="muted small">For <b>${esc(activeCampaign().name)}</b> only. ${about} A new campaign starts with all of them off.</p>
+/** The card on its page in Settings, for the campaign you are in. */
+export const bookCard = () => (any() ? `<section class="card" id="apo-books"><h3>Expansions</h3>
+  <p class="muted small">${about} A new campaign starts with all of them off.</p>
   ${switches('data-act="toggleExpansion"', (s) => K.on(s))}</section>` : '');
 
 /** Under a list that hides something. */

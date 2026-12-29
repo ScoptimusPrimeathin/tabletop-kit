@@ -805,3 +805,11 @@ button.primary .muted { color: inherit; opacity: .85; }
 .find-row b { font-weight: 600; }
 .find-line b { font-weight: normal; }
 .find-row mark { background: none; color: inherit; text-decoration: underline 2px var(--accent); text-underline-offset: 3px; }
+
+/* ---------- Settings: a menu of pages (v0.8.59) ---------- */
+.set-row { padding: 12px 2px; min-height: 56px; }
+.set-row:first-child, h3 + .set-row { border-top: 0; }
+.set-icon { width: 28px; text-align: center; font-size: 1.2rem; }
+.set-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 8px; }
+.set-head h2 { margin: 0; font-size: 1.15rem; }
+.set-scope { margin: 4px 2px 8px; }

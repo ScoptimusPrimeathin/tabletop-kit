@@ -1,5 +1,5 @@
 // =============================================================
-// views/swordworld.js — the Sword World tab (Settings → Game modules)
+// views/swordworld.js — the Sword World tab (Settings → Games)
 // -------------------------------------------------------------
 // Attack (hit roll, then damage), 2d checks, the count of 50 XP
 // failures, and the Power rows typed or imported from your book.

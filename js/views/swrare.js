@@ -5,9 +5,7 @@
 // enemy Rare or Legendary by hand. Rules in ../swrare.js.
 // =============================================================
 
-import { activeCampaign } from '../state.js';
 import { esc, richText, sheet, toast } from '../ui.js';
-import { gameOn } from '../games.js';
 import { signed } from '../swordworld.js';
 import * as B from '../swbuilder.js';
 import * as F from '../swfight.js';
@@ -16,11 +14,10 @@ import * as R from '../swrare.js';
 const first = (g) => g.tokens[0].name.split(':')[0];
 const chance = (tier) => `<label>${R.TIERS[tier].icon} ${R.TIERS[tier].name}, %<input type="number" inputmode="numeric" min="0" max="100" data-rare-chance="${tier}" value="${R.chances()[tier]}"></label>`;
 
-/** In Settings, under the personality switch, for the campaign you are in. */
-export const rareSwitch = () => (gameOn('swordworld') && B.book() ? `<section class="card" id="sw-rare"><h3>Rare and Legendary enemies</h3>
-  <label class="toggle"><input type="checkbox" data-act="rareSwitch" ${R.on() ? 'checked' : ''}>
-    <span>Now and then an enemy is Rare or Legendary<br><span class="muted small">For <b>${esc(activeCampaign().name)}</b> only. Such an enemy has more HP, better numbers, a trait or a borrowed skill, and gives more XP and loot. A house rule, off in a new campaign.</span></span></label>
-  ${R.on() ? `<p class="small">Chance in each fight:</p><div class="sw-fields">${chance('rare')}${chance('legendary')}</div>` : ''}</section>` : '');
+/** The switch and its chances in Settings → Sword World, for the campaign you are in. */
+export const rareSwitch = () => `<div id="sw-rare"><label class="toggle"><input type="checkbox" data-act="rareSwitch" ${R.on() ? 'checked' : ''}>
+    <span><b>Rare and Legendary monsters</b><br><span class="muted small">Now and then an enemy has more HP, better numbers, a trait or a borrowed skill, and gives more XP and loot. A house rule.</span></span></label>
+  ${R.on() ? `<p class="small">Chance in each fight:</p><div class="sw-fields">${chance('rare')}${chance('legendary')}</div>` : ''}</div>`;
 export const rareToggle = () => `<label class="toggle small"><input type="checkbox" data-act="rareSwitch" ${R.on() ? 'checked' : ''}> <span>Rare and Legendary enemies may appear <span class="muted">(this campaign, a house rule)</span></span></label>`;
 
 export const rareIcon = (t) => { const x = R.tierOf(t); return x ? `<span title="${x.name}">${x.icon}</span> ` : ''; };

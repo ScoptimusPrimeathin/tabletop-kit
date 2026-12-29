@@ -5,8 +5,7 @@
 // Tap an item to move, sell or read it. Rules in ../swbag.js.
 // =============================================================
 
-import { ui, emit, activeCampaign } from '../state.js';
-import { gameOn } from '../games.js';
+import { ui, emit } from '../state.js';
 import * as SW from '../swordworld.js';
 import * as B from '../swbuilder.js';
 import * as I from '../swbag.js';
@@ -24,10 +23,9 @@ const goTop = () => { document.getElementById('main').scrollTop = 0; };
 /** The way in, on the Characters screen. */
 export const bagButton = () => (B.book() && I.people().length ? '<button class="wide" data-act="bagOpen">🎒 Inventory <span class="muted small">(what everyone has)</span></button>' : '');
 
-/** The switch in Settings, for the campaign you are in. */
-export const bagSwitch = () => (gameOn('swordworld') && B.book() ? `<section class="card"><h3>Sword World party bag</h3>
-  <label class="toggle"><input type="checkbox" data-act="bagSwitch" ${I.isOn() ? 'checked' : ''}>
-    <span>Use a shared bag and purse<br><span class="muted small">For <b>${esc(activeCampaign().name)}</b> only. Off hides them; what is inside is kept.</span></span></label></section>` : '');
+/** The switch in Settings → Sword World, for the campaign you are in. */
+export const bagSwitch = () => `<label class="toggle"><input type="checkbox" data-act="bagSwitch" ${I.isOn() ? 'checked' : ''}>
+    <span><b>Party bag</b><br><span class="muted small">A shared bag and purse. Off hides them; what is inside is kept.</span></span></label>`;
 
 // =============================================================
 // The screen

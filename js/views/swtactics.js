@@ -5,9 +5,7 @@
 // personality for one fight or for good. Rules in ../swtactics.js.
 // =============================================================
 
-import { activeCampaign } from '../state.js';
 import { esc, richText, sheet, closeSheet } from '../ui.js';
-import { gameOn } from '../games.js';
 import * as B from '../swbuilder.js';
 import * as M from '../swmonsters.js';
 import * as F from '../swfight.js';
@@ -15,10 +13,9 @@ import * as T from '../swtactics.js';
 
 const LINE = 'Each enemy gets a personality and suggests what it does: whom it attacks, when it uses a skill, when it runs. You always have the last word.';
 
-/** The card in Settings, for the campaign you are in. */
-export const tacticsSwitch = () => (gameOn('swordworld') && B.book() ? `<section class="card" id="sw-tactics"><h3>Sword World enemies</h3>
-  <label class="toggle"><input type="checkbox" data-act="tacticsSwitch" ${T.on() ? 'checked' : ''}>
-    <span>Enemies act by personality<br><span class="muted small">For <b>${esc(activeCampaign().name)}</b> only. ${LINE} A house rule, off in a new campaign.</span></span></label></section>` : '');
+/** The switch in Settings → Sword World, for the campaign you are in. */
+export const tacticsSwitch = () => `<label class="toggle" id="sw-tactics"><input type="checkbox" data-act="tacticsSwitch" ${T.on() ? 'checked' : ''}>
+    <span><b>Enemy personalities</b><br><span class="muted small">${LINE} A house rule.</span></span></label>`;
 
 const label = (id) => `${T.MOODS[id].icon} ${T.MOODS[id].name}`;
 /** The personality of a monster in the setup, as a button. */

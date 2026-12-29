@@ -2,8 +2,8 @@
 // games.js — game modules you can switch on and off
 // -------------------------------------------------------------
 // Each game-specific feature (Apothecaria now; Shadowdark, Iron
-// Valley… later) gets an entry here. Settings → Game modules shows
-// a toggle per entry, and the module's tab only appears when on.
+// Valley… later) gets an entry here. Settings → Games has
+// a page per entry, and the module's tab only appears when on.
 // Stored in state.settings.games = { apothecaria: true, … }.
 // =============================================================
 

@@ -183,7 +183,7 @@ document.addEventListener('click', (e) => {
     emit();
     return;
   }
-  if (e.target.closest('#settings-btn')) { ui.tab = 'settings'; emit(); return; }
+  if (e.target.closest('#settings-btn')) { ui.tab = 'settings'; settings.openPage(''); return; }
   if (e.target.closest('#search-btn')) { openSearch(); return; }
   if (e.target.closest('#campaign-btn')) { openCampaigns(); return; }
 

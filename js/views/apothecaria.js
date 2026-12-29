@@ -12,7 +12,7 @@
 //             story-unlocked locales
 //
 // The tab only shows when Apothecaria is switched on in
-// Settings → Game modules.
+// Settings → Games.
 // =============================================================
 
 import { state, ui, emit, save } from '../state.js';
@@ -31,7 +31,7 @@ import { esc, toast, sheet, closeSheet, askConfirm } from '../ui.js';
 
 export const title = 'Apothecaria';
 
-/** Should the tab be shown? (Settings → Game modules) */
+/** Should the tab be shown? (Settings → Games) */
 export const visible = () => gameOn('apothecaria');
 
 /** ★★, or an amber ?★ when the potency hasn't been set yet. */
