@@ -32,7 +32,7 @@
 //                yet; until then it stays where it was (v0.8.46)
 //     lead, hurts, focus, and on tokens mood, nerve, run, used, plan: how the enemies
 //                act, only with its switch on (swtactics.js, v0.8.55)
-//     rareRoll, rareDone, and rare on tokens: Rare and Legendary enemies (swrare.js, v0.8.56).
+//     rareRoll, rareDone, and rare on tokens: Rare and Legendary enemies (swrare.js, v0.8.57).
 //                A reminder with dot = that much damage each time it counts down
 //     hist       snapshots for Undo; took = items used in that step (v0.8.42),
 //                or { moved } when one changed hands

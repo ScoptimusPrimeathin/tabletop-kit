@@ -17,7 +17,7 @@ const MOST = 200; // lines on screen
 const where = (e, s) => [s.title, e.kind !== 'scene' && e.scene && sceneById(e.scene) && sceneTitle(sceneById(e.scene))].filter(Boolean).join(' · ');
 
 /** A line as a button that opens the log there. */
-function hit(entry, label = '') {
+export function hit(entry, label = '') {
   const heading = ['scene', 'session'].includes(entry.kind);
   const look = heading ? { cls: '', style: '', html: `<b>${esc(entry.title)}</b>` } : drawLine(entry);
   const more = heading ? [entry.goal, entry.next && `Next: ${entry.next}`, entry.diary].filter(Boolean).join('\n') : entry.body;

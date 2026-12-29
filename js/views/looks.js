@@ -12,6 +12,7 @@ import {
 } from '../voices.js';
 import { newNpc, addNpc } from '../npcs.js';
 import { openMaker, aboutLines } from './people.js';
+import { placeNow, residents } from '../places.js';
 import { addHere, removeHere, hereNow } from '../log.js';
 import { esc, richText, sheet, closeSheet, askText, askConfirm } from '../ui.js';
 
@@ -161,10 +162,15 @@ export function openPeople({ title, pick = null, only = null }) {
       ${personChip(p, `data-pick="${esc(p.key)}"`, !pick && here.includes(p.key))}
       <button class="icon-btn" data-look="${esc(p.key)}" aria-label="Color and emoji of ${esc(p.name)}">🎨</button></div>`;
     const part = (name, people) => { const some = people.filter(hit); return some.length ? `<h3>${name}</h3>${some.map(row).join('')}` : ''; };
+    // Who lives where the scene is comes before everyone else.
+    const place = pick || only ? null : placeNow();
+    const locals = place ? residents(place.id).map((n) => `npc:${n.id}`) : [];
+    const away = npcs.filter((p) => !here.includes(p.key));
     return part('Your characters', players())
       + part('Traveling with you', only === 'players' ? [] : companions())
       + part('In this scene', npcs.filter((p) => here.includes(p.key)))
-      + part(here.some((k) => k.startsWith('npc:')) ? 'Other NPCs' : 'NPCs', npcs.filter((p) => !here.includes(p.key)));
+      + part(place ? `Lives in ${esc(place.name)}` : '', away.filter((p) => locals.includes(p.key)))
+      + part(here.some((k) => k.startsWith('npc:')) || locals.length ? 'Other NPCs' : 'NPCs', away.filter((p) => !locals.includes(p.key)));
   };
   body.innerHTML = `
     ${pick ? '' : '<p class="muted small">Tap everyone who is in this scene.</p>'}

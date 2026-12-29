@@ -121,6 +121,7 @@ function emptyCampaignData() {
     apoPlay: null,         // Apothecaria game state (see apoplay.js); created on first use
     swPlay: null,          // Sword World characters, weapons, checks (see swordworld.js)
     jobs: null,            // the job board, its jobs and loose ends (see jobs.js); created on first use
+    places: null,          // place cards (see places.js); created when switched on
     voice: structuredClone(DEFAULT_VOICE),
   };
 }
@@ -143,6 +144,7 @@ export const state = {
   apoPlay: null,          // current campaign's Apothecaria game (reputation, silver, week, stock…)
   swPlay: null,           // current campaign's Sword World characters
   jobs: null,             // current campaign's job board
+  places: null,           // current campaign's place cards
   voice: structuredClone(DEFAULT_VOICE),
   une: structuredClone(DEFAULT_UNE),      // global
   apo: structuredClone(DEFAULT_APO),      // global: Apothecaria reagents + ailments
@@ -159,7 +161,7 @@ export const ui = {
 };
 
 const GLOBAL_KEYS = ['settings', 'tables', 'campaigns', 'une', 'apo', 'sw'];
-const CAMPAIGN_KEYS = ['log', 'decks', 'trackers', 'dice', 'npcs', 'relations', 'factions', 'social', 'dialogue', 'apoPlay', 'swPlay', 'jobs', 'voice'];
+const CAMPAIGN_KEYS = ['log', 'decks', 'trackers', 'dice', 'npcs', 'relations', 'factions', 'social', 'dialogue', 'apoPlay', 'swPlay', 'jobs', 'places', 'voice'];
 const campaignKey = (id) => `c:${id}`;
 
 // ---------- change notification ----------
@@ -188,6 +190,7 @@ function applyCampaignData(data) {
   state.apoPlay = d.apoPlay || null;
   state.swPlay = d.swPlay || null;
   state.jobs = d.jobs || null;
+  state.places = d.places || null;
   state.voice = { ...structuredClone(DEFAULT_VOICE), ...d.voice };
   const setup = pick(state.mythic, SETUP_FIELDS);
   state.mythic = { ...structuredClone(MYTHIC_PLAY), ...d.play, ...setup };
@@ -198,7 +201,7 @@ function currentCampaignData() {
   return {
     log: state.log, decks: state.decks, trackers: state.trackers, dice: state.dice,
     npcs: state.npcs, relations: state.relations, factions: state.factions,
-    social: state.social, dialogue: state.dialogue, apoPlay: state.apoPlay, swPlay: state.swPlay, jobs: state.jobs, voice: state.voice,
+    social: state.social, dialogue: state.dialogue, apoPlay: state.apoPlay, swPlay: state.swPlay, jobs: state.jobs, places: state.places, voice: state.voice,
     play: pick(state.mythic, PLAY_FIELDS),
   };
 }
@@ -313,7 +316,7 @@ export async function createCampaign({ name, game, copyFrom, copy = {}, books = 
     if (src && copy.lists) {
       data.trackers = structuredClone(src.trackers);
       data.dice = structuredClone(src.dice || DEFAULT_DICE);
-      data.npcs = structuredClone(src.npcs || []);
+      data.npcs = structuredClone(src.npcs || []).map(({ home, ...n }) => n); // the places stay behind
       data.relations = structuredClone(src.relations || []);
       data.factions = structuredClone(src.factions || []);
       data.social = structuredClone(src.social || DEFAULT_SOCIAL);

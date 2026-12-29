@@ -15,6 +15,7 @@ import * as SW from '../swordworld.js';
 import { getTable } from '../tables.js';
 import { esc, sheet, closeSheet, askConfirm, toast } from '../ui.js';
 import { openAt } from './recall.js';
+import { openPlace } from './places.js';
 import { openLook } from './looks.js';
 import { openCampaigns } from './campaigns.js';
 import { openFolder } from './tables.js';
@@ -57,7 +58,7 @@ export function openSearch() {
     const groups = S.GROUPS.filter(([id]) => (!last.group || id === last.group) && found?.[id].length);
     const most = last.group ? MOST : FEW;
     shownRows = [];
-    list.innerHTML = !found ? '<p class="muted small">Looks through your journal, people, characters, quests, lists, rules and tables.</p>'
+    list.innerHTML = !found ? '<p class="muted small">Looks through your journal, people, places, characters, quests, lists, rules and tables.</p>'
       : `${groups.map(([id, label]) => `${last.group ? '' : `<h3>${label}</h3>`}${found[id].slice(0, most).map((r) => row(r, words)).join('')}
         ${found[id].length <= most ? '' : last.group ? `<p class="muted small">Showing ${most} of ${found[id].length}. Add a word to narrow it down.</p>`
     : `<button class="wide" data-group="${id}">All ${found[id].length} in ${label}</button>`}`).join('') || '<p class="muted">Nothing found.</p>'}
@@ -149,6 +150,7 @@ const GO = {
   line: (id) => openAt(id),
   npc: (id) => npcs({ npcOpen: id }),
   faction: (id) => npcs({ npcSub: 'factions', factionOpen: id }),
+  place: (id) => openPlace(id),
   cast: (id) => openLook({ who: `cast:${id}` }),
   pc: (id) => { SW.play().active = id; save('swPlay'); ui.results.swordworld = null; sword('sheet'); },
   gear: (place, id, many) => { ui.bagView = 'all'; sword('bag'); bagActions.bagItem(el({ place, id, many })); },

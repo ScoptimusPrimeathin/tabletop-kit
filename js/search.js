@@ -15,7 +15,7 @@
 //     Its monsters and items show up once you met them (see `met`).
 //   • the catch of a job while it is sealed, and parts you haven't reached
 //   • what a monster can do, until it is identified in this campaign
-//   • games and books that are switched off
+//   • games, books and place cards that are switched off
 // Anything new that is hidden somewhere in the app has to stay hidden here.
 // =============================================================
 
@@ -29,6 +29,7 @@ import { read, GROUPS as ABOUT } from './people.js';
 import { attitudeName } from './npcs.js';
 import { trackFor } from './mythic.js';
 import { visibleTables, textFor } from './tables.js';
+import * as P from './places.js';
 import * as J from './jobs.js';
 import { offered, requestOf } from './jobsw.js';
 import * as SW from './swordworld.js';
@@ -42,7 +43,7 @@ import { bookOf, shown } from './swbooks.js';
 
 /** Your own story first, the books after it. */
 export const GROUPS = [
-  ['journal', 'Journal'], ['people', 'People'], ['chars', 'Characters'], ['quests', 'Quests and lists'], ['rules', 'Rules'], ['tables', 'Tables'],
+  ['journal', 'Journal'], ['people', 'People'], ['places', 'Places'], ['chars', 'Characters'], ['quests', 'Quests and lists'], ['rules', 'Rules'], ['tables', 'Tables'],
 ];
 
 export const fold = L.fold;
@@ -61,6 +62,7 @@ export function collect({ shared = true } = {}) {
   const add = (group, icon, name, to, { sub = '', text = '', lines = null } = {}) => { if (name) rows.push({ group, icon, name, sub, text, lines, to }); };
   journal(add);
   people(add);
+  if (P.on()) places(add);
   if (gameOn('swordworld')) characters(add);
   quests(add);
   if (shared) rules(add);
@@ -94,6 +96,16 @@ function people(add) {
   }
   for (const f of state.factions) add('people', '🏛️', f.name, ['faction', f.id], { sub: 'Faction', text: f.notes });
   for (const c of state.voice.cast) add('chars', c.icon || '🙂', c.name, ['cast', c.id], { text: join(about({ type: 'cast', it: c })) });
+}
+
+function places(add) {
+  for (const p of P.data().list) {
+    const outer = P.getPlace(p.in);
+    add('places', p.icon || '📍', p.name, ['place', p.id], {
+      sub: inline(p.desc, outer && `in ${outer.name}`, p.archived && 'Archived'),
+      text: join(p.now, p.notes, p.rumors.map((r) => `Rumor: ${r.text}${r.state ? ` (${r.state})` : ''}`)),
+    });
+  }
 }
 
 function characters(add) {

@@ -5,11 +5,12 @@
 // Lonelog symbols. The scene data itself lives in log.js.
 // =============================================================
 
-import { ui } from '../state.js';
+import { ui, emit } from '../state.js';
 import {
   startScene, endScene, reopenScene, updateScene, sceneById, lastScene, sceneIds, currentSession, removeEntries, undoRemove,
   sceneEntries, markEntriesSent, toMarkdown, updateEntry, addTableRoll,
 } from '../log.js';
+import * as P from '../places.js';
 import { nextScene } from '../mythic.js';
 import { rollGeneral } from '../general.js';
 import { obsidianOn } from '../obsidian.js';
@@ -18,12 +19,15 @@ import { openSendPicker } from './send.js';
 import { MODES, lineOf, players, npcPeople, person } from '../voices.js';
 import { esc, toast, sheet, closeSheet, copy } from '../ui.js';
 
-/** ＋ Scene: place and goal. The last scene's "Next" is offered as the goal. */
-export function openStartScene() {
+const CHIPS = 6; // place cards offered as buttons
+/** ＋ Scene: place and goal. The last scene's "Next" is offered as the goal. from: name of the place whose card you came from. */
+export function openStartScene(from = '') {
   const last = lastScene();
+  if (from) ui.drafts.scenePlace = from;
   const el = sheet('New scene', `
     <label>Where are you?
       <input type="text" id="sc-place" placeholder="Old mill, night" value="${esc(ui.drafts.scenePlace || '')}"></label>
+    <div id="sc-cards"></div>
     <label>What do you want? <span class="muted small">(optional)</span>
       <input type="text" id="sc-goal" placeholder="Find the missing courier" value="${esc(ui.drafts.sceneGoal ?? last?.next ?? '')}"></label>
     <button class="wide" data-opener>🎲 Suggest an opening</button>
@@ -34,9 +38,23 @@ export function openStartScene() {
     </div>
     <p class="muted small">Rolls, draws and conversations join the scene until you end it.</p>`);
   const place = el.querySelector('#sc-place'), goal = el.querySelector('#sc-goal');
-  place.focus();
+  (from ? goal : place).focus();
   // Keep half-typed text if the sheet is closed by accident.
-  place.addEventListener('input', () => { ui.drafts.scenePlace = place.value; });
+  place.addEventListener('input', () => { ui.drafts.scenePlace = place.value; drawCards(); });
+  // Place cards: the latest ones as buttons, and an offer to make one for a new name.
+  let make = false;
+  const drawCards = () => {
+    if (!P.on()) return;
+    const card = P.findPlace(place.value), name = P.baseName(place.value);
+    const chips = P.recentPlaces().slice(0, CHIPS);
+    if (card && !card.archived && !chips.includes(card)) chips.splice(CHIPS - 1, 1, card);
+    el.querySelector('#sc-cards').innerHTML = `
+      ${chips.length ? `<div class="chip-row">${chips.map((p) => `<button class="chip ${p === card ? 'primary' : ''}" data-place="${esc(p.id)}">${p.icon ? `${esc(p.icon)} ` : ''}${esc(p.name)}</button>`).join('')}</div>` : ''}
+      ${card ? `<p class="muted small">This scene will show on the card of ${esc(card.name)}.</p>`
+    : name ? `<label class="toggle"><input type="checkbox" data-make ${make ? 'checked' : ''}> <span>Make a place card for ${esc(name)}</span></label>` : ''}`;
+  };
+  drawCards();
+  el.addEventListener('change', (e) => { if (e.target.matches('[data-make]')) make = e.target.checked; });
   goal.addEventListener('input', () => { ui.drafts.sceneGoal = goal.value; });
   // Suggested opening: the place goes in the box, the trouble joins the scene as its first line.
   const showTrouble = () => {
@@ -46,9 +64,12 @@ export function openStartScene() {
   };
   let suggested = null; // the last place we filled in; a place you typed is never replaced
   el.addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-place]');
+    if (chip) { place.value = suggested = ui.drafts.scenePlace = P.getPlace(chip.dataset.place).name; drawCards(); }
     if (e.target.closest('[data-opener]')) {
       if (!place.value.trim() || place.value === suggested) {
         place.value = suggested = ui.drafts.scenePlace = rollGeneral('general-place').text;
+        drawCards();
       }
       const { table, shown, size, text } = rollGeneral('general-trouble');
       ui.drafts.sceneTrouble = { table: { name: table.name }, shown, size, text };
@@ -61,6 +82,7 @@ export function openStartScene() {
     const p = place.value.trim();
     if (!p) { toast('Say where you are first'); place.focus(); return; }
     closeSheet();
+    if (P.on() && make && !P.findPlace(p)) P.addPlace(P.baseName(p));
     const trouble = ui.drafts.sceneTrouble;
     delete ui.drafts.scenePlace; delete ui.drafts.sceneGoal; delete ui.drafts.sceneTrouble;
     if (test) {
@@ -68,7 +90,10 @@ export function openStartScene() {
       ui.tab = 'mythic'; ui.drafts.mythicSub = 'play';
       testNewScene(p, goal.value.trim());
       document.getElementById('main').scrollTop = 0;
-    } else { nextScene(); startScene({ place: p, goal: goal.value }); }
+    } else {
+      nextScene(); startScene({ place: p, goal: goal.value });
+      if (from) { ui.tab = 'log'; ui.logSession = ui.logPick = null; ui.logRead = false; emit(); }
+    }
     if (trouble) addTableRoll(trouble);
   };
   el.addEventListener('click', (e) => {
@@ -85,11 +110,16 @@ export function openSceneSheet(id, ending = false) {
   const input = (field, label, hint) => `<label>${label}
     <input type="text" data-scene="${field}" value="${esc(s[field])}" placeholder="${esc(hint)}"></label>`;
   const place = input('place', 'Where', 'Old mill, night') + input('goal', 'What you wanted', 'Find the missing courier');
+  // Which place card the scene is on.
+  let was = { place: s.place, at: s.at };
+  const cards = () => (P.on() && (P.getPlace(s.at) || P.activePlaces().length || P.baseName(s.place)) ? `<label>Place card
+    <select data-at><option value="">None</option>${[...new Set([P.getPlace(s.at), ...P.activePlaces()])].filter(Boolean).map((p) => `<option value="${esc(p.id)}" ${p.id === s.at ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
+    ${P.baseName(s.place) && !P.findPlace(s.place) ? `<option value="new">＋ New card: ${esc(P.baseName(s.place))}</option>` : ''}</select></label>` : '');
   const vault = obsidianOn();
   const here = currentSession().includes(s); // an older session's scene can't go on
   const fresh = sceneEntries(s).length > 0; // anything Obsidian doesn't have yet?
   const el = sheet(ending ? `End scene ${s.n}` : `Scene ${s.n}`, `
-    ${ending ? '' : place}
+    ${ending ? '' : `${place}<div id="sc-at">${cards()}</div>`}
     ${input('next', 'Next <span class="muted small">(optional, offered as your next goal)</span>', 'Find out who he was running from')}
     <details ${s.diary ? 'open' : ''}><summary>Diary line (optional)</summary>
       <textarea rows="3" data-scene="diary" placeholder="Past tense, in your character's voice">${esc(s.diary)}</textarea></details>
@@ -107,7 +137,14 @@ export function openSceneSheet(id, ending = false) {
     const f = e.target.dataset.scene;
     if (!f) return;
     updateScene(id, { [f]: e.target.value.trim() });
+    if (f === 'place') { updateScene(id, { at: P.relink(s.place, was) }); el.querySelector('#sc-at').innerHTML = cards(); }
     if (vault && !s.open) el.querySelector('[data-do="send"]').textContent = sceneEntries(s).length ? 'Send to Obsidian' : 'Send again';
+  });
+  el.addEventListener('change', (e) => {
+    if (!e.target.matches('[data-at]')) return;
+    P.linkScene(id, e.target.value === 'new' ? P.addPlace(P.baseName(s.place)).id : e.target.value);
+    was = { place: s.place, at: s.at };
+    el.querySelector('#sc-at').innerHTML = cards();
   });
   el.addEventListener('click', (e) => {
     const act = e.target.closest('[data-do]')?.dataset.do;

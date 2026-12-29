@@ -12,6 +12,7 @@
 //     mood: '' (personality mood), romance: false, flirtCooldown: false,
 //     une: { modifier, noun, power, motivations: [] },
 //     notes, archived, created,
+//     home: id of the place where they live (places.js),
 //     party: true — travels with you (a Fellow in Sword World),
 //     toward: { <key of your character>: { npc, toward: <key>, attitude, kc } }
 //       — how they feel about that character, once it differs }
