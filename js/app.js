@@ -25,6 +25,7 @@ import * as jobsView from './views/jobs.js';
 import * as track from './views/track.js';
 import * as npcsView from './views/npcs.js';
 import * as placesView from './views/places.js';
+import * as foesView from './views/foes.js';
 import * as apoView from './views/apothecaria.js';
 import * as swView from './views/swordworld.js';
 import * as logView from './views/log.js';
@@ -40,6 +41,7 @@ import { closeSheet } from './ui.js';
 const TABS = [
   { id: 'log', icon: '📖', view: logView },
   { id: 'jobs', icon: '📌', view: jobsView }, // when the campaign uses the job board
+  { id: 'foes', icon: '👹', view: foesView }, // when the campaign uses personalities or Rare monsters
   { id: 'dice', icon: '🎲', view: dice },
   { id: 'cards', icon: '🔮', view: cards },
   { id: 'tables', icon: '📜', view: tables },
@@ -58,7 +60,7 @@ const TABS = [
  * for every tab, under the group's name.
  */
 const GROUPS = [
-  { name: 'Play', icon: '📖', tabs: ['log', 'jobs'] },
+  { name: 'Play', icon: '📖', tabs: ['log', 'jobs', 'foes'] },
   { name: 'People', icon: '👥', tabs: ['npcs', 'places'] },
   { name: 'Game', tabs: ['apothecaria', 'swordworld'] },
   { name: 'Tools', icon: '🧰', tabs: ['dice', 'cards', 'tables', 'mythic', 'track'] },

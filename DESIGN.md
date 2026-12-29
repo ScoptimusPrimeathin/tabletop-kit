@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.59 (Settings as a menu of pages)
+**Version:** 0.8.60 (Enemies for any game)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -83,6 +83,8 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/data/jobs.js` | What the board rolls from, original to this app |
 | `js/places.js`, `js/views/places.js` | Place cards: people, rumors, the scenes played there, and which card a scene belongs to |
 | `js/data/places.js` | Rumors to roll, original to this app |
+| `js/foes.js`, `js/views/foes.js` | Enemies tab for any game: what they do, whether they run, Rare and Legendary ones. Holds the general switches |
+| `js/data/foes.js` | Personalities, titles and traits, for that tab and for Sword World |
 | `js/voices.js` | Who speaks, what kind of line it is, colors and emojis |
 | `js/views/wrapup.js` | 🏁 Wrap up: rewards for each character, backup, next session |
 | `js/views/composer.js` | The log's text box: modes, speaker, who's here, quick rolls |
@@ -128,7 +130,8 @@ Every piece of data is either **global** or **per-campaign**. A new feature MUST
 | Per-campaign travel | Daemon's Line: day, place, Lords, supplies, quests, ★, debts, relics (`swPlay.line`), Fatigue on each character (`tired`, `awake`) | in `c:<id>` |
 | Per-campaign fairies | Sword World: a Fairy Tamer's types of the day (`build.fairy` on the character) | in `c:<id>` |
 | Per-campaign party bag | Sword World: shared things and purse, and its switch (`swPlay.bag`) | in `c:<id>` |
-| Per-campaign enemies | Sword World: whether enemies act by personality (`swPlay.tactics`), and in the fight what each one is like. A personality fixed for a monster is global (`settings.swMoods`). Whether Rare and Legendary enemies appear, and how often (`swPlay.rare`) | in `c:<id>` |
+| Per-campaign enemies, any game | The two general switches, the chances for Rare and Legendary, the enemies on the Enemies tab (`foes`) | in `c:<id>` |
+| Per-campaign enemies | Sword World: whether enemies act by personality (`swPlay.tactics`), and in the fight what each one is like. A personality fixed for a monster is global (`settings.swMoods`). Whether Rare and Legendary enemies appear (`swPlay.rare`) | in `c:<id>` |
 | Per-campaign vault | `campaign.vault` = { name, npcFolder, factionFolder, logMode, logNote, overviewNote, pinned, recent } | in `campaigns` |
 
 In memory, `state.log/decks/trackers/dice` always hold the current campaign; `state.mythic` is global setup and current play
@@ -985,6 +988,16 @@ First of three releases; the next ones add enemies for any game (0.8.60) and fin
   A new feature gets a line under Features. A new game module gets a line under Games and a page with its switch first; the rest of that page only shows while the game is on. Export backup stays on the menu.
 - **Data (per campaign):** `jobs.sw`, the job board's Sword World part (enemies, pay, notices from books). Missing = a board from before, which keeps it on. A board first made from now on starts with `false`.
   Switching it on switches on the board too; with the board off it is paused and remembered. Jobs already taken keep their enemies and pay, hidden while it is off.
+
+## v0.8.60 — Enemies for any game
+The second of three. Personalities and Rare monsters now work without Sword World, beside your game's own rules: no HP, no numbers. Everything in `js/foes.js`.
+- **Data (per campaign):** `foes = { moods, rare, chance, list, rolled }`, shape at the top of `js/foes.js`; `null` until first used. **Data (shared):** none.
+- **Two switches each:** the general ones (`foes.moods`, `foes.rare`) are under Features and bring the Enemies tab. Sword World's (`swPlay.tactics`, `swPlay.rare.on`) only count while the general one is on, and switch it on too.
+  While `foes` is `null`, `general()` reads the general ones and the chances from Sword World's, so what was on in 0.8.59 stays on. The chances for a fight are only in `foes.chance` now, for both.
+- **What it does:** an action by the personality's percentages (`does`) and a target in words. A mindless one gets a name from your side, picked at random.
+- **Does it run?** You say what happened, the app rolls against the same percentages as in Sword World. Legendary ones never run, nor does anyone while a Commanding one stands. You may ask again.
+- **Rare or Legendary:** one d100 for a fight, with the first action or the button. A Legendary one has two traits, because it can't borrow a skill. `PLAIN_TRAITS` has the same ids as `TRAITS` in `js/swrare.js`; keep them in step.
+- **The journal** only gets what you write down (kind `fight`).
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

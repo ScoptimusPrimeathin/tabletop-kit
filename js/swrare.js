@@ -7,8 +7,9 @@
 // Rulebook I p. 384-385), as many as Raxia Life gives a boss. No screen
 // code here; the numbers are used in swfight.js.
 //
-//   Campaign : state.swPlay.rare = { on, rare: 15, legendary: 3 }, the
-//              chances in percent for a whole fight. Missing = never used.
+//   Campaign : state.swPlay.rare = { on }. Missing = never used. The general
+//              switch and the chances for a fight are in foes.js; before
+//              v0.8.60 the chances were here too.
 //     In a fight:
 //     tokens[].rare  { tier: 'rare' | 'legendary', title, traits: [ids],
 //                    skill: { name, text, act, from } (borrowed) | null,
@@ -25,6 +26,8 @@ import * as SW from './swordworld.js';
 import * as M from './swmonsters.js';
 import * as Q from './swquest.js';
 import * as F from './swfight.js';
+import * as E from './foes.js';
+import { EPITHETS } from './data/foes.js';
 
 export const TIERS = {
   rare: { name: 'Rare', icon: '⭐', traits: 1, times: 1, acc: 1, dmg: 1, eva: 0, xp: 2, rolls: 1, loot: 1 },
@@ -44,17 +47,14 @@ export const TRAITS = {
   volatile: { name: 'Volatile', text: 'When it dies, everyone in its area takes 2d magic damage, or half with a Fortitude check.' },
   stubborn: { name: 'Stubborn', text: 'The first time it would drop to 0 HP, it stays at 1.' },
 };
-const EPITHETS = ['the Scarred', 'the Grim', 'the Old', 'the Restless', 'the Pale', 'the Hollow', 'the Unbroken', 'the Bitter', 'the Quiet', 'the Red', 'the Patient', 'the Crooked', 'the Sleepless', 'the Ashen', 'the Proven', 'the Lost', 'the Hungry', 'the Marked', 'the Dread', 'the Last'];
 
 // ---------- the switch ----------
-const setup = () => SW.play().rare || {};
-export const on = () => !!setup().on;
-export const chances = () => ({ rare: setup().rare ?? 15, legendary: setup().legendary ?? 3 });
-export function setOn(value) { SW.play().rare = { ...chances(), on: !!value }; save('swPlay'); emit(); }
-/** Both together never go over 100. */
-export function setChance(tier, n) {
-  const other = chances()[tier === 'rare' ? 'legendary' : 'rare'];
-  SW.play().rare = { ...setup(), ...chances(), [tier]: Math.max(0, Math.min(100 - other, Math.round(n) || 0)) };
+/** Its own switch, which only counts while the general one (foes.js) is on. The chances are kept there. */
+export const on = () => !!SW.play().rare?.on && E.on('rare');
+export { chances } from './foes.js';
+export function setOn(value) {
+  E.setOn('rare', value || E.on('rare'));
+  SW.play().rare = { on: !!value };
   save('swPlay'); emit();
 }
 
@@ -134,7 +134,7 @@ export function atStart() {
   const list = F.groups().filter((g) => able(g) && !g.tokens[0].rare && !sumShards(g.id) && !g.tokens[0].boss);
   if (!list.length) return;
   f.rareRoll = rollDie(100);
-  const { rare, legendary } = chances();
+  const { rare, legendary } = E.chances();
   const tier = f.rareRoll <= legendary ? 'legendary' : f.rareRoll <= legendary + rare ? 'rare' : '';
   if (tier) make(pick(list).id, tier); else save('swPlay');
 }

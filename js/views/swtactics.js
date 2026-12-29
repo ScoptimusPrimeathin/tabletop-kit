@@ -10,12 +10,13 @@ import * as B from '../swbuilder.js';
 import * as M from '../swmonsters.js';
 import * as F from '../swfight.js';
 import * as T from '../swtactics.js';
+import * as E from '../foes.js';
 
 const LINE = 'Each enemy gets a personality and suggests what it does: whom it attacks, when it uses a skill, when it runs. You always have the last word.';
 
 /** The switch in Settings → Sword World, for the campaign you are in. */
 export const tacticsSwitch = () => `<label class="toggle" id="sw-tactics"><input type="checkbox" data-act="tacticsSwitch" ${T.on() ? 'checked' : ''}>
-    <span><b>Enemy personalities</b><br><span class="muted small">${LINE} A house rule.</span></span></label>`;
+    <span><b>Enemy personalities</b><br><span class="muted small">${LINE} A house rule.${E.on('moods') ? '' : ' Switches on Enemy personalities under Features too.'}</span></span></label>`;
 
 const label = (id) => `${T.MOODS[id].icon} ${T.MOODS[id].name}`;
 /** The personality of a monster in the setup, as a button. */
