@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.61 (Fine-tuning)
+**Version:** 0.8.65 (Fellow sheets)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -92,6 +92,7 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/recall.js`, `js/views/recall.js` | Search, stars, reading view, Story so far, NPC history |
 | `js/swfight.js` | Sword World fights: tokens, turns, reach, attacks, spells, reminders, undo, the log lines, the end |
 | `js/views/swfight.js` | The fight screen, from setup to loot |
+| `js/swfellow.js`, `js/views/swfellow.js` | Fellows: the action table on an NPC card, made from a character or typed in; cards of the Guardian Fellows |
 | `js/swtactics.js`, `js/views/swtactics.js` | How enemies act: personality, whom they go for, running away, the suggestion on their turn |
 | `js/swrare.js`, `js/views/swrare.js` | Rare and Legendary enemies: chances, traits, a borrowed skill, extra rewards |
 | `js/swfate.js`, `js/views/swfate.js` | Change Fate: who has it, used today, the button and its preview |
@@ -133,6 +134,7 @@ Every piece of data is either **global** or **per-campaign**. A new feature MUST
 | Per-campaign party bag | Sword World: shared things and purse, and its switch (`swPlay.bag`) | in `c:<id>` |
 | Per-campaign enemies, any game | The general switches, the chances for Rare and Legendary, the enemies on the Enemies tab (`foes`) | in `c:<id>` |
 | Fine-tuning | Changed numbers: `foes.tune`, `jobs.tune`. Personalities and traits you made are global: `settings.ownMoods`, `settings.ownTraits` | in `c:<id>` |
+| Per-campaign Fellows | Sword World: the switch (`swPlay.fellows`), the sheet on an NPC card (`npc.fellow`), which Guardian Fellow a card is (`npc.guard`, `swPlay.guardCards`) | in `c:<id>` |
 | Per-campaign enemies | Sword World: whether enemies act by personality (`swPlay.tactics`), and in the fight what each one is like. A personality fixed for a monster is global (`settings.swMoods`). Whether Rare and Legendary enemies appear (`swPlay.rare`) | in `c:<id>` |
 | Per-campaign vault | `campaign.vault` = { name, npcFolder, factionFolder, logMode, logNote, overviewNote, pinned, recent } | in `campaigns` |
 
@@ -1045,3 +1047,18 @@ Scott didn't like the general enemy screen and wanted the current game's fight s
 - [ ] Imported "NPC relations / dialogue" GM guides as packs
 - [ ] d66 / two-dice tables; roll N times / unique results; weighted list syntax
 - [ ] Custom decks (user-defined card lists)
+
+## v0.8.65 — Fellow sheets
+First of three releases; the next ones bring Fellows into fights, then checks, healing, rests, XP and pay outside them. Plan approved by Scott 2026-12-29, "by the book": Fellows can't be hurt.
+(0.8.63 and 0.8.64 are the places generator.)
+- **Rules:** Core Rulebook I p. 193–214, II p. 121–126, III p. 129–130. The second action of each row is from Epic Treasury p. 92 and shows only while that book is on.
+- **Switch (per campaign):** `swPlay.fellows`, off by default, in Settings under Sword World. Guardian Fellows need Daemon's Line instead, as before.
+- **Data (per campaign):** `npc.fellow`, shape at the top of `js/swfellow.js`. An action has the same fields as a Guardian Fellow's, with finished numbers, so a fight can use both. Older cards need no change.
+- **From a character** of any campaign, archived ones too (`people`, `withPc`, read-only). `options(c)` lists all they can do, `make()` works out one action, `suggest()` fills a first table and `refresh()` does the
+  numbers again after they level up; typed actions and lines stay. Someone new is made in the character builder first.
+- **What is counted:** Success Value = the usual bonus + the assumed result (7, 8, 9, 10; second action 6, 5, 4, 3). Weapon Power to the nearest 5. Shooting and Area: Shot spells need Targeting. Techniques add 3 MP each.
+  The same action once on 1–4 and once on 5–6: a warning, never a block. Summoning and creating golems or undead are left out.
+- **Assumptions:** every feat with a cost to yourself (Power Strike and the like) means the Fellow rests the next turn, and what it would cost their Defense or HP is left out. Two weapons count for Dual Wielding only when they
+  are the same. Feats that need an earlier action (Double Cast, Multi-Action, Cheat Cast) have to be typed in. Songs, evocations, aspects and stratagems are text; you apply them.
+- **Guardian Fellows:** once one of their relics is ticked, they get an NPC card (`syncGuards`) with their table and what they say. Crossing the relic out removes an unused card; one you delete stays deleted until "Open card".
+  Who they are and what they say needs the new private data file (`line.guards[]`: `race, gender, age, classes, languages, intro`, and `line` on each action). Without it the cards show the numbers only.

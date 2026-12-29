@@ -7,6 +7,7 @@
 //   ui.sfMagic: Magic Power for a spell the book gives none for
 // =============================================================
 
+import { openGuard } from './swfellow.js';
 import { ui, emit } from '../state.js';
 import { esc, sheet, closeSheet, toast } from '../ui.js';
 import * as SW from '../swordworld.js';
@@ -52,11 +53,11 @@ function openGuards(rolled = null) {
   const al = S.partyLevel();
   const el = sheet('Guardian Fellows', S.met().map((g) => {
     const mine = rolled?.n === g.n ? rolled.die : 0;
-    return `<section class="ss-guard"><div class="row spread"><h3>${esc(g.n)}</h3><button class="chip" data-roll="${esc(g.n)}">🎲 Roll 1d${mine ? `: <b>${mine}</b>` : ''}</button></div>
+    return `<section class="ss-guard"><div class="row spread"><h3>${esc(g.n)}</h3><span class="chip-row"><button class="chip" data-card="${esc(g.n)}">Open card</button><button class="chip" data-roll="${esc(g.n)}">🎲 Roll 1d${mine ? `: <b>${mine}</b>` : ''}</button></span></div>
       <p class="muted small">${esc(g.about)} · level ${al} · ${S.maxMp(g, al)} MP · p. ${g.p}</p>
-      ${FACES.map(([face, rs]) => { const on = mine && S.rowOf(mine)[0] === rs[0]; return `<div class="ss-row ${on ? 'on' : ''}"><b>${face}</b><span>${S.acts(g, al, rs).map((a) => `<span class="ss-act"><b>${esc(a.n)}</b> <span class="muted small">${esc(S.words(a, al))}</span></span>`).join('') || '<span class="muted small">nothing</span>'}</span></div>`; }).join('')}</section>`;
+      ${FACES.map(([face, rs]) => { const on = mine && S.rowOf(mine)[0] === rs[0]; return `<div class="ss-row ${on ? 'on' : ''}"><b>${face}</b><span>${S.acts(g, al, rs).map((a) => `<span class="ss-act"><b>${esc(a.n)}</b> <span class="muted small">${esc(S.words(a, al))}</span>${a.line ? `<br><span class="small"><i>“${esc(a.line)}”</i></span>` : ''}</span>`).join('') || '<span class="muted small">nothing</span>'}</span></div>`; }).join('')}</section>`;
   }).join('') + '<p class="muted small">They only help inside a Shallow Abyss, while someone wears one of their relics (p. 25). Actions of other relics show up once you have ticked those.</p>');
-  el.addEventListener('click', (e) => { const n = e.target.closest('[data-roll]')?.dataset.roll; if (n) openGuards({ n, die: 1 + Math.floor(crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32 * 6) }); });
+  el.addEventListener('click', (e) => { const own = e.target.closest('[data-card]')?.dataset.card; if (own) { openGuard(own); return; } const n = e.target.closest('[data-roll]')?.dataset.roll; if (n) openGuards({ n, die: 1 + Math.floor(crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32 * 6) }); });
 }
 
 // ---------------------------------------------------------------

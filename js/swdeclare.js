@@ -91,9 +91,8 @@ const LIMITS = { 'ever-changing-i': 2, 'ever-changing-ii': 3, 'battle-master': 2
 export const limit = (d) => Math.max(1, ...d.known.map((k) => LIMITS[k.id] || 0));
 
 const signed = (n) => (n < 0 ? `−${-n}` : `+${n}`);
-/** The feat in a few words of our own. */
-export function describe(f) {
-  const x = FEATS[f.id];
+/** The feat in a few words of our own. x: other numbers, to leave some out. */
+export function describe(f, x = FEATS[f.id]) {
   if (!x) return f.sum || '';
   const risk = Object.entries(x.risk || {}).map(([k, n]) => `${k === 'eva' ? 'Evasion' : 'Fort. and Will.'} ${signed(n)} until your next turn`);
   const foe = x.foe ? [`Accuracy ${signed(x.foe.acc)}${x.foe.dmg ? `, damage ${signed(x.foe.dmg)}` : ''} against this enemy all turn, and you attack nobody else`] : [];
