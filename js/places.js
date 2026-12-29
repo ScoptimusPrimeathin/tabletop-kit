@@ -11,7 +11,8 @@
 //                notes, rumors: [rumor], archived, created }
 //     rumor  = { id, text, npc (id of who told you, or ''), from (their name),
 //                state: '' (open) | 'true' | 'false', thread (id of its line on
-//                Mythic's Threads list, or '') }
+//                Mythic's Threads list, or ''), job (id of the notice or job
+//                made from it) }
 //     scene.at (log.js) = id of its place · '' = you chose "no card" ·
 //                missing = no card with that name yet
 //     npc.home (npcs.js) = id of the place where they live
@@ -93,7 +94,8 @@ export function deletePlace(id) {
   for (const x of all()) if (x.in === id) x.in = p.in;
   for (const n of state.npcs) if (n.home === id) delete n.home;
   for (const e of state.log) if (e.at === id) delete e.at;
-  save('npcs', 'log'); store();
+  for (const n of [...(state.jobs?.board || []), ...(state.jobs?.list || []), ...(state.jobs?.loose || [])]) if (n.place === id) n.place = '';
+  save('npcs', 'log', 'jobs'); store();
 }
 
 /** This place and everything inside it, as a set of ids. */
