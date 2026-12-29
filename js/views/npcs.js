@@ -26,6 +26,8 @@ import { historyCard, actions as recallActions } from './recall.js';
 import { hasAbout, hasUne, read, summary } from '../people.js';
 import { players, party, person } from '../voices.js';
 import { gameOn } from '../games.js';
+import * as Places from '../places.js';
+import { openPlace } from './places.js';
 import { on as jobsOn } from '../jobs.js';
 import { askAboutWork } from './jobs.js';
 import { esc, fold, toast, sheet, closeSheet, askConfirm } from '../ui.js';
@@ -138,6 +140,9 @@ function renderCard(n) {
     <label>Notes <textarea rows="3" data-npcfield="notes" placeholder="Anything you want to remember">${esc(n.notes)}</textarea></label>
     <label class="toggle"><input type="checkbox" data-npccheck="party" ${n.party ? 'checked' : ''}> Travels with ${several() ? 'your party' : 'you'}${gameOn('swordworld') ? ' (a Fellow)' : ''}</label>
     ${n.party ? '<p class="muted small">You can pick them as the speaker in Play, and let them do the talking in conversations.</p>' : ''}
+    ${Places.on() && (Places.activePlaces().length || Places.getPlace(n.home)) ? `<label>Lives in
+      <div class="row"><select data-npcfield="home"><option value="">Not set</option>${[...new Set([Places.getPlace(n.home), ...Places.activePlaces()])].filter(Boolean).map((p) => `<option value="${esc(p.id)}" ${p.id === n.home ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+      ${Places.getPlace(n.home) ? `<button class="icon-btn" data-act="openPlace" data-id="${esc(n.home)}" aria-label="Open the card of ${esc(Places.getPlace(n.home).name)}">📍</button>` : ''}</div></label>` : ''}
     ${fold(`npc:${n.id}:name`, '✎ Change name or description', `
       <label>Name
         <div class="row"><input type="text" data-npcfield="name" value="${esc(n.name)}">
@@ -701,6 +706,7 @@ export const actions = {
   openAt: recallActions.openAt,
   askWork: () => { const n = getNpc(ui.drafts.npcOpen); if (n) askAboutWork(n); },
   historyAll: recallActions.historyAll,
+  openPlace: (el) => openPlace(el.dataset.id),
   newNpc: () => {
     const n = addNpc(newNpc((ui.drafts.npcSearch || '').trim() || 'New NPC'));
     ui.drafts.npcOpen = n.id; ui.drafts.npcSearch = '';

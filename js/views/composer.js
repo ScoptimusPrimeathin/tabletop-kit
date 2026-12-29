@@ -12,6 +12,8 @@ import { MODES, players, party, person } from '../voices.js';
 import * as M from '../mythic.js';
 import { askQuestion, pickedOdds, actions as mythicActions } from './mythic.js';
 import { drawLine, personChip, openPeople, openPerson } from './looks.js';
+import { placeNow } from '../places.js';
+import { openPlace } from './places.js';
 import { openComplications } from './scenes.js';
 import { gameOn } from '../games.js';
 import { roll, describe } from '../dice.js';
@@ -34,7 +36,8 @@ function speaker() {
 /** A row with the people who are in the open scene. */
 export function renderHere() {
   if (!openScene()) return '';
-  return `<div class="here-row"><span class="muted small">Here:</span>
+  const place = placeNow();
+  return `<div class="here-row">${place ? `<button class="chip" data-act="openPlace" data-id="${esc(place.id)}" aria-label="Open the card of ${esc(place.name)}">📍 ${esc(place.name)}</button>` : ''}<span class="muted small">Here:</span>
     ${hereNow().map((k) => personChip(person(k), `data-act="openPerson" data-key="${esc(k)}"`)).join('')}
     <button class="chip ghost" data-act="editHere" aria-label="Who is here">＋</button></div>`;
 }
@@ -102,6 +105,7 @@ export const actions = {
   who: (el) => setWho(el.dataset.key),
   moreWho: () => openPeople({ title: voice().mode === 'do' ? 'Who acts?' : 'Who speaks?', pick: setWho }),
   editHere: () => openPeople({ title: "Who's here?" }),
+  openPlace: (el) => openPlace(el.dataset.id),
   openPerson: (el) => openPerson(el.dataset.key),
   addNote: () => add(),
   quickRolls: () => openQuick(),

@@ -24,6 +24,7 @@ import * as mythic from './views/mythic.js';
 import * as jobsView from './views/jobs.js';
 import * as track from './views/track.js';
 import * as npcsView from './views/npcs.js';
+import * as placesView from './views/places.js';
 import * as apoView from './views/apothecaria.js';
 import * as swView from './views/swordworld.js';
 import * as logView from './views/log.js';
@@ -44,6 +45,7 @@ const TABS = [
   { id: 'tables', icon: '📜', view: tables },
   { id: 'mythic', icon: '🌀', view: mythic },
   { id: 'npcs', icon: '👥', view: npcsView },
+  { id: 'places', icon: '📍', view: placesView }, // when the campaign uses place cards
   // Game tabs only appear when the campaign's Game matches (see view.visible).
   { id: 'apothecaria', icon: '🌿', view: apoView },
   { id: 'swordworld', icon: '⚔️', view: swView },
@@ -57,7 +59,7 @@ const TABS = [
  */
 const GROUPS = [
   { name: 'Play', icon: '📖', tabs: ['log', 'jobs'] },
-  { name: 'People', tabs: ['npcs'] },
+  { name: 'People', icon: '👥', tabs: ['npcs', 'places'] },
   { name: 'Game', tabs: ['apothecaria', 'swordworld'] },
   { name: 'Tools', icon: '🧰', tabs: ['dice', 'cards', 'tables', 'mythic', 'track'] },
 ];
