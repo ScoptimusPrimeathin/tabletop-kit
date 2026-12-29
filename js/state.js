@@ -55,6 +55,7 @@ const DEFAULT_SETTINGS = {
   jobTables: false,         // the lists of the job board, added when it is first switched on
   placeTables: false,       // the rumors for place cards
   placeMakerTables: false,  // the lists of the places generator
+  placePartTables: false,   // and those of "What's in here?"
   placeOff: [],             // its lines you switched off, as 'kind:line' (see placemaker.js)
   placeShort: true,         // it shows only the most important lines
   generalTables: false,     // the app's own tables were copied into Tables → General (see general.js)
