@@ -18,13 +18,14 @@ import { bookCard as expansionCard } from './apobooks.js';
 import { bagSwitch } from './swbag.js';
 import { setOn } from '../swbag.js';
 import { tacticsSwitch } from './swtactics.js';
-import { rareSwitch, rareChange, actions as rareActions } from './swrare.js';
+import { rareSwitch, rareChances, rareChange, actions as rareActions } from './swrare.js';
 import { setOn as setTactics } from '../swtactics.js';
 import { setBook } from '../swbooks.js';
 import { setBook as setExpansion } from '../apobooks.js';
 import { installGeneralTables } from '../general.js';
 import * as Jobs from '../jobs.js';
 import * as Places from '../places.js';
+import * as Foes from '../foes.js';
 
 export const title = 'Settings';
 
@@ -78,7 +79,7 @@ export function render() {
 }
 
 function menu() {
-  const using = [Jobs.on() && 'Job board', Places.on() && 'Places'].filter(Boolean).join(', ');
+  const using = [Jobs.on() && 'Job board', Places.on() && 'Places', Foes.on('moods') && 'Enemy personalities', Foes.on('rare') && 'Rare monsters'].filter(Boolean).join(', ');
   const theme = THEMES.find((t) => t.id === state.settings.theme)?.name || 'Follows the device';
   return `
   <section class="card">
@@ -108,6 +109,9 @@ function features() {
     <p class="muted small">These work with any game. Off only hides them; what you made stays. A new campaign starts with all of them off.</p>
     ${toggle('toggleJobs', Jobs.on(), 'Job board', 'Roll quests from a board and play them over a few sessions. It adds a Jobs tab next to Play.')}
     ${toggle('togglePlaces', Places.on(), 'Places', 'A card for each town or dungeon, with its people, rumors and scenes. It adds a Places tab next to NPCs.')}
+    ${toggle('toggleFoes', Foes.on('moods'), 'Enemy personalities', 'The app says what each enemy does, whom it goes for and whether it runs. It adds an Enemies tab next to Play.', 'data-which="moods"')}
+    ${toggle('toggleFoes', Foes.on('rare'), 'Rare and Legendary monsters', 'Now and then one enemy in a fight is special, with a title and a trait or two. It uses the Enemies tab too.', 'data-which="rare"')}
+    ${rareChances()}
     ${more}
   </section>`;
 }
@@ -227,6 +231,7 @@ export const actions = {
   toggleJobs: (el) => { Jobs.setOn(el.checked); installGeneralTables(); /* its lists */ },
   toggleJobsSw: (el) => { Jobs.setSw(el.checked); installGeneralTables(); },
   togglePlaces: (el) => { Places.setOn(el.checked); installGeneralTables(); /* its rumors */ },
+  toggleFoes: (el) => Foes.setOn(el.dataset.which, el.checked),
   toggleBook: (el) => setBook(el.dataset.book, el.checked),
   toggleExpansion: (el) => setExpansion(el.dataset.expansion, el.checked),
   testObsidian: () => {

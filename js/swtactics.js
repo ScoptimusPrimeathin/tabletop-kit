@@ -11,7 +11,8 @@
 // minds use tactics. Withdrawing is p. 139, being cornered p. 146. The
 // personalities and every percentage are a house rule.
 //
-//   Campaign : state.swPlay.tactics = true when switched on. In a fight:
+//   Campaign : state.swPlay.tactics = true when switched on; the general
+//              switch is in foes.js. In a fight:
 //     tokens[].mood   id of MOODS, the same for all sections of a monster
 //     tokens[].nerve  reasons to run it already rolled for
 //     tokens[].run    why it is running, once it is
@@ -31,36 +32,20 @@ import * as M from './swmonsters.js';
 import * as L from './swlibrary.js';
 import * as F from './swfight.js';
 import * as R from './swrare.js';
+import * as E from './foes.js';
+import { weighted } from './foes.js';
+import { MOODS, MOOD_ODDS as ODDS } from './data/foes.js';
 
-/**
- * aim: whom it goes for, if it is smart enough to choose.
- * does: how often, in percent. run: chance in percent for each reason;
- * below = the part of its HP under which `hp` counts. alone: only without friends.
- */
-export const MOODS = {
-  mindless: { name: 'Mindless', icon: '⚙️', aim: 'random', does: { attack: 80, skill: 20, guard: 0, back: 0 }, run: {}, what: 'Attacks whoever is there and never runs.' },
-  savage: { name: 'Savage', icon: '🐺', aim: 'grudge', does: { attack: 75, skill: 25, guard: 0, back: 0 }, run: { below: 0.25, hp: 50 }, what: 'Mostly attacks, and goes for whoever hurt it last. May run when badly hurt.' },
-  cowardly: { name: 'Cowardly', icon: '😨', aim: 'weakest', does: { attack: 55, skill: 25, guard: 0, back: 20 }, run: { below: 0.5, hp: 60, lead: 60, side: 60 }, what: 'Goes for whoever has the least HP, hangs back at times, and runs early.' },
-  cunning: { name: 'Cunning', icon: '🦊', aim: 'healer', does: { attack: 35, skill: 55, guard: 10, back: 0 }, run: { below: 0.25, hp: 40 }, what: 'Likes skills and spells, and goes for your healer first.' },
-  protective: { name: 'Protective', icon: '🛡️', aim: 'avenge', does: { attack: 45, skill: 25, guard: 30, back: 0 }, run: { below: 0.25, hp: 30, alone: true }, what: 'Covers and heals friends, and goes for whoever hurt them. Only runs when alone.' },
-  proud: { name: 'Proud', icon: '👑', aim: 'strongest', does: { attack: 55, skill: 45, guard: 0, back: 0 }, run: { below: 0.25, hp: 10 }, what: 'Goes for your highest-level character and hardly ever runs.' },
-  disciplined: { name: 'Disciplined', icon: '🎖️', aim: 'focus', does: { attack: 50, skill: 40, guard: 10, back: 0 }, run: { lead: 20 }, what: 'Goes for the same target as its allies. May run when its leader falls.' },
-};
-/** Who gets which, by the Intellect in the book: [personality, percent]. */
-const ODDS = {
-  none: [['mindless', 100]],
-  animal: [['savage', 80], ['cowardly', 20]],
-  low: [['savage', 45], ['cowardly', 40], ['protective', 15]],
-  average: [['disciplined', 30], ['cunning', 25], ['proud', 20], ['cowardly', 15], ['protective', 10]],
-  high: [['cunning', 45], ['proud', 30], ['disciplined', 25]],
-};
+export { MOODS };
 const AIMS = {
   random: 'picked at random', grudge: 'who hurt it last', weakest: 'who has the least HP', healer: 'your healer', avenge: 'who last hurt one of its friends',
   strongest: 'your highest-level character', focus: 'the same target as its allies', only: 'the only one it can reach',
 };
 
-export const on = () => !!SW.play().tactics;
+/** Its own switch, which only counts while the general one (foes.js) is on. */
+export const on = () => !!SW.play().tactics && E.on('moods');
 export function setOn(value) {
+  E.setOn('moods', value || E.on('moods')); // before the switch here, because that one decides an older campaign's
   if (value) SW.play().tactics = true; else delete SW.play().tactics;
   if (value && F.fight()) F.sideOf('foe').forEach(settle);
   save('swPlay'); emit();
@@ -73,11 +58,6 @@ export function mind(m) {
 }
 const smart = (m) => ['average', 'high'].includes(mind(m));
 
-function weighted(list) {
-  const all = list.reduce((n, [, w]) => n + w, 0);
-  let n = rollDie(Math.max(1, all));
-  return list.find(([, w]) => (n -= w) <= 0)?.[0] ?? list[0][0];
-}
 export const fixedMood = (id) => (MOODS[state.settings.swMoods?.[id]] ? state.settings.swMoods[id] : '');
 /** Always the same personality for this monster; '' = rolled each time. */
 export function setFixed(id, mood) {

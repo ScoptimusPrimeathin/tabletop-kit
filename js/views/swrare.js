@@ -10,14 +10,16 @@ import { signed } from '../swordworld.js';
 import * as B from '../swbuilder.js';
 import * as F from '../swfight.js';
 import * as R from '../swrare.js';
+import * as E from '../foes.js';
 
 const first = (g) => g.tokens[0].name.split(':')[0];
 const chance = (tier) => `<label>${R.TIERS[tier].icon} ${R.TIERS[tier].name}, %<input type="number" inputmode="numeric" min="0" max="100" data-rare-chance="${tier}" value="${R.chances()[tier]}"></label>`;
 
-/** The switch and its chances in Settings → Sword World, for the campaign you are in. */
+/** The switch in Settings → Sword World, for the campaign you are in. */
 export const rareSwitch = () => `<div id="sw-rare"><label class="toggle"><input type="checkbox" data-act="rareSwitch" ${R.on() ? 'checked' : ''}>
-    <span><b>Rare and Legendary monsters</b><br><span class="muted small">Now and then an enemy has more HP, better numbers, a trait or a borrowed skill, and gives more XP and loot. A house rule.</span></span></label>
-  ${R.on() ? `<p class="small">Chance in each fight:</p><div class="sw-fields">${chance('rare')}${chance('legendary')}</div>` : ''}</div>`;
+    <span><b>Rare and Legendary monsters</b><br><span class="muted small">Now and then an enemy has more HP, better numbers, a trait or a borrowed skill, and gives more XP and loot. A house rule.${E.on('rare') ? '' : ' Switches on Rare monsters under Features too.'}</span></span></label></div>`;
+/** How often, for any game. Under Features. */
+export const rareChances = () => (E.on('rare') ? `<p class="small">Chance in each fight:</p><div class="sw-fields">${chance('rare')}${chance('legendary')}</div>` : '');
 export const rareToggle = () => `<label class="toggle small"><input type="checkbox" data-act="rareSwitch" ${R.on() ? 'checked' : ''}> <span>Rare and Legendary enemies may appear <span class="muted">(this campaign, a house rule)</span></span></label>`;
 
 export const rareIcon = (t) => { const x = R.tierOf(t); return x ? `<span title="${x.name}">${x.icon}</span> ` : ''; };
@@ -70,7 +72,7 @@ function open(group) {
   });
 }
 
-export function rareChange(el) { if (el.dataset.rareChance) R.setChance(el.dataset.rareChance, +el.value); }
+export function rareChange(el) { if (el.dataset.rareChance) E.setChance(el.dataset.rareChance, +el.value); }
 
 export const actions = {
   rareSwitch: (el) => R.setOn(el.checked),
