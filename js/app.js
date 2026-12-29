@@ -41,7 +41,8 @@ import { closeSheet } from './ui.js';
 const TABS = [
   { id: 'log', icon: '📖', view: logView },
   { id: 'jobs', icon: '📌', view: jobsView }, // when the campaign uses the job board
-  { id: 'foes', icon: '👹', view: foesView }, // when the campaign uses personalities or Rare monsters
+  { id: 'fight', icon: '🛡️', view: swView.fightTab }, // the fight screen of the campaign's game, when it has one
+  { id: 'foes', icon: '👹', view: foesView }, // enemies without a game's rules, when switched on
   { id: 'dice', icon: '🎲', view: dice },
   { id: 'cards', icon: '🔮', view: cards },
   { id: 'tables', icon: '📜', view: tables },
@@ -60,7 +61,7 @@ const TABS = [
  * for every tab, under the group's name.
  */
 const GROUPS = [
-  { name: 'Play', icon: '📖', tabs: ['log', 'jobs', 'foes'] },
+  { name: 'Play', icon: '📖', tabs: ['log', 'jobs', 'fight', 'foes'] },
   { name: 'People', icon: '👥', tabs: ['npcs', 'places'] },
   { name: 'Game', tabs: ['apothecaria', 'swordworld'] },
   { name: 'Tools', icon: '🧰', tabs: ['dice', 'cards', 'tables', 'mythic', 'track'] },
@@ -76,6 +77,9 @@ const wide = window.matchMedia('(min-width: 900px)');
 // Drawing
 // ---------------------------------------------------------------
 function render() {
+  // Sword World's fight has a tab of its own. ui.swTab says which of the two you are on.
+  if (ui.tab === 'swordworld' && ui.swTab === 'fight') ui.tab = 'fight';
+  else if (ui.tab === 'fight' && ui.swTab !== 'fight') ui.tab = 'swordworld';
   // Switched off the game of this tab? Go to Play.
   if (!shownTabs().some((t) => t.id === ui.tab)) ui.tab = 'log';
   const tab = tabById(ui.tab);
@@ -180,6 +184,8 @@ document.addEventListener('click', (e) => {
   const tabBtn = e.target.closest('[data-tab]');
   if (tabBtn) {
     ui.tab = tabBtn.dataset.tab;
+    if (ui.tab === 'fight') ui.swTab = 'fight';
+    else if (ui.tab === 'swordworld' && ui.swTab === 'fight') ui.swTab = 'rolls';
     closeSheet();
     document.getElementById('main').scrollTop = 0;
     emit();

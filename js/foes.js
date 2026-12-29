@@ -6,7 +6,8 @@
 // asks for HP or other numbers: your own game's rules do the fighting.
 // No screen code here (see views/foes.js).
 //
-//   Campaign : state.foes = { moods, rare (the two switches), chance:
+//   Campaign : state.foes = { moods, rare (the two switches),
+//                screen (true = the Enemies tab shows; missing = off), chance:
 //                { rare, legendary } (percent for a whole fight, also for
 //                Sword World), list: [foe], rolled (the d100 of this fight) }
 //              null until first used, see general(). Fine-tuning adds `tune`, see tune.js
@@ -41,10 +42,15 @@ export const MAX = 12; // of one kind at a time
 const general = () => ({ moods: !!state.swPlay?.tactics, rare: !!state.swPlay?.rare?.on, chance: { rare: state.swPlay?.rare?.rare ?? 15, legendary: state.swPlay?.rare?.legendary ?? 3 } });
 export const data = () => (state.foes ??= { ...general(), list: [] });
 const store = () => { save('foes'); emit(); };
-/** which: 'moods' | 'rare' */
+/** which: 'moods' | 'rare' | 'screen' (the Enemies tab, useless without one of the others) */
 export const on = (which) => !!(state.foes || general())[which];
 export const any = () => on('moods') || on('rare');
-export function setOn(which, value) { data()[which] = !!value; store(); }
+export function setOn(which, value) {
+  const d = data();
+  d[which] = !!value;
+  if (!any()) { if (which === 'screen') d.moods = !!value; else d.screen = false; }
+  store();
+}
 export const chances = () => (state.foes || general()).chance;
 /** Both together never go over 100. */
 export function setChance(tier, n) {

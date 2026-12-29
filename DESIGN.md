@@ -83,7 +83,7 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/data/jobs.js` | What the board rolls from, original to this app |
 | `js/places.js`, `js/views/places.js` | Place cards: people, rumors, the scenes played there, and which card a scene belongs to |
 | `js/data/places.js` | Rumors to roll, original to this app |
-| `js/foes.js`, `js/views/foes.js` | Enemies tab for any game: what they do, whether they run, Rare and Legendary ones. Holds the general switches |
+| `js/foes.js`, `js/views/foes.js` | Enemies tab (off by default) for games without a fight screen: what they do, whether they run, Rare and Legendary ones. Holds the general switches |
 | `js/tune.js`, `js/views/tune.js` | Fine-tuning: your changes to personalities, traits and numbers, your own ones, and the closed parts in Settings |
 | `js/data/foes.js` | Personalities, titles and traits, for that tab and for Sword World |
 | `js/voices.js` | Who speaks, what kind of line it is, colors and emojis |
@@ -131,7 +131,7 @@ Every piece of data is either **global** or **per-campaign**. A new feature MUST
 | Per-campaign travel | Daemon's Line: day, place, Lords, supplies, quests, ★, debts, relics (`swPlay.line`), Fatigue on each character (`tired`, `awake`) | in `c:<id>` |
 | Per-campaign fairies | Sword World: a Fairy Tamer's types of the day (`build.fairy` on the character) | in `c:<id>` |
 | Per-campaign party bag | Sword World: shared things and purse, and its switch (`swPlay.bag`) | in `c:<id>` |
-| Per-campaign enemies, any game | The two general switches, the chances for Rare and Legendary, the enemies on the Enemies tab (`foes`) | in `c:<id>` |
+| Per-campaign enemies, any game | The general switches, the chances for Rare and Legendary, the enemies on the Enemies tab (`foes`) | in `c:<id>` |
 | Fine-tuning | Changed numbers: `foes.tune`, `jobs.tune`. Personalities and traits you made are global: `settings.ownMoods`, `settings.ownTraits` | in `c:<id>` |
 | Per-campaign enemies | Sword World: whether enemies act by personality (`swPlay.tactics`), and in the fight what each one is like. A personality fixed for a monster is global (`settings.swMoods`). Whether Rare and Legendary enemies appear (`swPlay.rare`) | in `c:<id>` |
 | Per-campaign vault | `campaign.vault` = { name, npcFolder, factionFolder, logMode, logNote, overviewNote, pinned, recent } | in `campaigns` |
@@ -1011,6 +1011,13 @@ The last of three. Under a feature that is on, a closed **Fine-tune** part holds
 - **Deleting** one of your own only marks it `gone`, because a fight in any campaign may still use it. A campaign file doesn't carry your own ones: on a device without them, such an enemy counts as Savage and the trait shows as "?". Backups have everything.
 - **Job board:** the numbers are in `JOB_NUMBERS`. A Shallow Abyss notice is now 33% instead of 1 in 3.
 - **A new feature** with numbers worth changing gets its own closed part here, not more switches.
+
+## v0.8.62 — Fight tab
+Scott didn't like the general enemy screen and wanted the current game's fight screen in its place.
+- **Fight tab** (group Play) is the fight screen of the campaign's game: the fight that is going on, or a button to set one up. Only Sword World has one. A later game with a fight screen should use the same tab.
+- It is `fightTab` in `js/views/swordworld.js` and shares its actions. `ui.swTab === 'fight'` still means "on the fight screen"; `render()` in `js/app.js` moves `ui.tab` between `swordworld` and `fight` to match, so the buttons that lead to a fight need not know about the tab.
+- **Enemies tab:** off everywhere until switched on in Features, also where 0.8.60 showed it. Its enemies stay saved. **Data (per campaign):** `foes.screen`, missing = off. It needs one of the two general switches: switching it on alone brings personalities, and it goes off with the last of them.
+- **Settings** warns when personalities or Rare monsters are on in general but off for Sword World, because its fights then don't show them.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

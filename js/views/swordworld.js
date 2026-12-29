@@ -54,8 +54,8 @@ const TABS = [['rolls', '⚔️ Rolls'], ['sheet', '📜 Characters'], ['quest',
 export function render() {
   const tabs = TABS.filter(([id]) => id !== 'quest' || questView.available());
   const tab = ui.swTab === 'quest' && tabs.length < TABS.length ? 'rolls' : ui.swTab || 'rolls'; // the quest book was switched off
-  return `<div class="segmented ${tabs.length > 4 ? 'five' : ''}">${tabs.map(([id, label]) => `<button class="${id === tab || (id === 'rolls' && tab === 'fight') || (id === 'sheet' && tab === 'bag') ? 'on' : ''}" data-act="swTab" data-id="${id}"><span class="ico">${label.split(' ')[0]} </span>${label.split(' ')[1]}</button>`).join('')}</div>
-  ${tab === 'monsters' ? (ui.monId ? '' : extraView.treasureCard()) + monView.render() : tab === 'library' ? libView.render() : tab === 'quest' ? questView.render() : tab === 'sheet' ? buildView.render() : tab === 'bag' ? bagView.render() : tab === 'fight' ? fightView.render() : renderRolls()}`;
+  return `<div class="segmented ${tabs.length > 4 ? 'five' : ''}">${tabs.map(([id, label]) => `<button class="${id === tab || (id === 'sheet' && tab === 'bag') ? 'on' : ''}" data-act="swTab" data-id="${id}"><span class="ico">${label.split(' ')[0]} </span>${label.split(' ')[1]}</button>`).join('')}</div>
+  ${tab === 'monsters' ? (ui.monId ? '' : extraView.treasureCard()) + monView.render() : tab === 'library' ? libView.render() : tab === 'quest' ? questView.render() : tab === 'sheet' ? buildView.render() : tab === 'bag' ? bagView.render() : renderRolls()}`;
 }
 
 /** Fields that react as soon as they change (called by app.js). */
@@ -312,3 +312,6 @@ function openRow(power) {
     catch (e) { return e.message; }
   });
 }
+
+/** The Fight tab, next to Play (v0.8.62). app.js sends ui.swTab 'fight' there. */
+export const fightTab = { title: 'Fight', visible, render: fightView.render, actions, onChange };
