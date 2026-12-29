@@ -165,22 +165,27 @@ const lineText = (l) => [l.xp && `${signed(l.xp)} XP`, l.g && `${l.g > 0 ? '+' :
 
 const field = (id, label, value = '', type = 'number') => `<label>${label}<input type="${type}" ${type === 'number' ? 'inputmode="numeric" placeholder="0"' : ''} id="swp-${id}" value="${esc(value)}"></label>`;
 
-/** `from` fills in what the app already knows, for example from a quest. */
-export function openSession(from = {}) {
-  const c = SW.pc();
+/**
+ * The rewards of one character for a session, used by End of session and by
+ * Wrap up. `from` fills in what the app already knows, for example from a quest.
+ * { html, start(el), read(), apply() }. apply() returns what was added in
+ * words, or '' when something doesn't fit.
+ */
+export function rewardForm(c, from = {}) {
   const kept = B.earned(c.build, 'shards');
   const won = c.won || { levels: 0, shards: 0 }; // from the fight screen (swfight.js)
-  const el = sheet('End of session', `
+  const goal = (id, label) => `<option value="${id}" ${from.goal === id ? 'selected' : ''}>${label}</option>`;
+  const html = `<div class="reward-form">
     ${field('what', 'Name', from.what || `Session ${(c.build.ledger || []).filter((l) => l.session).length + 1}`, 'text')}
-    <label>Goal of the session<select id="swp-goal"><option value="met">Reached (1,000 XP)</option><option value="missed" ${from.goal === 'missed' ? 'selected' : ''}>Not reached (500 XP)</option><option value="none">No goal XP</option></select></label>
-    <div class="sw-fields">${field('levels', 'Defeated monsters: levels added up', (from.levels || 0) + won.levels || '')}${field('xp', 'Other XP', from.xp || '')}${field('g', 'Money earned (G)', from.g || '')}${field('rep', 'Other reputation')}</div>
+    <label>Goal of the session<select id="swp-goal">${goal('met', 'Reached (1,000 XP)')}${goal('missed', 'Not reached (500 XP)')}${goal('none', 'No goal XP')}</select></label>
+    <div class="sw-fields">${field('levels', 'Defeated monsters: levels added up', (from.levels || 0) + won.levels || '')}${field('xp', 'Other XP', from.xp || '')}${field('g', 'Money earned (G)', from.g || '')}${field('rep', 'Other reputation', from.rep || '')}</div>
     ${won.levels ? `<p class="muted small">${won.levels} of the levels come from your fights since the last session.</p>` : ''}
     <h4>Sword Shards</h4>
     <div class="sw-fields">${field('shards', 'Found', (from.shards || 0) + won.shards || '')}${field('sell', `Sell for ${P.SHARD_PRICE}G each`)}${field('donate', 'Donate for 1d reputation each')}</div>
     <p class="muted small">${kept ? `You kept ${kept} from before. ` : ''}Shards you don't hand in are kept.</p>
-    <label class="toggle"><input type="checkbox" id="swp-growth" checked> One ability growth</label>
-    <p><b id="swp-sum"></b></p>
-    <button class="primary wide" data-ok>Add to ${esc(c.name)}</button>`);
+    <label class="toggle"><input type="checkbox" id="swp-growth" ${from.growth === false ? '' : 'checked'}> One ability growth</label>
+    <p><b id="swp-sum"></b></p></div>`;
+  let el = null;
   const v = (id) => el.querySelector(`#swp-${id}`).value;
   const read = () => ({ ...Object.fromEntries(['what', 'goal', 'levels', 'xp', 'g', 'rep', 'shards', 'sell', 'donate'].map((k) => [k, v(k)])), growth: el.querySelector('#swp-growth').checked });
   const sum = () => {
@@ -188,16 +193,29 @@ export function openSession(from = {}) {
     const total = P.GOAL_XP[o.goal] + Math.max(0, num(o.levels)) * P.XP_PER_MONSTER_LEVEL + (c.fails || 0) * SW.XP_PER_FAIL + num(o.xp);
     el.querySelector('#swp-sum').textContent = `Total: ${N(total)} XP${c.fails ? ` (with ${c.fails * SW.XP_PER_FAIL} from ${c.fails} automatic failure${c.fails > 1 ? 's' : ''})` : ''}`;
   };
-  sum();
-  el.addEventListener('input', sum);
-  el.querySelector('[data-ok]').addEventListener('click', () => {
+  const start = (box) => { el = box.querySelector('.reward-form'); sum(); el.addEventListener('input', sum); };
+  const apply = () => {
     let r;
-    try { r = P.endSession(c, read()); } catch (e) { toast(e.message); return; }
+    try { r = P.endSession(c, read()); } catch (e) { toast(e.message); return ''; }
     addLog('track', `${c.name}: ${r.line.what} done, ${lineText(r.line)}`, r.dice.length ? `Sword Shards donated: ${r.dice.join(' + ')} reputation` : '');
-    closeSheet();
-    from.done?.(c);
     toast(r.dice.length ? `Shards: ${r.dice.join(' + ')} reputation` : `${N(r.line.xp || 0)} XP added`);
     done(c);
+    return lineText(r.line);
+  };
+  return { html, start, read, apply };
+}
+
+/** One character on their own, from the sheet, a quest or a job. */
+export function openSession(from = {}) {
+  const c = SW.pc();
+  const form = rewardForm(c, from);
+  const el = sheet('End of session', `${form.html}<button class="primary wide" data-ok>Add to ${esc(c.name)}</button>`);
+  form.start(el);
+  el.querySelector('[data-ok]').addEventListener('click', () => {
+    if (!form.apply()) return;
+    closeSheet();
+    from.done?.(c);
+    emit();
   });
 }
 

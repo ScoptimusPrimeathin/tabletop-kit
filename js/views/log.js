@@ -22,6 +22,7 @@ import { obsidianOn } from '../obsidian.js';
 import { esc, richText, copy, time, date, toast, sheet, closeSheet, askText, askConfirm } from '../ui.js';
 import { openSendPicker } from './send.js';
 import { backupNow, lastBackupText } from './settings.js';
+import { openWrapUp } from './wrapup.js';
 import { openStartScene, openSceneSheet, openLineSheet, openSymbols } from './scenes.js';
 import { drawLine, fightLine, openLooks } from './looks.js';
 import { renderStars, renderRead, openStorySoFar, hasStory, actions as recallActions } from './recall.js';
@@ -68,7 +69,7 @@ export function render() {
   <div class="log-tools">
     <button data-act="logList">‹ Sessions</button>
     <button data-act="read">👓 Read</button>
-    <button data-act="newSession">＋ Session</button>
+    <button data-act="wrapUp">🏁 Wrap up</button>
     <button data-act="logMenu" aria-label="More">⋯</button>
   </div>
   ${obsidianOn() ? `<div class="log-tools"><button data-act="sendSessionTo">↗ Session to…</button>
@@ -238,6 +239,7 @@ function openMenu() {
     <button class="wide" data-do="pick" ${count ? '' : 'disabled'}>☑ Select ${list ? 'sessions' : 'lines'} to delete</button>
     ${s ? '<button class="wide" data-do="rename">✎ Rename this session</button>' : ''}
     ${s ? '<button class="wide" data-do="copy">⧉ Copy this session</button>' : ''}
+    ${old || list ? '' : '<button class="wide" data-do="new">＋ New session, without wrapping up</button>'}
     <button class="wide" data-do="stars">★ Starred lines</button>
     ${hasStory() ? '<button class="wide" data-do="story">📖 Story so far</button>' : ''}
     <button class="wide" data-do="looks">🎨 Colors and emojis</button>
@@ -253,6 +255,7 @@ function openMenu() {
     if (act === 'pick') { ui.logPick = new Set(); emit(); }
     if (act === 'rename') rename(s.id);
     if (act === 'copy') actions.copySession();
+    if (act === 'new') openNewSession();
     if (act === 'stars') go(act);
     if (act === 'story') openStorySoFar();
     if (act === 'looks') openLooks();
@@ -348,6 +351,7 @@ export const actions = {
     if (!n) toast('Nothing new to send');
   },
   newSession: () => openNewSession(),
+  wrapUp: () => openWrapUp(),
   newScene: () => openStartScene(),
   editScene: (el) => openSceneSheet(el.dataset.id, !!el.dataset.end),
   fightOpen: (el) => { const open = (ui.logFights ??= new Set()); if (!open.delete(el.dataset.id)) open.add(el.dataset.id); emit(); },

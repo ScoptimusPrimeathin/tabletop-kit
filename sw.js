@@ -12,7 +12,7 @@
 // (Your saved data is in IndexedDB, not this cache, so it's safe.)
 // =============================================================
 
-const VERSION = 'tk-v0.8.53';
+const VERSION = 'tk-v0.8.54';
 
 const FILES = [
   './',
@@ -133,6 +133,7 @@ const FILES = [
   './js/views/jobs.js',
   './js/views/jobsw.js',
   './js/views/log.js',
+  './js/views/wrapup.js',
   './js/views/settings.js',
   './js/views/campaigns.js',
   './icons/icon-180.png',
