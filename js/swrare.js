@@ -27,6 +27,8 @@ import * as M from './swmonsters.js';
 import * as Q from './swquest.js';
 import * as F from './swfight.js';
 import * as E from './foes.js';
+import * as TU from './tune.js';
+import { moodOf } from './swtactics.js';
 import { EPITHETS } from './data/foes.js';
 
 export const TIERS = {
@@ -48,6 +50,10 @@ export const TRAITS = {
   stubborn: { name: 'Stubborn', text: 'The first time it would drop to 0 HP, it stays at 1.' },
 };
 
+/** One of them with your own numbers, and one trait: a built-in one or yours. */
+export const tier = (id) => ({ ...TIERS[id], ...TU.tierMods(id) });
+export const trait = (id) => TRAITS[id] || TU.ownTrait(id, true) || { name: '?', text: '' };
+
 // ---------- the switch ----------
 /** Its own switch, which only counts while the general one (foes.js) is on. The chances are kept there. */
 export const on = () => !!SW.play().rare?.on && E.on('rare');
@@ -61,7 +67,7 @@ export function setOn(value) {
 // ---------- who is one ----------
 const groupOf = (t) => F.fight().tokens.filter((x) => x.group === t.group);
 const tokensOf = (group) => F.sideOf('foe').filter((x) => x.group === group);
-export const tierOf = (t) => (t?.rare ? TIERS[t.rare.tier] : null);
+export const tierOf = (t) => (t?.rare ? tier(t.rare.tier) : null);
 const has = (t, id) => !!t.rare?.traits.includes(id);
 /** The section that carries what the monster has only once: the main one, or else the first. */
 const holder = (t) => { const all = groupOf(t); return (all.find((x) => x.main) || all[0]) === t; };
@@ -97,7 +103,7 @@ export function make(group, tier) {
     const had = sumShards(group);
     const count = Math.max(had, shardsFor(m, tier));
     const skills = tier === 'legendary' ? borrowable(m) : [];
-    const traits = shuffle(Object.keys(TRAITS).filter((id) => id !== 'commanding' || F.groups().length > 1)).slice(0, TIERS[tier].traits + (tier === 'legendary' && !skills.length ? 1 : 0));
+    const traits = shuffle(TU.traitsOn().filter((id) => id !== 'commanding' || F.groups().length > 1)).slice(0, TIERS[tier].traits + (tier === 'legendary' && !skills.length ? 1 : 0));
     const rare = { tier, title: tier === 'rare' ? pick(EPITHETS) : randomName().split(' ')[0], traits, skill: skills.length ? pick(skills) : null, had, gave: count - had };
     all.forEach((t) => { t.rare = structuredClone(rare); });
     F.setShards(group, count);
@@ -107,8 +113,8 @@ export function make(group, tier) {
 /** Choose a trait, or another borrowed skill: -1 = roll it. */
 export function setTrait(group, i, id) {
   const all = tokensOf(group); const { traits } = all[0].rare;
-  const free = Object.keys(TRAITS).filter((x) => !traits.includes(x));
-  const to = id || pick(free);
+  const free = TU.traitsOn().filter((x) => !traits.includes(x));
+  const to = id || (free.length ? pick(free) : traits[i]);
   if (!traits.includes(to)) all.forEach((t) => { t.rare.traits[i] = to; });
   save('swPlay'); emit();
 }
@@ -141,7 +147,7 @@ export function atStart() {
 /** Name of one: "Goblin the Scarred", "Vorga the Goblin". */
 export const nameOf = (t, name) => (!t.rare ? '' : t.rare.tier === 'rare' ? `${name} ${t.rare.title}` : `${t.rare.title} the ${name}`);
 /** A line for the log at the start. */
-export const lines = () => F.groups().filter((g) => g.tokens[0].rare).map((g) => { const r = g.tokens[0].rare; const head = `${g.tokens[0].name.split(':')[0]} is ${TIERS[r.tier].name}`; return !F.statsShown(F.monOf(g.tokens[0])) ? head : `${head}: ${[...r.traits.map((id) => TRAITS[id].name), r.skill && `${r.skill.name} (borrowed)`].filter(Boolean).join(', ')}`; });
+export const lines = () => F.groups().filter((g) => g.tokens[0].rare).map((g) => { const r = g.tokens[0].rare; const head = `${g.tokens[0].name.split(':')[0]} is ${TIERS[r.tier].name}`; return !F.statsShown(F.monOf(g.tokens[0])) ? head : `${head}: ${[...r.traits.map((id) => trait(id).name), r.skill && `${r.skill.name} (borrowed)`].filter(Boolean).join(', ')}`; });
 
 // ---------------------------------------------------------------
 // In the fight. Parts are [name, number], for the sums behind a result.
@@ -149,14 +155,16 @@ export const lines = () => F.groups().filter((g) => g.tokens[0].rare).map((g) =>
 const below = (t) => t.maxHp && t.hp < t.maxHp / 2;
 const leader = (t) => F.alive('foe').find((x) => x.group !== t.group && has(x, 'commanding'));
 /** Accuracy against Evasion. normal: its normal attack. */
+/** What its personality and your own traits add: [[name, number]]. k: a key of STATS in tune.js. */
+const extra = (t, k) => (t.pc ? [] : [moodOf(t), ...(t.rare?.traits || []).map((id) => TU.ownTrait(id))].filter((x) => x?.sw[k]).map((x) => [x.name, x.sw[k]]));
 export function accParts(t, normal) {
   if (t.pc) return [];
-  const tier = tierOf(t);
-  return [...(tier ? [[tier.name, tier.acc]] : []), ...(normal && has(t, 'swift') ? [['Swift', -2]] : []), ...(leader(t) ? [['Commanding ally', 1]] : [])];
+  const x = tierOf(t);
+  return [...(x?.acc ? [[x.name, x.acc]] : []), ...(normal && has(t, 'swift') ? [['Swift', -2]] : []), ...(leader(t) ? [['Commanding ally', 1]] : []), ...extra(t, 'acc')];
 }
-export function dmgParts(t) { const tier = tierOf(t); return tier ? [[tier.name, tier.dmg], ...(has(t, 'frenzied') && below(t) ? [['Frenzied', 2]] : [])] : []; }
-export function evaParts(t) { const tier = tierOf(t); return tier ? [...(tier.eva ? [[tier.name, tier.eva]] : []), ...(has(t, 'nimble') ? [['Nimble', 1]] : [])] : []; }
-export const defPlus = (t) => (has(t, 'thick') ? 2 : 0);
+export function dmgParts(t) { const x = tierOf(t); return [...(x?.dmg ? [[x.name, x.dmg]] : []), ...(has(t, 'frenzied') && below(t) ? [['Frenzied', 2]] : []), ...extra(t, 'dmg')]; }
+export function evaParts(t) { const x = tierOf(t); return [...(x?.eva ? [[x.name, x.eva]] : []), ...(has(t, 'nimble') ? [['Nimble', 1]] : []), ...extra(t, 'eva')]; }
+export const defPlus = (t) => (has(t, 'thick') ? 2 : 0) + extra(t, 'def').reduce((n, [, x]) => n + x, 0);
 export const magicLess = (t) => (has(t, 'warded') ? 3 : 0);
 export const burns = (t) => has(t, 'burning');
 export const drinks = (t) => has(t, 'bloodthirsty');

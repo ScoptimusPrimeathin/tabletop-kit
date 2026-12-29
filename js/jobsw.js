@@ -24,6 +24,7 @@
 import { state, save } from './state.js';
 import { pick, rollDie, shuffle } from './rng.js';
 import { gameOn } from './games.js';
+import { jobChance } from './tune.js';
 import * as B from './swbuilder.js';
 import * as M from './swmonsters.js';
 import * as Q from './swquest.js';
@@ -141,12 +142,12 @@ export function extraNotices(make) {
   const out = [];
   const taken = state.jobs?.reqs || [];
   const list = raxia() ? Q.data().requests.filter((r) => Q.fits(r, Q.partyLevel()) && !taken.includes(r.id)) : [];
-  if (list.length && rollDie(2) === 1) {
+  if (list.length && jobChance('raxia')) {
     const r = pick(list);
     const who = personById(r.client)?.name || r.client;
     out.push({ ...make(), title: r.title, client: { npc: '', name: who, role: '' }, why: '', where: '', place: '', offer: '', catch: '', sw: { req: r.id } });
   }
-  if (abyss() && rollDie(3) === 1) {
+  if (abyss() && jobChance('shallow')) {
     out.push({ ...make(), title: 'Close a Shallow Abyss before it spreads', why: 'It opened a few days ago, and nobody who went in has come back.', where: 'Where the ground split open', place: '', offer: 'What the guild pays for closing one', catch: '', sw: { shallow: true } });
   }
   return out;

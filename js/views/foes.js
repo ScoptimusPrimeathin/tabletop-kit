@@ -4,7 +4,7 @@
 
 import { ui, emit } from '../state.js';
 import * as E from '../foes.js';
-import { MOODS, PLAIN_TRAITS } from '../data/foes.js';
+import * as T from '../tune.js';
 import { esc, sheet, closeSheet, toast } from '../ui.js';
 
 export const title = 'Enemies';
@@ -39,11 +39,11 @@ function special(up) {
 }
 
 function card(f) {
-  const mood = E.on('moods') && MOODS[f.mood], tier = E.TIERS[f.tier], s = f.say;
+  const mood = E.on('moods') && T.moodOf(f.mood), tier = E.TIERS[f.tier], s = f.say;
   return `<section class="card foe ${f.tier ? `sf-rare ${f.tier}` : ''}">
     <div class="row spread"><h3>${tier ? `<span title="${tier.name}">${tier.icon}</span> ` : ''}${esc(E.fullName(f))}</h3><button class="icon-btn" data-act="foeEdit" ${id(f)} aria-label="Change ${esc(f.name)}">✎</button></div>
-    ${mood ? `<p class="small"><b>${mood.icon} ${mood.name}.</b> <span class="muted">${E.whatOf(mood)}</span></p>` : ''}
-    ${tier ? `<p class="small"><b>${tier.name}.</b> ${tier.text}</p>${f.traits.map((t) => `<p class="small"><b>${PLAIN_TRAITS[t].name}:</b> ${PLAIN_TRAITS[t].text}</p>`).join('')}` : ''}
+    ${mood ? `<p class="small"><b>${esc(mood.icon)} ${esc(mood.name)}.</b> <span class="muted">${esc(T.describe(mood))}</span></p>` : ''}
+    ${tier ? `<p class="small"><b>${tier.name}.</b> ${tier.text}</p>${f.traits.map((t) => `<p class="small"><b>${esc(T.trait(t).name)}:</b> ${esc(T.trait(t).text)}</p>`).join('')}` : ''}
     ${mood && s ? `<div class="st-plan"><p><b>${esc(f.name)} ${esc(s.text)}</b><br><span class="small">${esc(s.why[0].toUpperCase() + s.why.slice(1))}</span></p>
       <button class="wide" data-act="foeKeep" ${id(f)} ${s.kept ? 'disabled' : ''}>${s.kept ? '✓ In the journal' : 'Write it down'}</button></div>` : ''}
     ${mood ? `<button class="primary wide" data-act="foeAct" ${id(f)}>🎲 What does it do?</button>` : ''}
@@ -63,10 +63,10 @@ function openEdit(f) {
   const body = el.querySelector('.sheet-body');
   const draw = () => {
     body.innerHTML = `<label>Name<input type="text" data-f="name" value="${esc(f.name)}"></label>
-      ${E.on('moods') ? `<label>Personality<select data-f="mood">${Object.entries(MOODS).map(([k, m]) => `<option value="${k}" ${k === f.mood ? 'selected' : ''}>${m.icon} ${m.name}</option>`).join('')}</select></label><p class="muted small">${E.whatOf(MOODS[f.mood])}</p>
+      ${E.on('moods') ? `<label>Personality<select data-f="mood">${T.moodChoices(f.mood).map((m) => `<option value="${esc(m.id)}" ${m.id === f.mood ? 'selected' : ''}>${esc(m.icon)} ${esc(m.name)}</option>`).join('')}</select></label><p class="muted small">${esc(T.describe(T.moodOf(f.mood)))}</p>
         <button class="chip" data-roll="mood">🎲 Roll another</button>` : ''}
       ${E.on('rare') || f.tier ? `<h4>Rare or Legendary?</h4><div class="segmented">${[['', 'Normal'], ['rare', '⭐ Rare'], ['legendary', '🌟 Legendary']].map(([k, l]) => `<button class="${f.tier === k ? 'on' : ''}" data-tier="${k}" aria-pressed="${f.tier === k}">${l}</button>`).join('')}</div>
-        ${f.traits.map((t, i) => `<div class="row"><label class="grow">Trait<select data-trait="${i}">${Object.entries(PLAIN_TRAITS).map(([k, x]) => `<option value="${k}" ${k === t ? 'selected' : ''} ${k !== t && f.traits.includes(k) ? 'disabled' : ''}>${x.name}</option>`).join('')}</select></label><button class="icon-btn" data-roll="${i}" aria-label="Roll another trait">🎲</button></div><p class="muted small">${PLAIN_TRAITS[t].text}</p>`).join('')}
+        ${f.traits.map((t, i) => `<div class="row"><label class="grow">Trait<select data-trait="${i}">${[...new Set([t, ...T.traitsOn()])].map((k) => `<option value="${esc(k)}" ${k === t ? 'selected' : ''} ${k !== t && f.traits.includes(k) ? 'disabled' : ''}>${esc(T.trait(k).name)}</option>`).join('')}</select></label><button class="icon-btn" data-roll="${i}" aria-label="Roll another trait">🎲</button></div><p class="muted small">${esc(T.trait(t).text)}</p>`).join('')}
         ${f.tier ? `<label>${f.tier === 'rare' ? 'Title' : 'Its own name'}<input type="text" data-f="title" value="${esc(f.title)}"></label>` : ''}` : ''}
       <div class="row spread"><button class="danger" data-gone>Remove</button><button class="primary" data-close>Done</button></div>`;
   };
@@ -81,7 +81,7 @@ function openEdit(f) {
     const b = e.target.closest('button');
     if (!b || b.hasAttribute('data-close')) return;
     if (b.hasAttribute('data-gone')) { closeSheet(); E.remove(f.id); return; }
-    if (b.dataset.roll === 'mood') E.update(f.id, { mood: E.rollMood(f.mind), say: null });
+    if (b.dataset.roll === 'mood') E.update(f.id, { mood: T.rollMood(f.mind), say: null });
     else if (b.dataset.roll) E.setTrait(f.id, +b.dataset.roll);
     if (b.dataset.tier != null && b.dataset.tier !== f.tier) E.make(f.id, b.dataset.tier);
     draw();

@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.60 (Enemies for any game)
+**Version:** 0.8.61 (Fine-tuning)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -84,6 +84,7 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/places.js`, `js/views/places.js` | Place cards: people, rumors, the scenes played there, and which card a scene belongs to |
 | `js/data/places.js` | Rumors to roll, original to this app |
 | `js/foes.js`, `js/views/foes.js` | Enemies tab for any game: what they do, whether they run, Rare and Legendary ones. Holds the general switches |
+| `js/tune.js`, `js/views/tune.js` | Fine-tuning: your changes to personalities, traits and numbers, your own ones, and the closed parts in Settings |
 | `js/data/foes.js` | Personalities, titles and traits, for that tab and for Sword World |
 | `js/voices.js` | Who speaks, what kind of line it is, colors and emojis |
 | `js/views/wrapup.js` | 🏁 Wrap up: rewards for each character, backup, next session |
@@ -131,6 +132,7 @@ Every piece of data is either **global** or **per-campaign**. A new feature MUST
 | Per-campaign fairies | Sword World: a Fairy Tamer's types of the day (`build.fairy` on the character) | in `c:<id>` |
 | Per-campaign party bag | Sword World: shared things and purse, and its switch (`swPlay.bag`) | in `c:<id>` |
 | Per-campaign enemies, any game | The two general switches, the chances for Rare and Legendary, the enemies on the Enemies tab (`foes`) | in `c:<id>` |
+| Fine-tuning | Changed numbers: `foes.tune`, `jobs.tune`. Personalities and traits you made are global: `settings.ownMoods`, `settings.ownTraits` | in `c:<id>` |
 | Per-campaign enemies | Sword World: whether enemies act by personality (`swPlay.tactics`), and in the fight what each one is like. A personality fixed for a monster is global (`settings.swMoods`). Whether Rare and Legendary enemies appear (`swPlay.rare`) | in `c:<id>` |
 | Per-campaign vault | `campaign.vault` = { name, npcFolder, factionFolder, logMode, logNote, overviewNote, pinned, recent } | in `campaigns` |
 
@@ -998,6 +1000,17 @@ The second of three. Personalities and Rare monsters now work without Sword Worl
 - **Does it run?** You say what happened, the app rolls against the same percentages as in Sword World. Legendary ones never run, nor does anyone while a Commanding one stands. You may ask again.
 - **Rare or Legendary:** one d100 for a fight, with the first action or the button. A Legendary one has two traits, because it can't borrow a skill. `PLAIN_TRAITS` has the same ids as `TRAITS` in `js/swrare.js`; keep them in step.
 - **The journal** only gets what you write down (kind `fight`).
+
+## v0.8.61 — Fine-tuning
+The last of three. Under a feature that is on, a closed **Fine-tune** part holds the numbers behind it. Never opened, everything works as before.
+- **Data (per campaign):** `foes.tune` and `jobs.tune`, only what differs from the built-in numbers. **Data (shared):** `settings.ownMoods` and `settings.ownTraits`. Shapes at the top of `js/tune.js`.
+- **Always ask `js/tune.js`** for a personality or trait (`moodOf`, `trait`, `traitsOn`, `rollMood`), and `R.tier()` for the Rare and Legendary numbers. `MOODS`, `PLAIN_TRAITS`, `TRAITS` and `TIERS` are only the built-in values.
+- **Personalities:** changing a built-in one counts in this campaign, your own are the same everywhere. Percentages are weights, so they needn't add up to 100. Once the numbers of a built-in one change, its description is made from them.
+  In Sword World one can also change Accuracy, Evasion, damage and Defense; all start at 0. Accuracy and damage count only for what is rolled against Evasion, as with Rare enemies.
+- **Traits of your own** are words, plus the same four numbers in Sword World.
+- **Deleting** one of your own only marks it `gone`, because a fight in any campaign may still use it. A campaign file doesn't carry your own ones: on a device without them, such an enemy counts as Savage and the trait shows as "?". Backups have everything.
+- **Job board:** the numbers are in `JOB_NUMBERS`. A Shallow Abyss notice is now 33% instead of 1 in 3.
+- **A new feature** with numbers worth changing gets its own closed part here, not more switches.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

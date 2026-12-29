@@ -481,7 +481,7 @@ function ending() {
   return `<section class="card"><h3>${{ won: '🏆 You won', lost: 'You lost', fled: 'You got away', other: 'The fight is over' }[o.how]} after ${plural(o.rounds, 'round')}</h3>
     ${o.left.map((x) => `<p class="small">${esc(x)}</p>`).join('')}
     <p><b>${o.xp} XP</b> for each character${o.shards ? ` and <b>${plural(o.shards, 'Sword Shard')}</b>` : ''}</p>
-    ${(o.rare || []).map((x) => `<p>${R.TIERS[x.tier].icon} <b>${esc(x.name)}</b> was ${R.TIERS[x.tier].name}: ${R.TIERS[x.tier].xp} times the XP, and better loot${o.how === 'won' ? '' : ' if you had won'}.</p>`).join('')}
+    ${(o.rare || []).map((x) => `<p>${R.tier(x.tier).icon} <b>${esc(x.name)}</b> was ${R.tier(x.tier).name}: ${R.tier(x.tier).xp} times the XP, and better loot${o.how === 'won' ? '' : ' if you had won'}.</p>`).join('')}
     <p class="muted small">${f.quest && o.top ? 'The quest already counts these monsters at their normal XP. The rest, for the special ones, waits in End of session. Tap "We won" there.' : f.quest ? 'The quest already counts these monsters. Tap "We won" there.' : 'Monster levels and shards wait for you in End of session, on the character\'s sheet.'}</p>
 </section>
   ${o.driven ? `<section class="card"><p>🏃 Driven off: <b>${esc(o.driven.join(', '))}</b>. The XP is counted, there is no loot from ${o.driven.length === 1 ? 'it' : 'them'}.</p></section>` : ''}${o.star ? `<section class="card"><p><b>${o.star}★</b> when you go back to Travel.</p></section>` : ''}${fateButton(F.fates().length, 'sfFate')}${o.how === 'won' ? lootCard({ always: true }) : ''}

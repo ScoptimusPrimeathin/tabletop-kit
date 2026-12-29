@@ -1,7 +1,7 @@
 // =============================================================
 // views/swrare.js — Rare and Legendary enemies, on screen (v0.8.58)
 // -------------------------------------------------------------
-// The switch with its chances, the card before a fight, and making an
+// The switch, the card before a fight, and making an
 // enemy Rare or Legendary by hand. Rules in ../swrare.js.
 // =============================================================
 
@@ -11,15 +11,13 @@ import * as B from '../swbuilder.js';
 import * as F from '../swfight.js';
 import * as R from '../swrare.js';
 import * as E from '../foes.js';
+import { traitsOn } from '../tune.js';
 
 const first = (g) => g.tokens[0].name.split(':')[0];
-const chance = (tier) => `<label>${R.TIERS[tier].icon} ${R.TIERS[tier].name}, %<input type="number" inputmode="numeric" min="0" max="100" data-rare-chance="${tier}" value="${R.chances()[tier]}"></label>`;
 
 /** The switch in Settings → Sword World, for the campaign you are in. */
 export const rareSwitch = () => `<div id="sw-rare"><label class="toggle"><input type="checkbox" data-act="rareSwitch" ${R.on() ? 'checked' : ''}>
     <span><b>Rare and Legendary monsters</b><br><span class="muted small">Now and then an enemy has more HP, better numbers, a trait or a borrowed skill, and gives more XP and loot. A house rule.${E.on('rare') ? '' : ' Switches on Rare monsters under Features too.'}</span></span></label></div>`;
-/** How often, for any game. Under Features. */
-export const rareChances = () => (E.on('rare') ? `<p class="small">Chance in each fight:</p><div class="sw-fields">${chance('rare')}${chance('legendary')}</div>` : '');
 export const rareToggle = () => `<label class="toggle small"><input type="checkbox" data-act="rareSwitch" ${R.on() ? 'checked' : ''}> <span>Rare and Legendary enemies may appear <span class="muted">(this campaign, a house rule)</span></span></label>`;
 
 export const rareIcon = (t) => { const x = R.tierOf(t); return x ? `<span title="${x.name}">${x.icon}</span> ` : ''; };
@@ -34,7 +32,7 @@ export function rareFacts(t) {
   if (!F.statsShown(F.monOf(t))) return `<p class="small"><b>${x.icon} ${x.name}.</b> Identify it to see what is special about it.</p>`;
   const { traits, skill, gave } = t.rare;
   return `<p class="small"><b>${x.icon} ${x.name}.</b> ${plus(x)}${gave ? `, ${gave} Sword Shard${gave === 1 ? '' : 's'} more` : ''}. ${x.xp} times the XP and better loot.${t.rare.tier === 'legendary' ? ' It never runs.' : ''}</p>
-    ${traits.map((id) => `<p class="small"><b>${R.TRAITS[id].name}:</b> ${R.TRAITS[id].text}</p>`).join('')}
+    ${traits.map((id) => `<p class="small"><b>${esc(R.trait(id).name)}:</b> ${esc(R.trait(id).text)}</p>`).join('')}
     ${skill ? `<details class="help"><summary>Borrowed skill: ${esc(skill.name)}</summary><p class="small">${richText(skill.text)}</p><p class="muted small">From ${esc(skill.from)}.</p></details>` : ''}`;
 }
 /** Before the fight: what the roll gave. */
@@ -55,7 +53,7 @@ function open(group) {
     const g = find(); const t = g.tokens[0]; const now = t.rare?.tier || '';
     body.innerHTML = `<p><b>${esc(first(g))}</b></p>
       <div class="segmented">${[['', 'Normal'], ['rare', '⭐ Rare'], ['legendary', '🌟 Legendary']].map(([id, l]) => `<button class="${now === id ? 'on' : ''}" data-tier="${id}" aria-pressed="${now === id}">${l}</button>`).join('')}</div>
-      ${t.rare ? `${t.rare.traits.map((id, i) => `<div class="row"><label class="grow">Trait<select data-trait="${i}">${Object.entries(R.TRAITS).map(([k, x]) => `<option value="${k}" ${k === id ? 'selected' : ''} ${k !== id && t.rare.traits.includes(k) ? 'disabled' : ''}>${x.name}</option>`).join('')}</select></label><button class="icon-btn" data-roll="${i}" aria-label="Roll another trait">🎲</button></div>`).join('')}
+      ${t.rare ? `${t.rare.traits.map((id, i) => `<div class="row"><label class="grow">Trait<select data-trait="${i}">${[...new Set([id, ...traitsOn()])].map((k) => `<option value="${esc(k)}" ${k === id ? 'selected' : ''} ${k !== id && t.rare.traits.includes(k) ? 'disabled' : ''}>${esc(R.trait(k).name)}</option>`).join('')}</select></label><button class="icon-btn" data-roll="${i}" aria-label="Roll another trait">🎲</button></div>`).join('')}
       ${t.rare.skill ? '<button class="chip" data-skill>🎲 Another borrowed skill</button>' : ''}
       ${rareFacts(t)}` : ''}
       <div class="row spread"><span></span><button class="primary" data-close>Done</button></div>`;
@@ -72,7 +70,6 @@ function open(group) {
   });
 }
 
-export function rareChange(el) { if (el.dataset.rareChance) E.setChance(el.dataset.rareChance, +el.value); }
 
 export const actions = {
   rareSwitch: (el) => R.setOn(el.checked),

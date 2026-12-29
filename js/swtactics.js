@@ -13,7 +13,7 @@
 //
 //   Campaign : state.swPlay.tactics = true when switched on; the general
 //              switch is in foes.js. In a fight:
-//     tokens[].mood   id of MOODS, the same for all sections of a monster
+//     tokens[].mood   id of a personality (tune.js), the same for all sections of a monster
 //     tokens[].nerve  reasons to run it already rolled for
 //     tokens[].run    why it is running, once it is
 //     tokens[].used   { [name of a skill]: round it was last used }
@@ -33,10 +33,8 @@ import * as L from './swlibrary.js';
 import * as F from './swfight.js';
 import * as R from './swrare.js';
 import * as E from './foes.js';
-import { weighted } from './foes.js';
-import { MOODS, MOOD_ODDS as ODDS } from './data/foes.js';
+import * as TU from './tune.js';
 
-export { MOODS };
 const AIMS = {
   random: 'picked at random', grudge: 'who hurt it last', weakest: 'who has the least HP', healer: 'your healer', avenge: 'who last hurt one of its friends',
   strongest: 'your highest-level character', focus: 'the same target as its allies', only: 'the only one it can reach',
@@ -58,7 +56,7 @@ export function mind(m) {
 }
 const smart = (m) => ['average', 'high'].includes(mind(m));
 
-export const fixedMood = (id) => (MOODS[state.settings.swMoods?.[id]] ? state.settings.swMoods[id] : '');
+export const fixedMood = (id) => { const m = state.settings.swMoods?.[id]; return m && TU.mood(m) && !state.settings.ownMoods?.[m]?.gone ? m : ''; };
 /** Always the same personality for this monster; '' = rolled each time. */
 export function setFixed(id, mood) {
   const all = { ...state.settings.swMoods };
@@ -66,11 +64,11 @@ export function setFixed(id, mood) {
   state.settings.swMoods = all;
   save('settings'); emit();
 }
-export const rollMood = (m) => fixedMood(m?.id) || weighted(ODDS[mind(m)]);
-export const oddsOf = (m) => ODDS[mind(m)].map(([id, n]) => `${MOODS[id].name}${n < 100 ? ` ${n}%` : ''}`).join(', ');
+export const rollMood = (m) => fixedMood(m?.id) || TU.rollMood(mind(m));
+export const oddsOf = (m) => TU.oddsText(mind(m));
 
 const groupOf = (t) => F.sideOf('foe').filter((x) => x.group === t.group);
-export const moodOf = (t) => (on() && !t.pc && !F.isSwarm(t) && MOODS[t.mood]) || null;
+export const moodOf = (t) => (on() && !t.pc && !F.isSwarm(t) && t.mood && TU.moodOf(t.mood)) || null;
 /** Give a monster its personality, once. */
 export function settle(t) {
   if (!on() || t.pc || F.isSwarm(t) || t.mood) return;
@@ -112,8 +110,8 @@ const levelOf = (t) => (F.pcOf(t)?.build ? B.adventurerLevel(F.pcOf(t).build) : 
 function ruleOf(t) {
   const m = F.monOf(t);
   if (mind(m) === 'none') return { aim: 'random', by: /none/i.test(m?.intellect || '') || !leadStands() ? '' : leadTokens()[0].name.split(':')[0] };
-  if (F.fight().lead !== t.group && leadStands()) { const l = leadTokens()[0]; return { aim: MOODS[l.mood]?.aim || 'random', by: l.name.split(':')[0] }; }
-  return { aim: smart(m) ? MOODS[t.mood].aim : 'random', by: '' };
+  if (F.fight().lead !== t.group && leadStands()) { const l = leadTokens()[0]; return { aim: TU.moodOf(l.mood).aim, by: l.name.split(':')[0] }; }
+  return { aim: smart(m) ? TU.moodOf(t.mood).aim : 'random', by: '' };
 }
 /** One of these: { x, why }. */
 function choose(t, list) {
@@ -232,7 +230,7 @@ function share(t) {
 /** Every reason to run that holds now: [{ id, chance, why }]. */
 function fears(t) {
   if (R.steady(t)) return [];
-  const { run } = MOODS[t.mood];
+  const { run } = TU.moodOf(t.mood);
   const all = F.groups(); const gone = all.filter((g) => g.tokens.every(F.down)).length;
   const friends = F.alive('foe').some((x) => x.group !== t.group);
   const f = F.fight();
@@ -253,7 +251,7 @@ export function onTurn(t, note) {
     for (const x of fears(t).filter((y) => !t.nerve?.includes(y.id))) {
       const n = rollDie(100);
       groupOf(t).forEach((y) => { y.nerve = [...(y.nerve || []), x.id]; if (n <= x.chance) y.run = x.why; });
-      if (n <= x.chance) { note(`wants to run, because ${x.why}`, `${t.name.split(':')[0]} wants to run`, [`**Nerve:** d100 = ${n}, runs on ${x.chance} or less (${MOODS[t.mood].name})`]); break; }
+      if (n <= x.chance) { note(`wants to run, because ${x.why}`, `${t.name.split(':')[0]} wants to run`, [`**Nerve:** d100 = ${n}, runs on ${x.chance} or less (${TU.moodOf(t.mood).name})`]); break; }
     }
   }
   t.plan = think(t);
@@ -284,8 +282,8 @@ export function think(t) {
   const other = [...skillsNow(t), ...spellsNow(t), ...handNow(t)];
   const heal = healNow(t);
   const cover = coverNow(t);
-  const { does } = MOODS[t.mood];
-  const want = t.run ? 'attack' : weighted(Object.entries(does));
+  const { does } = TU.moodOf(t.mood);
+  const want = t.run ? 'attack' : TU.weighted(Object.entries(does));
   const aimed = (x, words) => {
     const { at, ...rest } = x;
     if (!at) return { ...rest, text: words(names(rest.ids)), why: 'everyone in the area' };
