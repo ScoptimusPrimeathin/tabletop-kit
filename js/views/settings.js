@@ -106,13 +106,18 @@ function menu() {
 
 /** What works in any game. A game's own additions are on that game's page. */
 function features() {
-  const more = gameOn('swordworld') ? '<button class="chip" data-act="setPage" data-id="swordworld">⚔️ Sword World extras</button>' : '';
+  const sw = gameOn('swordworld');
+  const where = sw ? 'For Sword World fights, once it is on there too.' : 'You see it on the general enemy screen below.';
+  /** On here, but off for Sword World: its fights would not show it. */
+  const inSw = (which, on) => (sw && Foes.on(which) && !on ? '<p class="warn small">Not in Sword World fights yet. Switch it on under Sword World extras below.</p>' : '');
+  const more = sw ? '<button class="chip" data-act="setPage" data-id="swordworld">⚔️ Sword World extras</button>' : '';
   return `<section class="card">
     <p class="muted small">These work with any game. Off only hides them; what you made stays. A new campaign starts with all of them off.</p>
     ${toggle('toggleJobs', Jobs.on(), 'Job board', 'Roll quests from a board and play them over a few sessions. It adds a Jobs tab next to Play.')}${Jobs.on() ? Tune.jobTune() : ''}
     ${toggle('togglePlaces', Places.on(), 'Places', 'A card for each town or dungeon, with its people, rumors and scenes. It adds a Places tab next to NPCs.')}
-    ${toggle('toggleFoes', Foes.on('moods'), 'Enemy personalities', 'The app says what each enemy does, whom it goes for and whether it runs. It adds an Enemies tab next to Play.', 'data-which="moods"')}${Foes.on('moods') ? Tune.moodTune() : ''}
-    ${toggle('toggleFoes', Foes.on('rare'), 'Rare and Legendary monsters', 'Now and then one enemy in a fight is special, with a title and a trait or two. It uses the Enemies tab too.', 'data-which="rare"')}${Foes.on('rare') ? Tune.rareTune() : ''}
+    ${toggle('toggleFoes', Foes.on('moods'), 'Enemy personalities', 'The app says what each enemy does, whom it goes for and whether it runs. ' + where, 'data-which="moods"')}${inSw('moods', tacticsOn())}${Foes.on('moods') ? Tune.moodTune() : ''}
+    ${toggle('toggleFoes', Foes.on('rare'), 'Rare and Legendary monsters', 'Now and then one enemy in a fight is special, with a title and a trait or two. ' + where, 'data-which="rare"')}${inSw('rare', rareOn())}${Foes.on('rare') ? Tune.rareTune() : ''}
+    ${toggle('toggleFoes', Foes.on('screen'), 'General enemy screen', `An Enemies tab next to Play for a game without its own fight screen: you type in the enemies, and it uses the two switches above.${sw ? ' Sword World has the Fight tab instead.' : ''}`, 'data-which="screen"')}
     ${more}
   </section>`;
 }

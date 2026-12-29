@@ -1,7 +1,7 @@
 // =============================================================
 // views/swfight.js — the Sword World fight screen (v0.8.29)
 // -------------------------------------------------------------
-// Rolls → Start a fight. Setup, knowledge and initiative, placement,
+// The Fight tab, or Rolls → Start a fight. Setup, knowledge and initiative, placement,
 // the turns, and the end. Rules live in ../swfight.js.
 //   ui.sf (not saved): what is being chosen in the current turn
 //     { on: token id, act: 'attack' | 'spell' | 'skill' | …, key, pick: [ids],
@@ -53,9 +53,18 @@ export function fightCard() {
 
 export function render() {
   const f = F.fight();
-  if (!f) return '<section class="card"><p class="muted">No fight is going on.</p><button class="wide primary" data-act="sfStart">⚔️ Start a fight</button></section>';
+  if (!f) return idle();
   if (f.step !== 'on') ui.sf = null;
   return { setup, before, place: placement, on: battle, end: ending }[f.step]();
+}
+
+/** No fight: start one, or say what is missing. */
+function idle() {
+  const pcs = B.builtPcs().length, mons = M.monsters().length;
+  const need = (id, label) => `<button class="wide" data-act="swTab" data-id="${id}">${label} ›</button>`;
+  return `<section class="card"><h3>No fight right now</h3>
+    ${pcs && mons ? '<p class="muted small">Choose who fights, then roll for initiative.</p><button class="wide primary" data-act="sfStart">⚔️ Set up a fight</button>'
+    : `<p class="small">A fight needs ${[!pcs && 'a character with a finished sheet', !mons && 'monsters in your library'].filter(Boolean).join(' and ')}.</p>${pcs ? '' : need('sheet', '📜 Characters')}${mons ? '' : need('monsters', '👹 Monsters')}`}</section>`;
 }
 
 const steps = (n) => `<p class="muted small sf-steps">${['Who fights', F.swarmed() ? 'Initiative' : 'Knowledge and initiative', ...(F.swarmed() ? [] : ['Placement'])].map((s, i) => (i === n ? `<b>${s}</b>` : s)).join(' › ')}</p>`;
@@ -517,7 +526,7 @@ function openJoin() {
   el.addEventListener('input', draw);
   el.addEventListener('click', (e) => { const id = e.target.closest('[data-mon]')?.dataset.mon; if (!id) return; closeSheet(); if (!F.join(id)) toast(`No room: up to ${F.MAX_SIDE} on a side`); });
 }
-function leave() { const { job, line } = F.fight(); F.cancel(); ui.sf = ui.sfLast = null; ui.swTab = line ? 'quest' : 'rolls'; if (line) ui.questTab = 'line'; if (job) backToJob(job.id); top(); emit(); }
+function leave() { const { job, line } = F.fight(); F.cancel(); ui.sf = ui.sfLast = null; ui.swTab = line ? 'quest' : job ? 'rolls' : 'fight'; if (line) ui.questTab = 'line'; if (job) backToJob(job.id); top(); emit(); }
 
 // ---------- one token's pop-up ----------
 function openToken(id) {

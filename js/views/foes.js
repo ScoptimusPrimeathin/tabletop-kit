@@ -1,5 +1,6 @@
 // =============================================================
-// views/foes.js — the Enemies tab, for any game. Rules in ../foes.js.
+// views/foes.js — the Enemies tab, for games without a fight screen.
+// Off until switched on in Settings → Features. Rules in ../foes.js.
 // =============================================================
 
 import { ui, emit } from '../state.js';
@@ -8,7 +9,7 @@ import * as T from '../tune.js';
 import { esc, sheet, closeSheet, toast } from '../ui.js';
 
 export const title = 'Enemies';
-export const visible = () => E.any();
+export const visible = () => E.on('screen') && E.any();
 
 const id = (f) => `data-id="${esc(f.id)}"`;
 const minds = (now) => Object.entries(E.MINDS).map(([k, l]) => `<option value="${k}" ${k === now ? 'selected' : ''}>${l}</option>`).join('');
