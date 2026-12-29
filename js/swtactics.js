@@ -30,6 +30,7 @@ import * as B from './swbuilder.js';
 import * as M from './swmonsters.js';
 import * as L from './swlibrary.js';
 import * as F from './swfight.js';
+import * as R from './swrare.js';
 
 /**
  * aim: whom it goes for, if it is smart enough to choose.
@@ -250,6 +251,7 @@ function share(t) {
 }
 /** Every reason to run that holds now: [{ id, chance, why }]. */
 function fears(t) {
+  if (R.steady(t)) return [];
   const { run } = MOODS[t.mood];
   const all = F.groups(); const gone = all.filter((g) => g.tokens.every(F.down)).length;
   const friends = F.alive('foe').some((x) => x.group !== t.group);

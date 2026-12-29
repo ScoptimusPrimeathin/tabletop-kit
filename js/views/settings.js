@@ -15,6 +15,7 @@ import { bookCard as expansionCard } from './apobooks.js';
 import { bagSwitch } from './swbag.js';
 import { setOn } from '../swbag.js';
 import { tacticsSwitch } from './swtactics.js';
+import { rareSwitch, rareChange, actions as rareActions } from './swrare.js';
 import { setOn as setTactics } from '../swtactics.js';
 import { setBook } from '../swbooks.js';
 import { setBook as setExpansion } from '../apobooks.js';
@@ -48,6 +49,7 @@ export function render() {
   ${expansionCard()}
   ${bagSwitch()}
   ${tacticsSwitch()}
+  ${rareSwitch()}
 
   <section class="card">
     <h3>Job board</h3>
@@ -139,6 +141,7 @@ export const actions = {
     emit();
   },
   tacticsSwitch: (el) => setTactics(el.checked),
+  rareSwitch: rareActions.rareSwitch,
   bagSwitch: (el) => setOn(el.checked),
   toggleJobs: (el) => { Jobs.setOn(el.checked); installGeneralTables(); /* its lists */ },
   toggleBook: (el) => setBook(el.dataset.book, el.checked),
@@ -160,6 +163,8 @@ export const actions = {
 };
 
 /** Called by app.js when a [data-setting] field changes. */
+export const onChange = rareChange;
+
 export function onSetting(key, value) {
   state.settings[key] = value;
   save('settings');
