@@ -20,6 +20,7 @@ import { setBook } from '../swbooks.js';
 import { setBook as setExpansion } from '../apobooks.js';
 import { installGeneralTables } from '../general.js';
 import * as Jobs from '../jobs.js';
+import * as Places from '../places.js';
 
 export const title = 'Settings';
 
@@ -53,6 +54,12 @@ export function render() {
     <h3>Job board</h3>
     <label class="toggle"><input type="checkbox" data-act="toggleJobs" ${Jobs.on() ? 'checked' : ''}>
       <span>Use the job board in ${esc(activeCampaign()?.name || 'this campaign')}<br><span class="muted small">Roll quests from a board and play them over a few sessions. It adds a Jobs tab next to Play. Off only hides it; your jobs stay.</span></span></label>
+  </section>
+
+  <section class="card">
+    <h3>Places</h3>
+    <label class="toggle"><input type="checkbox" data-act="togglePlaces" ${Places.on() ? 'checked' : ''}>
+      <span>Use place cards in ${esc(activeCampaign()?.name || 'this campaign')}<br><span class="muted small">A card for each town or dungeon, with its people, rumors and scenes. It adds a Places tab next to NPCs. Off only hides it; your cards stay.</span></span></label>
   </section>
 
   <section class="card">
@@ -141,6 +148,7 @@ export const actions = {
   tacticsSwitch: (el) => setTactics(el.checked),
   bagSwitch: (el) => setOn(el.checked),
   toggleJobs: (el) => { Jobs.setOn(el.checked); installGeneralTables(); /* its lists */ },
+  togglePlaces: (el) => { Places.setOn(el.checked); installGeneralTables(); /* its rumors */ },
   toggleBook: (el) => setBook(el.dataset.book, el.checked),
   toggleExpansion: (el) => setExpansion(el.dataset.expansion, el.checked),
   testObsidian: () => {

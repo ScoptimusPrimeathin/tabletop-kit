@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.55 (enemies with a personality)
+**Version:** 0.8.56 (place cards)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -81,6 +81,8 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/jobs.js`, `js/views/jobs.js` | Job board: notices, jobs played in parts, loose ends that lead to the next job |
 | `js/jobsw.js`, `js/views/jobsw.js` | Sword World on the job board: enemies, pay, notices from Raxia Life and the Shallow Abyss |
 | `js/data/jobs.js` | What the board rolls from, original to this app |
+| `js/places.js`, `js/views/places.js` | Place cards: people, rumors, the scenes played there, and which card a scene belongs to |
+| `js/data/places.js` | Rumors to roll, original to this app |
 | `js/voices.js` | Who speaks, what kind of line it is, colors and emojis |
 | `js/views/wrapup.js` | 🏁 Wrap up: rewards for each character, backup, next session |
 | `js/views/composer.js` | The log's text box: modes, speaker, who's here, quick rolls |
@@ -119,7 +121,7 @@ Every piece of data is either **global** or **per-campaign**. A new feature MUST
 |---|---|---|
 | Global | settings, Mythic setup (rules, odds data, table choices), UNE setup (slot → table), campaign list, Apothecaria library (reagents, ailments), Sword World Power rows, monsters and character builder data | `settings`, `mythic`, `une`, `campaigns`, `apo`, `sw` |
 | Global by default | tables (`campaign: null`). A table with `campaign: id` belongs to that campaign only | `tables` |
-| Per-campaign | Apothecaria game (`apoPlay`), Sword World characters with their sheets, weapons, checks and failures, and identified monsters (`swPlay`), log, decks, trackers (counters and lists, including Mythic Threads and Characters), dice favourites, Mythic play state (chaos, scene, tracks, keyed scenes), NPC cards, social options (Let's Talk + KC), the dialogue in progress, NPC↔NPC pairs and faction ties (`relations`), factions, the job board (`jobs`) | `c:<campaignId>` |
+| Per-campaign | Apothecaria game (`apoPlay`), Sword World characters with their sheets, weapons, checks and failures, and identified monsters (`swPlay`), log, decks, trackers (counters and lists, including Mythic Threads and Characters), dice favourites, Mythic play state (chaos, scene, tracks, keyed scenes), NPC cards, social options (Let's Talk + KC), the dialogue in progress, NPC↔NPC pairs and faction ties (`relations`), factions, the job board (`jobs`), place cards (`places`) | `c:<campaignId>` |
 | Per-campaign overrides | Mythic method, chaos variant (`campaign.overrides`, '' = use global) | in `campaigns` |
 | Per-campaign books | Sword World books switched on (`campaign.books`, missing = a campaign from before v0.8.33), Apothecaria expansions (`campaign.apoBooks`, missing = before v0.8.49, all on) | in `campaigns` |
 | Per-campaign travel | Daemon's Line: day, place, Lords, supplies, quests, ★, debts, relics (`swPlay.line`), Fatigue on each character (`tired`, `awake`) | in `c:<id>` |
@@ -943,6 +945,17 @@ On an enemy's turn the app suggests what it does and says why: Do it, Roll again
 - **Another attack:** when its skills seem to allow one, the app suggests it, with a note to check.
 - **Combat Events** of Daemon's Line and Guardian Fellows are unchanged.
 - **Checked:** every monster of the library for four rounds; simulated fights of two characters against two monsters of their level: at level 3 and 5 as hard as before, at level 8 clearly harder (won 63% instead of 89%), because strong monsters now use their spells, skills and extra attacks.
+
+## v0.8.56 — Place cards
+A card per town, dungeon or anywhere else. First of two releases; the second links the job board and Daemon's Line.
+- **Data (per campaign):** `places = { on, list }`, shape at the top of `js/places.js`; `null` until switched on in Settings. `on: false` only hides it. New optional fields: `at` on a scene (its card) and `home` on an NPC.
+- **Data (shared):** the table `place-rumors` (Tables → General), added once when a campaign first uses places (`settings.placeTables`).
+- **Which card a scene belongs to:** `findPlace()` reads its "Where": the whole text, or the part before a comma, bracket or dash, so "Harbor, night" is Harbor. Capitals, accents and a leading "the" don't matter.
+  A new or renamed card takes in older scenes with its name. `at: ''` means you chose no card, and is never filled in by itself.
+- **The journal's words never change.** A renamed or deleted card leaves scene titles alone. Lines outside a scene aren't on any card.
+- **A place inside another** counts for both: its scenes and people also show on the larger place. Deleting a place moves what was inside it one place out.
+- **People:** "lives here" is set by you, "met here" is read from who was in the scenes. Who travels with you isn't listed.
+- **A new campaign** that copies NPCs from another doesn't copy places, so `home` is dropped there.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

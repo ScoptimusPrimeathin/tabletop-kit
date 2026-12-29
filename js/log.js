@@ -19,7 +19,8 @@
 //
 // A 'scene' entry is the heading of a scene. Scenes made since v0.8.3
 // also carry { n, place, goal, next, diary, open, nextSent, diarySent },
-// and since v0.8.24 here: keys of the people in the scene.
+// since v0.8.24 here: keys of the people in the scene, and since
+// v0.8.56 at: id of the place card it belongs to (see places.js).
 // Older ones only have a title and stay plain dividers.
 //
 // A 'session' entry is a divider: "the current session" means
@@ -33,6 +34,7 @@ import { state, save, emit, activeCampaign } from './state.js';
 import { logURI, go } from './obsidian.js';
 import { uid } from './rng.js';
 import { sceneHeading, lonelogBody, modeLine } from './lonelog.js';
+import { findPlace } from './places.js';
 import { voiceOf, parse, person, players, unquote } from './voices.js';
 
 /**
@@ -158,6 +160,8 @@ export function startScene({ place = '', goal = '' }) {
   const here = (lastScene()?.here || []).filter((k) => !k.startsWith('npc:'));
   const s = addLog('scene', '');
   Object.assign(s, { n, place: place.trim(), goal: goal.trim(), next: '', diary: '', open: true, here });
+  const card = findPlace(s.place);
+  if (card) s.at = card.id;
   s.title = sceneTitle(s);
   return s;
 }
