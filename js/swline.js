@@ -48,6 +48,7 @@ import * as P from './swplay.js';
 import * as Fate from './swfate.js';
 import * as BAG from './swbag.js';
 import { on } from './swbooks.js';
+import { gameOn } from './games.js';
 
 export const book = () => state.sw.line || null;
 export const active = () => !!book() && on('line');
@@ -72,6 +73,11 @@ export const area = (n) => book().areas[n] || null;
 export const square = (at) => book().squares[at] || null;
 export const placeName = (at) => (areaOf(at) ? `${area(areaOf(at)).n} ${at.split('.')[1]}` : book().cities[at]?.n || at);
 export const placePage = (at) => square(at)?.p || book().cities[at]?.p;
+/** Name of the city or area you are in, while you travel. For place cards: only ever where you are now, never a place ahead. */
+export const whereNow = () => {
+  const t = gameOn('swordworld') && active() ? trip() : null;
+  return !t || t.sea || !known(t.at) ? '' : areaOf(t.at) ? area(areaOf(t.at)).n : placeName(t.at);
+};
 /** Is this place in the data? A newer or older file could lack one. */
 export const known = (at) => !!(square(at) || book().cities[at]);
 

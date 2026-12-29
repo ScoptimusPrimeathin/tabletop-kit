@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.56 (place cards)
+**Version:** 0.8.57 (place cards on the job board and in Daemon's Line)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -956,6 +956,13 @@ A card per town, dungeon or anywhere else. First of two releases; the second lin
 - **A place inside another** counts for both: its scenes and people also show on the larger place. Deleting a place moves what was inside it one place out.
 - **People:** "lives here" is set by you, "met here" is read from who was in the scenes. Who travels with you isn't listed.
 - **A new campaign** that copies NPCs from another doesn't copy places, so `home` is dropped there.
+
+## v0.8.57 — Places on the job board and in Daemon's Line
+- **Data (per campaign):** new optional fields: `place` on a notice, job and loose end (id of its card), `job` on a rumor (id of the notice, which the job keeps). **Data (shared):** none. Older boards need no change.
+- **Job board:** with place cards on, one notice in four is set in a place you have. `placeOf()` takes the link, or else a card with the name in "Where", so typed notices and older jobs match too. Notices from books have no place.
+  A rumor can become a notice; who told you posts it. When that notice is gone from the board, the rumor offers it again. A finished job doesn't decide whether the rumor was true.
+- **Daemon's Line:** `whereNow()` in `js/swline.js` is the only thing places read from it: the city or area you are in, by name, never the square, and nothing while at sea. New scene offers it, and the Travel screen opens or makes its card.
+  No spoilers: a place you haven't reached is never offered, listed or found, unless you typed it yourself.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

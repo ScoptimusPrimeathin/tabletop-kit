@@ -141,10 +141,10 @@ export function extraNotices(make) {
   if (list.length && rollDie(2) === 1) {
     const r = pick(list);
     const who = personById(r.client)?.name || r.client;
-    out.push({ ...make(), title: r.title, client: { npc: '', name: who, role: '' }, why: '', where: '', offer: '', catch: '', sw: { req: r.id } });
+    out.push({ ...make(), title: r.title, client: { npc: '', name: who, role: '' }, why: '', where: '', place: '', offer: '', catch: '', sw: { req: r.id } });
   }
   if (abyss() && rollDie(3) === 1) {
-    out.push({ ...make(), title: 'Close a Shallow Abyss before it spreads', why: 'It opened a few days ago, and nobody who went in has come back.', where: 'Where the ground split open', offer: 'What the guild pays for closing one', catch: '', sw: { shallow: true } });
+    out.push({ ...make(), title: 'Close a Shallow Abyss before it spreads', why: 'It opened a few days ago, and nobody who went in has come back.', where: 'Where the ground split open', place: '', offer: 'What the guild pays for closing one', catch: '', sw: { shallow: true } });
   }
   return out;
 }
