@@ -11,6 +11,7 @@ import * as M from '../swmonsters.js';
 import * as F from '../swfight.js';
 import * as T from '../swtactics.js';
 import * as E from '../foes.js';
+import * as TU from '../tune.js';
 
 const LINE = 'Each enemy gets a personality and suggests what it does: whom it attacks, when it uses a skill, when it runs. You always have the last word.';
 
@@ -18,10 +19,10 @@ const LINE = 'Each enemy gets a personality and suggests what it does: whom it a
 export const tacticsSwitch = () => `<label class="toggle" id="sw-tactics"><input type="checkbox" data-act="tacticsSwitch" ${T.on() ? 'checked' : ''}>
     <span><b>Enemy personalities</b><br><span class="muted small">${LINE} A house rule.${E.on('moods') ? '' : ' Switches on Enemy personalities under Features too.'}</span></span></label>`;
 
-const label = (id) => `${T.MOODS[id].icon} ${T.MOODS[id].name}`;
+const label = (m) => `${esc(m.icon)} ${esc(m.name)}`;
 /** The personality of a monster in the setup, as a button. */
-export const moodChip = (g) => { const m = T.moodOf(g.tokens[0]); return m ? `<button class="chip small" data-act="stMood" data-id="${g.id}" aria-label="Personality of ${esc(g.tokens[0].name.split(':')[0])}: ${m.name}. Change it">${m.icon} ${m.name}</button>` : ''; };
-export const moodIcon = (t) => { const m = T.moodOf(t); return m ? `<span title="${m.name}">${m.icon}</span> ` : ''; };
+export const moodChip = (g) => { const m = T.moodOf(g.tokens[0]); return m ? `<button class="chip small" data-act="stMood" data-id="${g.id}" aria-label="Personality of ${esc(g.tokens[0].name.split(':')[0])}: ${esc(m.name)}. Change it">${label(m)}</button>` : ''; };
+export const moodIcon = (t) => { const m = T.moodOf(t); return m ? `<span title="${esc(m.name)}">${esc(m.icon)}</span> ` : ''; };
 
 /** On top of an enemy's turn: what it is about to do. */
 export function planBox(t) {
@@ -29,7 +30,7 @@ export function planBox(t) {
   if (!mood) return '';
   const p = t.plan;
   if (!p) return F.down(t) ? '' : '<button class="chip" data-act="stAgain">🎲 Suggest an action</button>';
-  return `<div class="st-plan"><p><span class="muted small">${mood.icon} ${mood.name}${t.run ? ', running' : ''}</span><br><b>${esc(t.name.split(':')[0])} ${esc(p.text)}</b><br><span class="small">${esc(p.why[0].toUpperCase() + p.why.slice(1))}</span></p>
+  return `<div class="st-plan"><p><span class="muted small">${label(mood)}${t.run ? ', running' : ''}</span><br><b>${esc(t.name.split(':')[0])} ${esc(p.text)}</b><br><span class="small">${esc(p.why[0].toUpperCase() + p.why.slice(1))}</span></p>
     ${p.check ? '<p class="sf-note warn">This skill has conditions. Read its text under 🔥 Skill first.</p>' : ''}
     ${p.read ? `<p class="small">${richText(p.read)}</p>` : ''}
     ${p.again ? '<p class="sf-note">Its skills seem to allow more than one attack. If not, end the turn.</p>' : ''}
@@ -41,9 +42,9 @@ export function planBox(t) {
 export function openMood(group, done = () => {}) {
   const g = F.groups().find((x) => x.id === group);
   const m = M.byId(g.mon); const t = g.tokens[0];
-  const el = sheet(`Personality of ${t.name.split(':')[0]}`, `${Object.entries(T.MOODS).map(([id, x]) => `<button class="mon-row" data-mood="${id}" aria-pressed="${t.mood === id}"><span class="mon-level">${x.icon}</span><span class="grow"><b>${x.name}</b>${t.mood === id ? ' ✓' : ''}<br><span class="muted small">${x.what}</span></span></button>`).join('')}
+  const el = sheet(`Personality of ${t.name.split(':')[0]}`, `${TU.moodChoices(t.mood).map((x) => `<button class="mon-row" data-mood="${esc(x.id)}" aria-pressed="${t.mood === x.id}"><span class="mon-level">${esc(x.icon)}</span><span class="grow"><b>${esc(x.name)}</b>${t.mood === x.id ? ' ✓' : ''}<br><span class="muted small">${esc(TU.describe(x, true))}</span></span></button>`).join('')}
     <button class="wide" data-mood="">🎲 Roll it</button>
-    <label class="toggle"><input type="checkbox" data-always ${T.fixedMood(g.mon) ? 'checked' : ''}><span>Always for ${esc(m?.name || 'this monster')}<br><span class="muted small">In all campaigns. Otherwise it is rolled: ${T.oddsOf(m)}.</span></span></label>`);
+    <label class="toggle"><input type="checkbox" data-always ${T.fixedMood(g.mon) ? 'checked' : ''}><span>Always for ${esc(m?.name || 'this monster')}<br><span class="muted small">In all campaigns. Otherwise it is rolled: ${esc(T.oddsOf(m))}.</span></span></label>`);
   el.addEventListener('click', (e) => {
     const b = e.target.closest('[data-mood]');
     if (!b) return;
@@ -59,6 +60,6 @@ export function moodCard(m) {
   if (!T.on() || m.swarm) return '';
   const now = T.fixedMood(m.id);
   return `<section class="card"><h3>Personality in fights</h3>
-    <label>In all campaigns<select data-mood-of="${esc(m.id)}"><option value="">Rolled: ${T.oddsOf(m)}</option>${Object.keys(T.MOODS).map((id) => `<option value="${id}" ${now === id ? 'selected' : ''}>Always ${label(id)}</option>`).join('')}</select></label></section>`;
+    <label>In all campaigns<select data-mood-of="${esc(m.id)}"><option value="">Rolled: ${esc(T.oddsOf(m))}</option>${TU.moodChoices(now).map((x) => `<option value="${esc(x.id)}" ${now === x.id ? 'selected' : ''}>Always ${label(x)}</option>`).join('')}</select></label></section>`;
 }
 export function moodChange(el) { if (el.dataset.moodOf) T.setFixed(el.dataset.moodOf, el.value); }

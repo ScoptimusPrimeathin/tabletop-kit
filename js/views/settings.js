@@ -18,14 +18,16 @@ import { bookCard as expansionCard } from './apobooks.js';
 import { bagSwitch } from './swbag.js';
 import { setOn } from '../swbag.js';
 import { tacticsSwitch } from './swtactics.js';
-import { rareSwitch, rareChances, rareChange, actions as rareActions } from './swrare.js';
-import { setOn as setTactics } from '../swtactics.js';
+import { rareSwitch, actions as rareActions } from './swrare.js';
+import { setOn as setTactics, on as tacticsOn } from '../swtactics.js';
+import { on as rareOn } from '../swrare.js';
 import { setBook } from '../swbooks.js';
 import { setBook as setExpansion } from '../apobooks.js';
 import { installGeneralTables } from '../general.js';
 import * as Jobs from '../jobs.js';
 import * as Places from '../places.js';
 import * as Foes from '../foes.js';
+import * as Tune from './tune.js';
 
 export const title = 'Settings';
 
@@ -107,11 +109,10 @@ function features() {
   const more = gameOn('swordworld') ? '<button class="chip" data-act="setPage" data-id="swordworld">⚔️ Sword World extras</button>' : '';
   return `<section class="card">
     <p class="muted small">These work with any game. Off only hides them; what you made stays. A new campaign starts with all of them off.</p>
-    ${toggle('toggleJobs', Jobs.on(), 'Job board', 'Roll quests from a board and play them over a few sessions. It adds a Jobs tab next to Play.')}
+    ${toggle('toggleJobs', Jobs.on(), 'Job board', 'Roll quests from a board and play them over a few sessions. It adds a Jobs tab next to Play.')}${Jobs.on() ? Tune.jobTune() : ''}
     ${toggle('togglePlaces', Places.on(), 'Places', 'A card for each town or dungeon, with its people, rumors and scenes. It adds a Places tab next to NPCs.')}
-    ${toggle('toggleFoes', Foes.on('moods'), 'Enemy personalities', 'The app says what each enemy does, whom it goes for and whether it runs. It adds an Enemies tab next to Play.', 'data-which="moods"')}
-    ${toggle('toggleFoes', Foes.on('rare'), 'Rare and Legendary monsters', 'Now and then one enemy in a fight is special, with a title and a trait or two. It uses the Enemies tab too.', 'data-which="rare"')}
-    ${rareChances()}
+    ${toggle('toggleFoes', Foes.on('moods'), 'Enemy personalities', 'The app says what each enemy does, whom it goes for and whether it runs. It adds an Enemies tab next to Play.', 'data-which="moods"')}${Foes.on('moods') ? Tune.moodTune() : ''}
+    ${toggle('toggleFoes', Foes.on('rare'), 'Rare and Legendary monsters', 'Now and then one enemy in a fight is special, with a title and a trait or two. It uses the Enemies tab too.', 'data-which="rare"')}${Foes.on('rare') ? Tune.rareTune() : ''}
     ${more}
   </section>`;
 }
@@ -122,14 +123,14 @@ const gameSwitch = (id) => `${everywhere}<section class="card">${toggle('toggleG
 function swordWorld() {
   const top = gameSwitch('swordworld');
   if (!gameOn('swordworld')) return top;
-  const data = !!builderBook();
+  const data = !!builderBook(), jobsOn = Jobs.on() && jobExtras();
   return `${top}${only()}
   ${anyBooks() ? `<section class="card">${line('swbooks', '📚', 'Books', booksCount())}</section>` : ''}
   <section class="card" id="sw-extras">
     <h3>Extras</h3>
     <p class="muted small">What Sword World adds. All but the party bag are off in a new campaign.</p>
-    ${toggle('toggleJobsSw', Jobs.on() && jobExtras(), 'Job board: Sword World jobs', `Enemies for each part, pay, and notices from Raxia Life and the Shallow Abyss when those books are on.${Jobs.on() ? '' : ' Switches on the job board too.'}`)}
-    ${data ? `${tacticsSwitch()}${rareSwitch()}${bagSwitch()}` : '<p class="muted small">Import your data file on the Sword World tab to see the switches for books, enemies and the party bag.</p>'}
+    ${toggle('toggleJobsSw', jobsOn, 'Job board: Sword World jobs', `Enemies for each part, pay, and notices from Raxia Life and the Shallow Abyss when those books are on.${Jobs.on() ? '' : ' Switches on the job board too.'}`)}${jobsOn ? Tune.jobSwTune() : ''}
+    ${data ? `${tacticsSwitch()}${tacticsOn() ? '<button class="chip" data-act="tuneMoods">Fine-tune personalities ›</button>' : ''}${rareSwitch()}${rareOn() ? Tune.tierTune() : ''}${bagSwitch()}` : '<p class="muted small">Import your data file on the Sword World tab to see the switches for books, enemies and the party bag.</p>'}
   </section>`;
 }
 
@@ -216,6 +217,8 @@ export async function backupNow() {
 }
 
 export const actions = {
+  ...Tune.actions,
+  tuneMoods: () => { (ui.folds ??= {})['tune:moods'] = true; openPage('features'); },
   setPage: (el) => openPage(el.dataset.id),
   looks: () => openLooks(),
   toggleObsidian: (el) => { state.settings.obsidian = el.checked; save('settings'); emit(); },
@@ -251,7 +254,7 @@ export const actions = {
 };
 
 /** Called by app.js when a [data-setting] field changes. */
-export const onChange = rareChange;
+export const { onChange } = Tune;
 
 export function onSetting(key, value) {
   state.settings[key] = value;

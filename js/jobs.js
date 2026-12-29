@@ -7,7 +7,7 @@
 //
 //   Global   : the lists it rolls from, in Tables → General/Job Board
 //              (data/jobs.js; added when a campaign first uses the board)
-//   Campaign : state.jobs = { on, sw (its Sword World part), board: [notice], list: [job], loose: [end],
+//   Campaign : state.jobs = { on, tune (see tune.js), sw (its Sword World part), board: [notice], list: [job], loose: [end],
 //                             arcs: [arc] }
 //     notice = { id, title, client, why, where, place, offer, catch, link }
 //       place = id of the place card it is about, or '' (missing before v0.8.57)
@@ -40,9 +40,9 @@ import { read } from './people.js';
 import { getNpc, newNpc, addNpc, addToMythic, inMythic } from './npcs.js';
 import * as P from './places.js';
 import * as SWJ from './jobsw.js';
+import { jobNumber, jobChance } from './tune.js';
 import { ensureMythicLists, getList, addListItem, removeListItem, meaningOptions, rollMeaning } from './mythic.js';
 
-export const BOARD_SIZE = 5;
 export const PARTS = ['Find out', 'Trouble', 'The heart of it'];
 export const OUTCOMES = ['Done', 'Partly done', 'Failed', 'Walked away'];
 const LIST_MAX = 25; // lines on a Mythic list
@@ -120,8 +120,8 @@ export function makePlace(n) { n.place = P.addPlace(P.baseName(n.where)).id; sto
 /** A notice. client: who posts it · end: the loose end it follows from. */
 export function makeNotice({ client = null, end = null } = {}) {
   let title, where = roll('job-places'), who = client, place = '';
-  // One in four is set somewhere you know.
-  const cards = P.on() && rollDie(4) === 1 ? P.activePlaces() : [];
+  // Now and then it is set somewhere you know.
+  const cards = P.on() && jobChance('place') ? P.activePlaces() : [];
   if (cards.length) { const p = pick(cards); where = p.name; place = p.id; }
   if (end) {
     const kinds = columns('job-linked');
@@ -144,16 +144,16 @@ function fresh(options, taken) {
 export function rollBoard() {
   const old = data().board;
   const board = [];
-  const ends = openEnds();
-  if (ends.length) board.push(fresh({ end: pick(ends) }, board));
+  const ends = openEnds(), size = jobNumber('size');
+  if (ends.length && jobChance('ends')) board.push(fresh({ end: pick(ends) }, board));
   const known = posters().filter((n) => n.id !== board[0]?.client.npc);
   // Up to two from people you know, so a small cast doesn't fill every board.
   for (let i = 0; i < 2 && known.length; i++) {
-    if (rollDie(4) === 1) continue;
+    if (!jobChance('npc')) continue;
     board.push(fresh({ client: asClient(known.splice(rollDie(known.length) - 1, 1)[0]) }, board));
   }
-  board.push(...SWJ.extraNotices(makeNotice).slice(0, BOARD_SIZE - board.length));
-  while (board.length < BOARD_SIZE) board.push(fresh({}, board));
+  board.push(...SWJ.extraNotices(makeNotice).slice(0, size - board.length));
+  while (board.length < size) board.push(fresh({}, board));
   // In any order, so the linked one isn't always on top.
   data().board = board.map((n) => [rollDie(10000), n]).sort((a, b) => a[0] - b[0]).map(([, n]) => n);
   store();

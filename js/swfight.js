@@ -1916,7 +1916,7 @@ export function finish(how, lootBonus = 0) {
     if (found && one) one.won.shards += found;
     const items = collect(f.id, loot, dieFor()).map((x) => `${label(x)}${x.worth == null ? '' : ` (${x.worth.toLocaleString('en-US')}G/${x.kind || '-'})`}`);
     const e = addLog('fight', `${{ won: 'Fight won', lost: 'Fight lost', fled: 'Got away from the fight', other: 'Fight over' }[how]} after ${f.round} round${f.round === 1 ? '' : 's'}`,
-      [left.join('\n'), `${f.over.xp} XP for each character${shards ? `, ${shards} Sword Shard${shards === 1 ? '' : 's'}` : ''}`, rare.length ? `Beaten: ${rare.map((x) => `${x.name} (${R.TIERS[x.tier].name}, ${R.TIERS[x.tier].xp}× XP)`).join(', ')}` : '', driven.length ? `Driven off: ${f.over.driven.join(', ')} (XP, no loot)` : '', items.length ? `Loot: ${items.join(', ')}` : ''].filter(Boolean).join('\n'));
+      [left.join('\n'), `${f.over.xp} XP for each character${shards ? `, ${shards} Sword Shard${shards === 1 ? '' : 's'}` : ''}`, rare.length ? `Beaten: ${rare.map((x) => `${x.name} (${R.tier(x.tier).name}, ${R.tier(x.tier).xp}× XP)`).join(', ')}` : '', driven.length ? `Driven off: ${f.over.driven.join(', ')} (XP, no loot)` : '', items.length ? `Loot: ${items.join(', ')}` : ''].filter(Boolean).join('\n'));
     Object.assign(e, { fight: f.id, mark: 'end' });
     save('log');
   });

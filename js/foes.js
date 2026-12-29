@@ -9,8 +9,8 @@
 //   Campaign : state.foes = { moods, rare (the two switches), chance:
 //                { rare, legendary } (percent for a whole fight, also for
 //                Sword World), list: [foe], rolled (the d100 of this fight) }
-//              null until first used, see general()
-//     foe    = { id, name, mind (key of MINDS), mood (id in MOODS),
+//              null until first used, see general(). Fine-tuning adds `tune`, see tune.js
+//     foe    = { id, name, mind (key of MINDS), mood (its id, see tune.js),
 //                tier: '' | 'rare' | 'legendary', title, traits: [ids],
 //                out: '' | 'down' | 'fled', say: what it does now, or null }
 //     say    = { text, why, ran (true = it runs), kept (it is in the log) }
@@ -18,7 +18,7 @@
 //
 // Sword World has switches of its own (swtactics.js, swrare.js) that only
 // count while the ones here are on. Personalities, titles and traits are
-// in data/foes.js, for both. All house rules.
+// in data/foes.js, for both; tune.js adds your changes. All house rules.
 // =============================================================
 
 import { state, save, emit } from './state.js';
@@ -26,7 +26,8 @@ import { uid, rollDie, pick, shuffle } from './rng.js';
 import { randomName } from './names.js';
 import { party } from './voices.js';
 import { addLog } from './log.js';
-import { MOODS, MOOD_ODDS, EPITHETS, PLAIN_TRAITS } from './data/foes.js';
+import { EPITHETS } from './data/foes.js';
+import { moodOf as moodById, rollMood, weighted, traitsOn } from './tune.js';
 
 export const MINDS = { none: 'Mindless', animal: 'Animal', low: 'Simple', average: 'As smart as you', high: 'Clever' };
 export const TIERS = {
@@ -56,13 +57,6 @@ export function setChance(tier, n) {
 export const list = () => state.foes?.list || [];
 export const byId = (id) => list().find((f) => f.id === id) || null;
 export const standing = () => list().filter((f) => !f.out);
-export function weighted(all) {
-  let n = rollDie(Math.max(1, all.reduce((sum, [, w]) => sum + w, 0)));
-  return all.find(([, w]) => (n -= w) <= 0)?.[0] ?? all[0][0];
-}
-export const rollMood = (mind) => weighted(MOOD_ODDS[mind] || MOOD_ODDS.low);
-export const whatOf = (mood) => mood.plain || mood.what;
-
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 /** Goblin, or Goblin A, B, C… when there are more. A name in use is never given twice. */
 function namesFor(name, count) {
@@ -93,7 +87,7 @@ const has = (f, id) => f.tier && f.traits.includes(id);
 export function make(id, tier) {
   const f = byId(id);
   if (!f) return;
-  const free = Object.keys(PLAIN_TRAITS).filter((x) => x !== 'commanding' || list().length > 1);
+  const free = traitsOn().filter((x) => x !== 'commanding' || list().length > 1);
   Object.assign(f, tier
     ? { tier, title: tier === 'rare' ? pick(EPITHETS) : randomName().split(' ')[0], traits: shuffle(free).slice(0, TIERS[tier].traits) }
     : { tier: '', title: '', traits: [] });
@@ -101,7 +95,8 @@ export function make(id, tier) {
 }
 export function setTrait(id, i, to) {
   const f = byId(id);
-  const next = to || pick(Object.keys(PLAIN_TRAITS).filter((x) => !f.traits.includes(x)));
+  const free = traitsOn().filter((x) => !f.traits.includes(x));
+  const next = to || (free.length ? pick(free) : f.traits[i]);
   if (!f.traits.includes(next)) f.traits[i] = next;
   store();
 }
@@ -131,7 +126,7 @@ function target(aim) {
 }
 /** One action, by its personality. */
 export function act(id) {
-  const f = byId(id), mood = MOODS[f.mood], friends = standing().some((x) => x !== f);
+  const f = byId(id), mood = moodById(f.mood), friends = standing().some((x) => x !== f);
   const want = weighted(Object.entries(mood.does));
   const [whom, why] = target(mood.aim);
   f.say = {
@@ -147,7 +142,7 @@ export function act(id) {
 export const FEARS = { hp: 'It is badly hurt', lead: 'Its leader fell', side: 'Its friends are falling' };
 /** Chance in percent, and why it is 0 when something holds it there. */
 export function nerve(f, reason) {
-  const { run } = MOODS[f.mood], friends = standing().filter((x) => x !== f);
+  const { run } = moodById(f.mood), friends = standing().filter((x) => x !== f);
   if (f.tier === 'legendary') return { chance: 0, why: 'Legendary enemies never run' };
   if (friends.some((x) => has(x, 'commanding'))) return { chance: 0, why: 'its commander still stands' };
   if (reason === 'hp' && run.alone && friends.length) return { chance: 0, why: 'it stays for its friends' };
@@ -155,7 +150,7 @@ export function nerve(f, reason) {
 }
 export function fear(id, reason) {
   const f = byId(id), { chance, why } = nerve(f, reason);
-  if (!chance) f.say = { text: 'stays and fights', why: why || `${MOODS[f.mood].name.toLowerCase()} enemies don't run for that` };
+  if (!chance) f.say = { text: 'stays and fights', why: why || `${moodById(f.mood).name.toLowerCase()} enemies don't run for that` };
   else {
     const n = rollDie(100), ran = n <= chance;
     f.say = { text: ran ? 'runs' : 'keeps its nerve', why: `rolled ${n}, runs on ${chance} or less`, ...(ran ? { ran: true } : {}) };
