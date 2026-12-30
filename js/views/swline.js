@@ -18,6 +18,8 @@ import * as P from '../swplay.js';
 import * as M from '../swmonsters.js';
 import * as F from '../swfight.js';
 import * as T from '../swline.js';
+import * as PRO from '../swprologue.js';
+import * as pro from './swprologue.js';
 import * as along from './swalong.js';
 import { toFight, eventButton } from './swswarm.js';
 import { fateButton, askFate } from './swfate.js';
@@ -30,14 +32,15 @@ const pages = () => T.book().pages;
 export function render() {
   const t = T.trip();
   if (!t) return startCard();
+  if (t.pro) return pro.render(t, { clock: T.canUndo() ? btn('slUndo', '↶ Undo') : '', party: partyCard(t) });
   if (!T.known(t.at)) return `<section class="card">${small('Your data file does not know the place you are in. Import the newest one, or put yourself somewhere else.')}${wide('slHand', '✎ Change by hand')}</section>`;
   return `<div class="sl-grid"><div>${now(t)}</div><div class="sl-side">${mapCard(t)}${supplies(t)}</div><div>${questCard(t)}${partyCard(t)}${along.strip()}</div></div>`;
 }
 
 const startCard = () => `<section class="card"><h3>Daemon's Line</h3>
   <p class="small">The app keeps the clock, the map, food, light and Fatigue, and rolls events and camping. You read the scenes in the book: an event shows its name and page once it is rolled.</p>
-  ${small(`Play the Prologue first. Travel begins on day 1, in the daytime, in ${esc(T.placeName('A'))} (${page(pages().start)}).`)}
-  ${wide('slStart', `Begin in ${esc(T.placeName('A'))}`, '', 'primary')}</section>`;
+  ${PRO.data() ? `${wide('spBegin', 'Begin with the Prologue', '', 'primary')}${wide('slStart', `Skip it and begin in ${esc(T.placeName('A'))}`)}` : `${small(`Play the Prologue first. To play it here, step by step, import the newest private data file. Travel begins on day 1, in the daytime, in ${esc(T.placeName('A'))} (${page(pages().start)}).`)}
+  ${wide('slStart', `Begin in ${esc(T.placeName('A'))}`, '', 'primary')}`}</section>`;
 
 // ---------- clock and supplies ----------
 function clock(t) {
@@ -102,7 +105,7 @@ function now(t) {
   const n = T.areaOf(t.at);
   const steps = n ? `<p class="muted small sf-steps">${['move', 'event', 'free', 'end'].map((k) => (k === t.step ? `<b>${NAMES[k]}</b>` : NAMES[k])).join(' › ')}</p>` : '';
   const body = !T.travelers().length ? wipedCard(t) : t.met ? meeting(t) : !n ? (t.sea ? atSea(t) : t.step === 'end' ? ending(t) : cityCard(t, leave(t))) : { move: moving, event: eventStep, free, end: ending }[t.step](t);
-  return `<section class="card" id="sl-now">${clock(t)}${steps}${n && !t.met ? told(t) : ''}${fairies()}${body}</section>`;
+  return `${pro.backCard(t)}<section class="card" id="sl-now">${clock(t)}${steps}${n && !t.met ? told(t) : ''}${fairies()}${body}</section>`;
 }
 
 /** What happened earlier in this half-day. */
@@ -293,6 +296,7 @@ const then = (fn) => (el) => {
 export const actions = {
   slPlace: () => { const name = T.whereNow(); openPlace((Places.findPlace(name) || Places.addPlace(name)).id); },
   ...cityActions(then),
+  ...pro.actions(then),
   slStart: () => { ui.slMap = null; T.start(); document.getElementById('main').scrollTop = 0; },
   slUndo: () => { ui.slMap = null; T.undo(); toast('Taken back'); },
   slHand: () => openHand(),

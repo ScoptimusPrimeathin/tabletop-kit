@@ -31,6 +31,7 @@ import * as Y from '../swfairy.js';
 import { fairyLine } from './swfairy.js';
 import { speechNote } from './swforms.js';
 import * as T from '../swline.js';
+import * as PRO from '../swprologue.js';
 import * as TAC from '../swtactics.js';
 import * as R from '../swrare.js';
 import { rareCard, rareChip, rareFacts, rareIcon, rareToggle, actions as rareActions } from './swrare.js';
@@ -85,7 +86,7 @@ function setup() {
   return `${steps(0)}
   <section class="card"><h3>Your side</h3>
     <div class="chip-row">${B.builtPcs().map((c) => { const on = inIt.some((t) => t.pc === c.id); return btn('sfPc', `${on ? '✓ ' : ''}${esc(c.name)}`, `data-id="${esc(c.id)}" aria-pressed="${on}"`, on ? 'primary' : ''); }).join('')}</div>
-    <p class="muted small">Characters with a finished sheet. HP and MP are the ones on the sheet.</p>${bagRow(inIt)}</section>
+    <p class="muted small">Characters with a finished sheet. HP and MP are the ones on the sheet.</p>${inIt.some((t) => !t.pc) ? `<p class="small">With you: ${inIt.filter((t) => !t.pc).map((t) => `<b>${esc(t.name)}</b> ${t.hp}/${t.maxHp} HP`).join(', ')}</p>` : ''}${bagRow(inIt.filter((t) => t.pc))}</section>
   ${fellowSetup()}${guardSetup()}
   ${event ? `<section class="card"><h3>${esc(event.name)} <span class="muted small">Combat Event, level ${event.level}</span></h3>${swarmFacts(event)}</section>` : `<section class="card"><h3>Enemies <span class="muted small">${count} of ${F.MAX_SIDE}</span></h3>
     ${foes.map((g) => { const m = M.byId(g.mon); const s = g.tokens.reduce((n, t) => n + t.shards, 0); return `<div class="sf-foe"><span><b>${esc(g.tokens[0].name.split(':')[0])}</b> <span class="muted small">level ${m?.level ?? '—'}${g.tokens.length > 1 ? ` · ${g.tokens.length} sections` : ''}</span> ${moodChip(g)} ${rareChip(g)}</span>
@@ -97,7 +98,7 @@ function setup() {
     <div class="sf-list">${found.slice(0, LIST).map((m) => `<button class="mon-row" data-act="sfAdd" data-id="${esc(m.id)}" ${count + F.tokensFor(m) > F.MAX_SIDE ? 'disabled' : ''}><span class="mon-level">${m.level ?? '—'}</span><span class="grow"><b>${esc(m.name)}</b>${F.tokensFor(m) > 1 ? ` <span class="muted small">${F.tokensFor(m)} sections</span>` : ''}</span><span class="muted">＋</span></button>`).join('') || '<p class="muted small">Nothing matches.</p>'}</div>
     ${found.length > LIST ? `<p class="muted small">${found.length - LIST} more. Search or set a level.</p>` : ''}
     <p class="muted small">Up to ${F.MAX_SIDE} on a side. Each section of a big monster counts as one.</p></section>`}
-  ${nav('', 'sfToBefore', 'Next', !inIt.length || !foes.length)}`;
+  ${nav('', 'sfToBefore', 'Next', !inIt.some((t) => t.pc) || !foes.length)}`;
 }
 /** Who has the party bag, when that can matter. */
 const bagRow = (list) => (I.isOn() && I.bag().gear.length && list.length > 1 && !I.forAll() ? `<div class="small">Who carries the party bag?</div>
@@ -110,7 +111,7 @@ const step = (act, n, data = '', min = 0) => `<button class="round" data-act="${
 function before() {
   const f = F.fight();
   const target = F.foeInitiative();
-  const pcs = F.alive('pc');
+  const pcs = F.alive('pc').filter((t) => t.pc);
   return `${steps(1)}
   ${rareCard()}
   ${F.swarmed() ? '<section class="card"><p class="small">A Combat Event needs no Monster Knowledge check and no placement: everyone is in the same place (p. 22).</p></section>' : `<section class="card"><h3>Monster Knowledge</h3>
@@ -145,13 +146,13 @@ function placement() {
 // ---------------------------------------------------------------
 const bar = (n, max, cls = '') => `<span class="swp-bar ${cls}"><span style="width:${Math.max(0, Math.min(100, max ? 100 * n / max : 0))}%"></span></span>`;
 const ICON = { pc: '🛡️', foe: '👹' };
-const faceOf = (t) => (t.pc ? F.pcOf(t)?.icon || ICON.pc : ICON.foe);
+const faceOf = (t) => (t.pc ? F.pcOf(t)?.icon || ICON.pc : ICON[t.side]);
 const left = (n) => (n == null ? '∞' : n);
 
 function tokenBox(t) {
   const f = F.fight();
   const v = F.vit(t);
-  const see = t.pc || F.statsShown(F.monOf(t));
+  const see = F.seen(t);
   const down = F.down(t);
   const cls = [t.side, f.turn === t.id ? 'now' : '', f.side === t.side && !down && !t.acted ? 'ready' : '', t.acted ? 'done' : '', down ? 'down' : '', t.rare?.tier || ''].join(' ');
   return `<button class="sf-token ${cls}" data-act="sfToken" data-id="${t.id}">
@@ -171,6 +172,14 @@ function reminders() {
   return all.length ? `<section class="sf-active" aria-label="Active now"><b>⏳ Active now</b>${all.map((x) => `<span class="${x.left === 1 ? 'soon' : ''}"><b>${esc(x.name)}</b> on ${esc(x.on.join(', '))} · ${x.left == null ? 'whole fight' : plural(x.left, 'round')}</span>`).join('')}</section>` : '';
 }
 
+/** Whom the Prologue makes you protect. */
+function countLine(f) {
+  const c = f.count;
+  if (!c) return '';
+  return `<section class="sf-active" aria-label="${esc(c.many)}"><b>🛡️ ${esc(c.many)} still standing (p. ${c.p})</b>${c.left.map((n) => `<span>${n}</span>`).join('') || '<span>none</span>'}
+    <span class="sf-count small">${c.lost ? esc(c.fell) : c.last ? `Last round: ${c.last.die} + ${c.last.total - c.last.die} = ${c.last.total}, ${c.last.hit ? `${esc(c.one)} ${c.last.hit} fell` : 'nobody fell'}` : 'The app rolls at the end of each round.'}</span></section>`;
+}
+
 function lastResult() {
   const r = ui.sfLast;
   if (!r || r.fight !== F.fight().id) return '';
@@ -187,7 +196,7 @@ function battle() {
   const acting = turn && (!turn.pc || F.pcOf(turn)?.build) ? turn : null; // the character may be deleted by now
   return `<div class="sf-head side-${f.side}"><span><b>Round ${f.round}</b> · ${f.side === 'pc' ? 'Your side' : 'Enemies'}</span>
       <span class="row"><button class="chip" data-act="sfUndo" ${F.canUndo() ? '' : 'disabled'}>↶ Undo</button>${beside() ? '' : `<button class="chip ${ui.sfWrite ? 'primary' : ''}" data-act="sfWrite" aria-label="Write in the log" aria-pressed="${!!ui.sfWrite}">💬</button>`}<button class="chip" data-act="sfMenu" aria-label="More">⋯</button></span></div>
-  ${reminders()}
+  ${reminders()}${countLine(f)}
   <div class="sf-grid"><div>${field()}</div>
   <div id="sf-panel">${won && !f.guards?.some((g) => g.die) ? `<section class="card"><b>${f.away ? 'You got away.' : won === 'pc' ? 'Every enemy is down.' : 'Your side is down.'}</b><button class="wide primary" data-act="sfEnd">Finish the fight ›</button></section>` : ''}
     ${ui.sfWrite && !beside() ? `<section class="card">${renderComposer()}<p class="muted small">This goes into the log right here, between the turns.</p></section>` : ''}
@@ -316,7 +325,7 @@ function aim(t, s, x) {
   const picked = x.max === 0 ? [t] : s.pick.map(F.byId).filter((y) => y && list.includes(y));
   const hidden = !s.all && x.max !== 0 && F.targets(t, x.r, true).some((y) => !list.includes(y));
   const foe = picked.some((y) => !y.pc);
-  const eva = (y) => { if (!F.statsShown(F.monOf(y)) && !y.pc) return ''; const kind = x.e && t.pc ? F.resists(x.e, t, y) : x.act?.kind ?? (x.heals ? '' : 'eva'); if (!kind) return ''; const g = F.guard(y, kind); return g == null ? '' : ` <span class="muted small">${F.RESIST[kind]} ${y.pc ? signed(g) : y.dice ? signed(g) : M.fixed(g)}</span>`; };
+  const eva = (y) => { if (!F.seen(y)) return ''; const kind = x.e && t.pc ? F.resists(x.e, t, y) : x.act?.kind ?? (x.heals ? '' : 'eva'); if (!kind) return ''; const g = F.guard(y, kind); return g == null ? '' : ` <span class="muted small">${F.RESIST[kind]} ${y.pc ? signed(g) : y.dice ? signed(g) : M.fixed(g)}</span>`; };
   const weak = !t.pc ? '' : picked.map((y) => { const w = F.weakness(F.monOf(y)); if (!w) return ''; const b = F.weakBonus(y, { magic: !!x.magic, type: x.type }); return `<p class="sf-note sf-good">Weak Point of ${esc(y.name)}: ${esc(w.text)}${b.acc || b.dmg ? ' (counted)' : ' (not counted, add it below if it applies)'}</p>`; }).join('');
   const stray = picked.some((y) => (x.act || x.w || /shot/i.test(x.r.form)) && x.act?.kind !== 'fort' && F.strays(t, y, x.r)) && picked.length === 1;
   const hurts = t.pc ? !x.e || x.e.rolls || x.e.table : true;
@@ -339,8 +348,8 @@ function aim(t, s, x) {
 function attackPanel(t, s) {
   const x = chosen(t, s);
   if (!t.pc) {
-    const more = F.statsShown(F.monOf(t)) ? [['Accuracy', R.accParts(t, x.act.does === 'attack')], ['damage', R.dmgParts(t)]].filter(([, l]) => l.length).map(([n, l]) => `${n} ${l.map(([w, k]) => `${signed(k)} ${w}`).join(', ')}`) : [];
-    return `<p class="small">${esc(x.name)} · Accuracy ${F.statsShown(F.monOf(t)) ? `${signed(x.act.sv)} (${M.fixed(x.act.sv)})` : '?'} · ${esc(x.act.damage)}${more.length ? `<br><span class="muted">Added for you: ${more.join('; ')}</span>` : ''}</p>
+    const more = F.seen(t) ? [['Accuracy', R.accParts(t, x.act.does === 'attack')], ['damage', R.dmgParts(t)]].filter(([, l]) => l.length).map(([n, l]) => `${n} ${l.map(([w, k]) => `${signed(k)} ${w}`).join(', ')}`) : [];
+    return `<p class="small">${esc(x.name)} · Accuracy ${F.seen(t) ? `${signed(x.act.sv)} (${M.fixed(x.act.sv)})` : '?'} · ${esc(x.act.damage)}${more.length ? `<br><span class="muted">Added for you: ${more.join('; ')}</span>` : ''}</p>
       ${farChoice(t, s)}${aim(t, s, x)}`;
   }
   const c = F.pcOf(t);
@@ -535,7 +544,7 @@ function openToken(id) {
   const body = el.querySelector('.sheet-body');
   const draw = () => {
     const t = F.byId(id); const f = F.fight();
-    const v = F.vit(t); const m = F.monOf(t); const see = t.pc || F.statsShown(m); const down = F.down(t);
+    const v = F.vit(t); const m = F.monOf(t); const see = F.seen(t); const down = F.down(t);
     const fixed = (n) => (n == null ? '—' : t.pc ? signed(n) : `${signed(n)} (${M.fixed(n)})`);
     body.innerHTML = `
       ${f.side === t.side && !t.acted && !down && f.turn !== t.id ? '<button class="wide primary" data-do="turn">Start this turn</button>' : ''}
@@ -743,7 +752,7 @@ export const actions = {
   sfWrite: () => { ui.sfWrite = !ui.sfWrite; emit(); if (ui.sfWrite) toPanel(); },
   sfMenu: () => openMenu(),
   sfEnd: () => openEnd(),
-  sfClose: () => { const { quest, job, line, over, away } = F.fight(); F.cancel(); ui.sfLast = ui.sf = ui.sg = null; ui.swTab = quest || line ? 'quest' : 'rolls'; if (line) { ui.questTab = 'line'; ui.slMap = null; T.fought(line, over, away); } if (job) fightEnded(job, over?.how); top(); emit(); },
+  sfClose: () => { const { quest, job, line, over, away } = F.fight(); F.cancel(); ui.sfLast = ui.sf = ui.sg = null; ui.swTab = quest || line ? 'quest' : 'rolls'; if (line) { ui.questTab = 'line'; ui.slMap = null; if (line.pro) PRO.fought(line, over); else T.fought(line, over, away); } if (job) fightEnded(job, over?.how); top(); emit(); },
 
   sfAct: (el) => { const t = now(); const s = pickState(t); if (s.act === el.dataset.id && !s.form) { s.act = ''; emit(); } else choose(t, el.dataset.id); },
   sfKey: (el) => { const t = now(); const s = pickState(t); Object.assign(s, { key: el.dataset.id, bullet: null, mp: null, roll: 0, stones: [], stoneMp: null }); suggest(t, s); emit(); },

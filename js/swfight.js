@@ -38,11 +38,16 @@
 //                or { moved } when one changed hands
 //     over       what the finished fight gave (see finish)
 //     line       a fight from the Travel screen (Daemon's Line): { swarm: id,
-//                lord, plus, event }, see fought() in swline.js
+//                lord, plus, event }, see fought() in swline.js. In the Prologue:
+//                { pro: 'swarm' | 'boss', allies, with, more, count }, see swprologue.js
 //     guards     [{ n (name), mp, max, day (its once-a-day action was used), did (round), die, aim }]
 //                Guardian Fellows: not tokens, because nobody can target them.
 //                Other Fellows too (v0.8.66), with npc (their card), acts (their table
 //                when they joined, swfellow.js) and resting (sits out until after this round)
+//     count      someone the Prologue makes you protect: { left: [numbers], one, many, fell, p,
+//                last: { die, total, hit }, lost }, one roll at the end of each round (v0.8.68)
+//   A token of your side with mon instead of pc is an ally, such as a train guard: it uses the
+//   monster's numbers, and you act for it (v0.8.68).
 //     away       how everyone got away: 'escape' | the name of the action
 //   state.swPlay.pcs[].won = { levels, shards }, for "End of session"
 //   Global   : settings.swHideStats = true: a failed knowledge check hides the
@@ -158,6 +163,8 @@ export function weakBonus(t, { magic = false, type = '' } = {}) {
 }
 /** Numbers of this monster on screen? */
 export const statsShown = (m) => !m || !state.settings.swHideStats || M.statsKnown(m);
+/** The same for a token: your own side has nothing to hide. */
+export const seen = (t) => t.side === 'pc' || statsShown(monOf(t));
 
 const has = (t, feat, re) => {
   if (!t.pc) return re.test(monOf(t)?.skills || '');
@@ -351,14 +358,21 @@ export function changeFate(x) {
 // ---------------------------------------------------------------
 export function start(foes = [], quest = false, job = null, line = null) {
   SW.play().fight = { id: uid(), step: 'setup', round: 0, side: 'pc', first: null, turn: null, seq: 0, who: null, pre: [], tokens: [], hist: [], ...(quest ? { quest } : {}), ...(job ? { job } : {}), ...(line ? { line } : {}) };
-  for (const c of B.builtPcs().slice(0, 2)) togglePc(c.id);
+  for (const c of B.builtPcs().slice(0, line?.pro ? MAX_SIDE - 2 : 2)) togglePc(c.id);
+  for (const x of line?.allies || []) addAlly(x);
   const left = foes.filter((f) => { const n = fight().tokens.length; const ok = addMonster(f.id, f.n || 1, f.shards || 0); if (f.boss) fight().tokens.slice(n).forEach((t) => { t.boss = true; }); return !ok; });
   if (line?.plus) sideOf('foe').forEach((t) => addFx(t, { name: 'Wrath of the Lord', text: 'all checks', mod: { acc: line.plus, eva: line.plus, res: line.plus, cast: line.plus } }));
-  store(); emit();
+  if (line?.with && S.met().some((g) => g.n === line.with)) toggleGuard(line.with);
+  measure(); store(); emit();
   return left;
 }
+/** Someone with a monster's numbers on your side. They roll dice like a character. x: { mon, name, hp, mp } */
+function addAlly(x) {
+  const p = M.byId(x.mon)?.parts[0];
+  if (p && sideOf('pc').length < MAX_SIDE) fight().tokens.push(token({ side: 'pc', mon: x.mon, group: uid(), part: 0, name: x.name, ally: x.i, main: false, shards: 0, hp: x.hp ?? p.hp, maxHp: p.hp, mp: x.mp ?? p.mp, maxMp: p.mp, dice: true }));
+}
 /** Leave without counting anything. */
-export function cancel() { keepGuards(); fight().tokens.forEach((t) => t.fx.forEach((x) => fxOver(t, x))); delete state.swPlay.fight; store(); emit(); }
+export function cancel() { keepGuards(); keepAllies(); fight().tokens.forEach((t) => t.fx.forEach((x) => fxOver(t, x))); delete state.swPlay.fight; store(); emit(); }
 
 const token = (o) => ({ id: uid(), area: 'front', fx: [], ...o });
 
@@ -397,10 +411,20 @@ export function addMonster(id, n = 1, shards = 0) {
         }));
       }
     });
+    if (shards && f.line?.pro) share(f.tokens.filter((t) => t.group === group), shards);
   }
   sideOf('foe').forEach(T.settle);
   rename(); measure(); store(); emit();
   return true;
+}
+/** Every section gets the same, as far as it goes, main ones first: Daemon's Line p. 21 asks for that without a GM. */
+function share(tokens, n) {
+  const list = [...tokens].sort((a, b) => !!b.main - !!a.main);
+  list.forEach((t, i) => {
+    const p = partOf(t); t.shards = Math.floor(n / list.length) + (i < n % list.length ? 1 : 0);
+    if (p.hp != null) t.hp = t.maxHp = p.hp + t.shards * 5;
+    if (p.mp != null) t.mp = t.maxMp = p.mp + t.shards;
+  });
 }
 export function dropGroup(group) {
   const f = fight();
@@ -438,6 +462,7 @@ export const kinds = () => [...new Set(sideOf('foe').map((t) => t.mon))].map(M.b
 /** Give a monster Sword Shards before the fight: +5 HP and +1 MP each (p. 384). */
 export function setShards(group, n) {
   const g = groups().find((x) => x.id === group);
+  if (fight().line?.pro) { share(g.tokens, Math.max(0, n)); store(); emit(); return; }
   const t = g.tokens.find((x) => x.shards) || g.tokens.find((x) => x.main) || g.tokens[0];
   const p = partOf(t);
   t.shards = Math.max(0, n);
@@ -473,7 +498,7 @@ export function rollInitiative() {
   return play(rollInitiative, () => {
     const f = fight();
     const target = foeInitiative();
-    const rolls = alive('pc').map((t) => { const key = `init:${t.id}`; const sv = initiativeOf(pcOf(t)); return { t, key, sv, r: SW.rollCheck(pcOf(t), { sv, mod: turnedBy(key), target, kind: 'initiative', dice: two6(key) }) }; });
+    const rolls = alive('pc').filter((t) => t.pc).map((t) => { const key = `init:${t.id}`; const sv = initiativeOf(pcOf(t)); return { t, key, sv, r: SW.rollCheck(pcOf(t), { sv, mod: turnedBy(key), target, kind: 'initiative', dice: two6(key) }) }; });
     const best = rolls.reduce((a, x) => (!a || x.r.value > a.r.value ? x : a), null);
     f.init = rolls.map(({ t, r }) => `${t.name} ${r.value} ${two(r)}`).join(', ');
     if (target != null) f.first = best && best.r.value >= target ? 'pc' : 'foe';
@@ -503,6 +528,7 @@ export function begin() {
     const f = fight();
     const names = (side) => (side === 'pc' ? sideOf('pc').map((t) => t.name).join(', ') : kinds().map((m) => { const n = groups().filter((g) => g.mon === m.id).length; return `${m.name}${n > 1 ? ` ×${n}` : ''}`; }).join(', '));
     Object.assign(f, { step: 'on', round: 1, side: f.first });
+    startCount(f);
     // The side that acts first was placed after it won: being in front counts as a normal move (p. 126).
     // In a Combat Event everyone is in the same place (Daemon's Line p. 22).
     if (!swarmed()) for (const t of alive(f.first)) if (t.area === 'front') t.moved = true;
@@ -579,9 +605,33 @@ function passSide() {
   if (f.side === 'pc') for (const g of f.guards || []) { g.die = null; if (g.did !== f.round) { g.did = f.round; ended.push(...tick(actor(g))); } }
   sideOf(f.side).forEach((t) => { t.acted = false; t.moved = false; });
   f.turn = null;
-  if (f.side !== f.first) { f.round += 1; f.who = null; }
+  if (f.side !== f.first) { ended.push(...countDown(f)); f.round += 1; f.who = null; }
   f.side = other(f.side);
   return ended;
+}
+/** Who is still there to protect when the fight begins (Daemon's Line p. 98). */
+function startCount(f) {
+  const c = f.line?.count;
+  if (!c) return;
+  const gone = [...(c.gone || []), ...(heads() > c.over[0] ? c.over[1] : [])];
+  f.count = { left: Array.from({ length: c.n }, (_, i) => i + 1).filter((n) => !gone.includes(n)), one: c.one, many: c.many, fell: c.fell, p: c.p };
+}
+/** At the end of a round: 1d + the rounds so far, and the highest number up to that falls. */
+function countDown(f) {
+  const c = f.count;
+  if (!c || c.lost || winner()) return [];
+  let line = c.fell;
+  if (!c.left.length) { c.lost = true; delete c.last; } else {
+    const die = one6(`count:${f.round}`); const total = die + f.round;
+    const hit = c.left.filter((n) => n <= total).pop();
+    c.last = { die, total, ...(hit ? { hit } : {}) };
+    c.left = c.left.filter((n) => n !== hit);
+    line = `Rolled ${die} + ${f.round} = ${total}: ${hit ? `${c.one} ${hit} falls` : `no ${c.one} falls`}`;
+  }
+  f.actor = `End of round ${f.round}`;
+  note(line, c.lost || c.last.hit ? line.split(': ').pop() : '');
+  delete f.actor;
+  return [line];
 }
 /** Who could go next, in the order of the field. A monster finishes all its sections first. */
 export function waiting() {
@@ -839,7 +889,7 @@ const plus = (parts) => parts.filter(([, n]) => n).map(([name, n]) => `, ${signe
 function sumOf(t, r) {
   if (r.auto === 'failure') return `[1, 1], automatic failure${t.pc ? `, +${SW.XP_PER_FAIL} XP` : ''}`;
   const start = !r.dice ? (r.own || (r.set ? `the dice count as ${r.set}` : 'fixed 7')) : `${fateDice(r.key)}[${r.dice.join(', ')}] = ${r.dice[0] + r.dice[1]}${r.auto === 'success' ? ', +5 double 6s, automatic success' : ''}`;
-  return statsShown(monOf(t)) ? once(`${start}${plus(r.parts)} = **${r.value}**`) : `${r.dice ? `[${r.dice.join(', ')}], in all ` : ''}**${r.value}**`;
+  return seen(t) ? once(`${start}${plus(r.parts)} = **${r.value}**`) : `${r.dice ? `[${r.dice.join(', ')}], in all ` : ''}**${r.value}**`;
 }
 
 /** Defend against a finished check. label: what the check is, turn: which of several attacks. Returns { hit, more, d }. */
@@ -1162,7 +1212,7 @@ export function strike(t, act, r, list, o = {}) {
   if (act.damage && !parsed) throw new Error('Write the damage like 2d+3 or Power 10+4');
   return play(() => strike(byId(t.id), act, r, list.map((x) => byId(x.id)), o), () => {
     pay(t, act.mp); tally(t, act.does);
-    if (!t.pc && T.on()) { delete t.plan; (t.used ??= {})[act.name] = fight().round; if (list.length === 1) fight().focus = list[0].id; }
+    if (t.side === 'foe' && !t.pc && T.on()) { delete t.plan; (t.used ??= {})[act.name] = fight().round; if (list.length === 1) fight().focus = list[0].id; }
     const own = parsed?.power != null ? 'Magic Power' : act.name;
     const a = act.kind ? check(t, 'acc', [[own, act.sv || 0], ...(act.kind === 'eva' ? R.accParts(t, act.does === 'attack') : []), ...fxParts(t, act.kind === 'eva' ? 'acc' : 'cast'), [BY_HAND, o.acc || 0]], o.dice ?? t.dice) : null;
     const hitBy = [];
@@ -1189,7 +1239,7 @@ export function strike(t, act, r, list, o = {}) {
       return { on: x.name, text: `${how}${l.text}${venom.text}${drunk}`, hi: l.hi, more: [...d.more, ...damageText({ ...roll, half: !d.hit, bonus, def, magic: !!act.magic }), ...(fire ? [`**Burning:** [${fire}], ${burnt} more magic damage`] : []), ...venom.more] };
     });
     if (act.left !== undefined && hitBy.length) hitBy.forEach((x) => addFx(x, { name: act.name, text: act.effect || '', left: act.left, by: t.id }));
-    if (act.does === 'attack' && !t.pc && T.on() && !tooMuch(t, 'attack')) T.again(t);
+    if (act.does === 'attack' && t.side === 'foe' && T.on() && !tooMuch(t, 'attack')) T.again(t);
     return out;
   });
 }
@@ -1594,8 +1644,15 @@ const WIDE = '**Combat Event:** doubled, because it hits a wide area';
 /** The Might depends on how many characters take part (p. 22). Fellows count, Guardian Fellows don't (p. 28). */
 function measure() {
   if (fight().step !== 'setup') return;
-  for (const t of sideOf('foe').filter(isSwarm)) t.hp = t.maxHp = S.might(monOf(t).swarm, heads());
   const f = fight();
+  const x = f.line?.more; // more enemies for more characters (Prologue)
+  if (x && sideOf('foe').length && f.line.heads !== heads()) {
+    f.line.heads = heads();
+    const have = groups().filter((g) => g.mon === x.id).map((g) => g.id); const want = heads() >= x.from ? Math.ceil(heads() / 2) : 0;
+    while (have.length > want) dropGroup(have.pop());
+    if (have.length < want) addMonster(x.id, want - have.length);
+  }
+  for (const t of sideOf('foe').filter(isSwarm)) t.hp = t.maxHp = S.might(monOf(t).swarm, heads());
   if (!f.guards) return;
   f.guards = [...fellows(), ...guardians().slice(-S.most(sideOf('pc').length))];
   for (const g of guardians()) { const max = S.maxMp(S.guard(g.n), guardLevel()); g.mp = g.mp === g.max ? max : Math.min(g.mp, max); g.max = max; }
@@ -1605,7 +1662,7 @@ function withstand(t, kind, tn, key, was, then) {
   const r = check(t, key, guardParts(t, kind));
   const good = (x) => x.auto === 'success' || (x.auto !== 'failure' && x.value >= tn);
   const ok = good(r);
-  if (!ok) offerCheck(pcOf(t), key, `${t.name}'s ${RESIST[kind]}`, r, `${shown(r)} against ${tn}, ${was}`, (x) => (good(x) ? `${shown(x)}, ${then}` : ''));
+  if (!ok && t.pc) offerCheck(pcOf(t), key, `${t.name}'s ${RESIST[kind]}`, r, `${shown(r)} against ${tn}, ${was}`, (x) => (good(x) ? `${shown(x)}, ${then}` : ''));
   return { ok, line: `${RESIST[kind]} ${shown(r)} against ${tn}`, more: `**${t.name}'s ${RESIST[kind]}:** ${sumOf(t, r)}, against ${tn}` };
 }
 
@@ -1647,7 +1704,7 @@ export function swarmTurn(id, o = {}) {
         const bad = rider.tired ? 'Fatigue +1' : `${rider.mod} to all checks`;
         const w = withstand(x, 'fort', rider.tn, `rider:${x.id}`, bad, 'nothing more happens');
         more.push(w.more); after = `. ${w.line}${w.ok ? '' : `: ${bad}`}`;
-        if (!w.ok && rider.tired) tire(pcOf(x), 1, s.n, true);
+        if (!w.ok && rider.tired) { if (x.pc) tire(pcOf(x), 1, s.n, true); }
         else if (!w.ok) addFx(x, { name: rider.n, text: rider.text || 'all checks', by: t.id, mod: all(rider.mod) });
       }
       say('Attack', x, `${l.text}${after}`, l.hi, more);
@@ -1681,7 +1738,7 @@ function swarmSpell(t, spell, o, say) {
 /** '' when the party can try now, or why not. */
 export function fleeBlock() {
   const f = fight();
-  if (guardians().length) return 'Nobody can escape from a fight in a Shallow Abyss';
+  if (guardians().length || f.line?.pro) return 'Nobody can escape from a fight in a Shallow Abyss';
   return f.side === 'pc' && !f.turn && !sideOf('pc').some((t) => t.acted || t.began === f.round) ? '' : 'Only at the start of your side\'s round';
 }
 /** The whole party leaves. carry: { [who can't act]: who carries them }. Whoever stays behind dies. */
@@ -1758,6 +1815,11 @@ function keepGuards() {
   for (const g of fellows()) { const own = state.npcs.find((x) => x.id === g.npc)?.fellow; if (own) { if (g.mp < g.max) own.now = g.mp; else delete own.now; } }
   if (fellows().length) save('npcs');
 }
+/** The same for the train guards of the Prologue. */
+function keepAllies() {
+  const pro = state.swPlay.line?.pro;
+  if (pro?.help) for (const t of sideOf('pc').filter((x) => x.ally != null)) pro.help[t.ally] = { hp: t.hp, mp: t.mp };
+}
 const actor = (g) => ({ id: `g:${g.n}`, side: 'pc', name: g.n, area: 'front', fx: [] });
 /** Run something a guardian does, with its name in the log. */
 function asGuard(g, fn) { const f = fight(); f.actor = g.n; f.turn = null; try { return fn(actor(g)); } finally { delete f.actor; } }
@@ -1774,7 +1836,7 @@ export const usedUp = (g, a) => !!a.once && g.day != null && g.day === (state.sw
 export const guardCost = (a, n) => (a.mp || 0) * (a.many ? Math.max(1, n) : 1);
 /** Who an action can be used on. A guardian counts as being next to a character of your choice (Core I p. 196). */
 export function guardTargets(a) {
-  const friends = () => sideOf('pc').filter((t) => !t.fled && pcOf(t)?.build && !vit(t).dead);
+  const friends = () => sideOf('pc').filter((t) => !t.fled && (t.pc ? pcOf(t)?.build && !vit(t).dead : !down(t)));
   if (a.do === 'cover') return friends().filter((t) => !down(t));
   if (a.do === 'fx' && a.id) { // a spell from the library: on anyone, those it is meant for first
     const foes = alive('foe').filter((x) => alive('pc').some((y) => reaches(y, x, { n: a.far || 0 })));
@@ -1970,7 +2032,7 @@ export function finish(how, lootBonus = 0) {
       B.touch(c);
     }
     // Sword Shards belong to the party, so they are counted once.
-    const one = pcOf(sideOf('pc')[0] || {});
+    const one = pcOf(sideOf('pc').find((t) => t.pc) || {});
     const found = f.quest ? spare : shards;
     if (found && one) one.won.shards += found;
     const items = collect(f.id, loot, dieFor()).map((x) => `${label(x)}${x.worth == null ? '' : ` (${x.worth.toLocaleString('en-US')}G/${x.kind || '-'})`}`);
