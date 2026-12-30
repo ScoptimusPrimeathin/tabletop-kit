@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.65 (Fellow sheets)
+**Version:** 0.8.66 (Fellows in fights)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -94,7 +94,7 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/recall.js`, `js/views/recall.js` | Search, stars, reading view, Story so far, NPC history |
 | `js/swfight.js` | Sword World fights: tokens, turns, reach, attacks, spells, reminders, undo, the log lines, the end |
 | `js/views/swfight.js` | The fight screen, from setup to loot |
-| `js/swfellow.js`, `js/views/swfellow.js` | Fellows: the action table on an NPC card, made from a character or typed in; cards of the Guardian Fellows |
+| `js/swfellow.js`, `js/views/swfellow.js` | Fellows (their fights: `js/swfight.js`): the action table on an NPC card, made from a character or typed in; cards of the Guardian Fellows |
 | `js/swtactics.js`, `js/views/swtactics.js` | How enemies act: personality, whom they go for, running away, the suggestion on their turn |
 | `js/swrare.js`, `js/views/swrare.js` | Rare and Legendary enemies: chances, traits, a borrowed skill, extra rewards |
 | `js/swfate.js`, `js/views/swfate.js` | Change Fate: who has it, used today, the button and its preview |
@@ -1055,6 +1055,18 @@ First of three releases; the next ones bring Fellows into fights, then checks, h
   are the same. Feats that need an earlier action (Double Cast, Multi-Action, Cheat Cast) have to be typed in. Songs, evocations, aspects and stratagems are text; you apply them.
 - **Guardian Fellows:** once one of their relics is ticked, they get an NPC card (`syncGuards`) with their table and what they say. Crossing the relic out removes an unused card; one you delete stays deleted until "Open card".
   Who they are and what they say needs the new private data file (`line.guards[]`: `race, gender, age, classes, languages, intro`, and `line` on each action). Without it the cards show the numbers only.
+
+## v0.8.66 — Fellows in fights
+Second of the three Fellow releases. They use the Guardian Fellows' engine in `js/swfight.js`, with finished numbers instead of ones that grow with the party (`guardPlus`).
+- **Setup:** a "Fellows" card (`fellowSetup`) with everyone who has a sheet, while the switch is on. Reminders only, nothing is blocked: a normal and a Guardian Fellow at once with two or more characters, more Fellows than
+  characters (both Daemon's Line p. 26, with that book on), and someone who is in the fight already. Normal Fellows count as characters for the Might of a Combat Event, Guardian Fellows don't (p. 28).
+- **Turn:** roll 1d, choose the action and then the targets, as the book has it, or do nothing. After Power Strike and the like they sit out the next turn (`resting`). A Fellow counts as being beside a character of your choice.
+- **What they say** is written in the log and on the result, for Guardian Fellows too (with the data file from 0.8.65).
+- **Cover:** adds the Fellow's Defense, or takes the given amount off magic damage, for the next hit on that friend (Core I p. 211).
+- **Spells without damage** go by the library entry: who can resist does, and the reminder counts down. As with a character's own spells, you apply the effect. Attacks without a number, songs and the like are text.
+- **Data (per campaign):** in the fight `guards[]` with `npc`, `acts`, `resting`. MP carry over on the sheet as `npc.fellow.now` (missing = full); "Full MP" in the setup and on the card until resting does it (next release).
+- **Also changed:** reminders of a Fellow who doesn't act in a round now count down, and a die left open when you end your side is gone the next round.
+- **Left out:** effects that help a Fellow (a buff on their attacks) are not counted.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

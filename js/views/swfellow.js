@@ -13,6 +13,8 @@ import { rollDie } from '../rng.js';
 import { getNpc, newNpc, updateNpc } from '../npcs.js';
 import * as F from '../swfellow.js';
 import * as S from '../swswarm.js';
+import * as T from '../swline.js';
+import * as X from '../swfight.js';
 import * as SW from '../swordworld.js';
 import * as B from '../swbuilder.js';
 import { esc, sheet, closeSheet, toast, askConfirm } from '../ui.js';
@@ -67,7 +69,7 @@ export function card(n) {
   const level = B.builtPcs().length ? S.partyLevel() : f.level;
   const bad = [...F.problems(f), ...F.twice(n)];
   return `<section class="card" id="fellow"><div class="row spread"><h3>🤝 Fellow sheet</h3><button class="chip" data-act="feInfo">✎ Details</button></div>
-    <p class="small">${[esc(who(f)), esc(f.classes)].filter(Boolean).join('<br>')}${who(f) || f.classes ? '<br>' : ''}Level ${f.level} · ${f.mp == null ? 'no MP' : `${f.mp} MP`}${f.languages ? `<br>${esc(f.languages)}` : ''}</p>
+    <p class="small">${[esc(who(f)), esc(f.classes)].filter(Boolean).join('<br>')}${who(f) || f.classes ? '<br>' : ''}Level ${f.level} · ${!f.mp ? 'no MP' : F.mpNow(f) < f.mp ? `<b>${F.mpNow(f)}</b>/${f.mp} MP <button class="chip" data-act="feFull">Full MP</button>` : `${f.mp} MP`}${f.languages ? `<br>${esc(f.languages)}` : ''}</p>
     ${f.intro ? `<p class="small"><i>${say(f.intro)}</i></p>` : ''}
     ${table(n, f.acts, 0, true)}
     ${bad.map((x) => `<p class="warn small">${esc(x)}</p>`).join('')}
@@ -225,11 +227,34 @@ export const actions = {
     updateNpc(n.id, { fellow: f });
     toast(lost.length ? `Updated. No longer possible: ${lost.join(', ')}` : `Updated: level ${f.level}`);
   },
+  feFull: () => { const n = current(); delete n.fellow.now; updateNpc(n.id, {}); },
   feDrop: async () => {
     const n = current();
     if (!(await askConfirm(`Remove ${n.name}'s Fellow sheet? The card and everything else on it stays.`, 'Remove'))) return;
     delete n.fellow; updateNpc(n.id, {});
   },
+};
+/** While setting up a fight: which Fellows come along. */
+export function fellowSetup() {
+  const list = F.on() ? F.everyone() : []; const f = X.fight();
+  if (!list.length) return '';
+  const pcs = X.sideOf('pc').map((t) => t.pc); const inIt = X.fellows();
+  const double = list.filter((n) => inIt.some((g) => g.npc === n.id) && n.fellow.from?.camp === state.campaigns.active && pcs.includes(n.fellow.from.pc));
+  const warn = [
+    ...double.map((n) => `${n.name} is made from ${n.fellow.from.name}, who is in this fight already.`),
+    inIt.length && T.active() && X.guardians().length && pcs.length > 1 && 'Bring either a normal Fellow or a Guardian Fellow, not both. Only a single character can have both (Daemon’s Line p. 26).',
+    T.active() && inIt.length > pcs.length && 'Not more Fellows than characters (Daemon’s Line p. 26).',
+  ].filter(Boolean);
+  return `<section class="card" id="fe-setup"><h3>Fellows</h3>
+    <div class="chip-row">${list.map((n) => { const g = inIt.find((x) => x.npc === n.id); return `<button class="chip ${g ? 'primary' : ''}" data-act="feJoin" data-id="${esc(n.id)}" aria-pressed="${!!g}">${g ? '✓ ' : ''}${esc(n.name)}${g && g.max ? ` · ${g.mp}/${g.max} MP` : ''}</button>`; }).join('')}
+    ${inIt.filter((g) => g.mp < g.max).map((g) => `<button class="chip" data-act="feFill" data-id="${esc(g.n)}">${esc(g.n)}: full MP</button>`).join('')}</div>
+    ${warn.map((x) => `<p class="warn small">${esc(x)}</p>`).join('')}
+    <p class="muted small">Each acts once a round, by the die. Nobody can hurt them.${T.active() ? ' The book suggests them for exploring, and Guardian Fellows inside a Shallow Abyss (p. 26).' : ''}${f.line && X.swarmed() ? ' In a Combat Event a normal Fellow counts as a character (p. 28).' : ''}</p></section>`;
+}
+/** The taps of the setup, for the fight screen. */
+export const fightActions = {
+  feJoin: (el) => X.toggleFellow(F.asFighter(getNpc(el.dataset.id))),
+  feFill: (el) => X.setGuardMp(el.dataset.id, Infinity),
 };
 /** Open the card of a guardian. Makes a new one if you deleted it. */
 export function openGuard(name) {

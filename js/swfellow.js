@@ -5,7 +5,7 @@
 // that sheet from a character and checks it. Screens: views/swfellow.js.
 //
 //   Campaign : state.swPlay.fellows = true (the switch, off = missing)
-//              npc.fellow = { level, mp (full, null = none), race, gender,
+//              npc.fellow = { level, mp (full, null = none), now (MP left, missing = full), race, gender,
 //                age, classes, languages, intro, xp, pay (do they want them),
 //                from: { camp, pc, name } (the character it was made from),
 //                acts: [{ r (assumed 2d result, says which row), n (name),
@@ -267,6 +267,22 @@ export function refresh(f, c) {
     return { ...make(c, o, a.r, a.src), r: a.r, ...(a.line ? { line: a.line } : {}) };
   });
   return lost;
+}
+
+// ---------- in a fight (swfight.js) ----------
+/** Everyone with a sheet, those who travel with you first. */
+export const everyone = () => state.npcs.filter((n) => n.fellow && !n.guard && !n.archived).sort((a, b) => !!b.party - !!a.party);
+export const mpNow = (f) => Math.min(f.mp || 0, f.now ?? f.mp ?? 0);
+/** A Fellow as swfight.js wants them. An attack without its numbers is something you play out by hand. */
+export function asFighter(n) {
+  const f = n.fellow; const open = ROWS.flatMap(results);
+  const acts = f.acts.filter((a) => open.includes(a.r)).map(({ src, ...a }) => {
+    if (['hit', 'spell'].includes(a.do) && (a.power == null || a.v == null)) return { ...a, do: 'note', power: undefined, x: undefined, text: [a.power != null && `Power ${a.power} ${SW.signed(a.x || 0)}`, a.text].filter(Boolean).join('. ') };
+    if (a.do === 'heal' && a.power == null && !a.x) return { ...a, do: 'note' };
+    if (a.do === 'check' && a.v == null) return { ...a, do: 'note' };
+    return ['hit', 'spell', 'heal'].includes(a.do) ? { ...a, x: a.x || 0, flat: true } : a;
+  });
+  return { npc: n.id, n: n.name, mp: mpNow(f), max: f.mp || 0, acts: JSON.parse(JSON.stringify(acts)) };
 }
 
 // ---------- the Guardian Fellows ----------
