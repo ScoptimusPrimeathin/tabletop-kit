@@ -18,6 +18,7 @@ import * as P from '../swplay.js';
 import * as M from '../swmonsters.js';
 import * as F from '../swfight.js';
 import * as T from '../swline.js';
+import * as along from './swalong.js';
 import { toFight, eventButton } from './swswarm.js';
 import { fateButton, askFate } from './swfate.js';
 import { fairyLine } from './swfairy.js';
@@ -30,7 +31,7 @@ export function render() {
   const t = T.trip();
   if (!t) return startCard();
   if (!T.known(t.at)) return `<section class="card">${small('Your data file does not know the place you are in. Import the newest one, or put yourself somewhere else.')}${wide('slHand', '✎ Change by hand')}</section>`;
-  return `<div class="sl-grid"><div>${now(t)}</div><div class="sl-side">${mapCard(t)}${supplies(t)}</div><div>${questCard(t)}${partyCard(t)}</div></div>`;
+  return `<div class="sl-grid"><div>${now(t)}</div><div class="sl-side">${mapCard(t)}${supplies(t)}</div><div>${questCard(t)}${partyCard(t)}${along.strip()}</div></div>`;
 }
 
 const startCard = () => `<section class="card"><h3>Daemon's Line</h3>

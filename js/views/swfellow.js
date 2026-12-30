@@ -17,6 +17,7 @@ import * as T from '../swline.js';
 import * as X from '../swfight.js';
 import * as SW from '../swordworld.js';
 import * as B from '../swbuilder.js';
+import { earned, actions as along } from './swalong.js';
 import { esc, sheet, closeSheet, toast, askConfirm } from '../ui.js';
 
 const say = (line) => `“${esc(line)}”`;
@@ -42,6 +43,7 @@ function row(n, x, acts, al, mine) {
   const list = mine ? F.results(x).map((r) => ({ r, a: acts.find((a) => a.r === r) })) : acts.filter((a) => x.r.includes(a.r)).map((a) => ({ r: a.r, a }));
   return `<div class="ss-row ${lit ? 'on' : ''}"><b>${x.face}</b><div>${list.map(({ r, a }) => `<div class="fe-act"><span class="grow">${a ? `<b>${esc(a.n)}</b> <span class="muted small">${esc(tell(a, al))}</span>${a.line ? `<br><span class="small"><i>${say(a.line)}</i></span>` : ''}` : '<span class="muted small">Nothing yet</span>'}</span>
       ${lit && a?.line ? `<button class="icon-btn small" data-act="feSay" data-r="${r}" data-n="${acts.indexOf(a)}" aria-label="Write their line in the log">💬</button>` : ''}
+      ${lit && a && mine ? `<button class="icon-btn small" data-act="faDo" data-r="${r}" aria-label="${esc(a.n)}: do it">▶</button>` : ''}
       ${mine ? `<button class="icon-btn small" data-act="feRow" data-r="${r}" aria-label="${a ? 'Change' : 'Fill in'} the action for ${x.face}">${a ? '✎' : '＋'}</button>` : ''}</div>`).join('') || '<span class="muted small">Nothing</span>'}</div></div>`;
 }
 const table = (n, acts, al, mine) => `${F.ROWS.map((x) => row(n, x, acts, al, mine)).join('')}
@@ -69,11 +71,12 @@ export function card(n) {
   const level = B.builtPcs().length ? S.partyLevel() : f.level;
   const bad = [...F.problems(f), ...F.twice(n)];
   return `<section class="card" id="fellow"><div class="row spread"><h3>🤝 Fellow sheet</h3><button class="chip" data-act="feInfo">✎ Details</button></div>
-    <p class="small">${[esc(who(f)), esc(f.classes)].filter(Boolean).join('<br>')}${who(f) || f.classes ? '<br>' : ''}Level ${f.level} · ${!f.mp ? 'no MP' : F.mpNow(f) < f.mp ? `<b>${F.mpNow(f)}</b>/${f.mp} MP <button class="chip" data-act="feFull">Full MP</button>` : `${f.mp} MP`}${f.languages ? `<br>${esc(f.languages)}` : ''}</p>
+    <p class="small">${[esc(who(f)), esc(f.classes)].filter(Boolean).join('<br>')}${who(f) || f.classes ? '<br>' : ''}Level ${f.level} · ${!f.mp ? 'no MP' : F.mpNow(f) < f.mp ? `<b>${F.mpNow(f)}</b>/${f.mp} MP <button class="chip" data-act="faRest">😴 Rest</button>` : `${f.mp} MP`}${f.languages ? `<br>${esc(f.languages)}` : ''}</p>
     ${f.intro ? `<p class="small"><i>${say(f.intro)}</i></p>` : ''}
     ${table(n, f.acts, 0, true)}
     ${bad.map((x) => `<p class="warn small">${esc(x)}</p>`).join('')}
     ${f.level !== level ? `<p class="muted small">Your party is level ${level}. A Fellow fits best at the same level (p. 195).</p>` : ''}
+    ${earned(n)}
     <div class="chip-row">${f.from ? `<button class="chip" data-act="feUpdate">↻ Update from ${esc(f.from.name)}</button>` : ''}<button class="chip" data-act="feDrop">Remove the sheet</button></div>
     <p class="muted small">Fellows can't be hurt, and only do what the die says (p. 196–203).</p></section>`;
 }
@@ -209,6 +212,7 @@ async function openRow(n, r) {
 // ---------------------------------------------------------------
 const current = () => getNpc(ui.drafts.npcOpen);
 export const actions = {
+  ...along,
   feNew: () => pickPerson((x) => give(null, x), '<button class="wide" data-blank>Type one in instead</button>'),
   feFrom: () => { const n = current(); pickPerson((x) => give(n, x)); },
   feBlank: () => give(current(), null),
@@ -227,7 +231,6 @@ export const actions = {
     updateNpc(n.id, { fellow: f });
     toast(lost.length ? `Updated. No longer possible: ${lost.join(', ')}` : `Updated: level ${f.level}`);
   },
-  feFull: () => { const n = current(); delete n.fellow.now; updateNpc(n.id, {}); },
   feDrop: async () => {
     const n = current();
     if (!(await askConfirm(`Remove ${n.name}'s Fellow sheet? The card and everything else on it stays.`, 'Remove'))) return;

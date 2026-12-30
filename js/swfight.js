@@ -1790,20 +1790,22 @@ const entry = (a) => L.rows().find((r) => r.id === a.id)?.of;
 /** Is this spell something to resist? */
 export const bad = (a) => { const e = entry(a); return !!e?.res && !/can.t|n\/a|optional/i.test(e.res); };
 
-/** Do one of the actions. i: its place in guardActs(). */
-export function guardAct(n, i, ids) {
+/** Do one of the actions. i: its place in guardActs(). stone: { pc, uid } of a Mako Stone a character hands to a Fellow (Core I p. 203). */
+export function guardAct(n, i, ids, stone = null) {
   const g0 = guardOf(n); const act = guardActs(g0)[i]; const cost = guardCost(act, ids.length);
-  if (cost > g0.mp) throw new Error(`${n} has only ${g0.mp} MP`);
+  const from = stone && pc(stone.pc);
+  const pts = from ? Math.min(cost, U.stoneOf(U.findAt(from.build, stone.uid)).left || 0) : 0;
+  if (cost - pts > g0.mp) throw new Error(`${n} has only ${g0.mp} MP`);
   if (usedUp(g0, act)) throw new Error('Only once a day');
   if (act.power != null && !SW.powerRow(act.power)) throw new Error(`Add the numbers for Power ${act.power} first (Rolls, at the bottom).`);
-  return play(() => guardAct(n, i, ids), () => {
+  return play(() => guardAct(n, i, ids, stone), () => {
     const g = guardOf(n); const al = guardPlus(g); const list = ids.map(byId);
     const out = asGuard(g, (t) => {
-      g.mp -= cost;
+      g.mp -= cost - pts;
       if (act.once) g.day = state.swPlay?.line?.day ?? 0;
       const line = act.line ? `“${act.line}”` : '';
       if (line) note(line);
-      if (cost) note(`uses ${act.n} (${cost} MP)`);
+      if (pts) { const rec = U.drain(from.build, U.findAt(from.build, stone.uid), pts); took(from, rec); B.touch(from); note(`uses ${act.n} (${cost} MP, ${pts} from a Mako Stone${rec.broke ? ', which shatters' : ''})`); } else if (cost) note(`uses ${act.n} (${cost} MP)`);
       const res = (act.do === 'fx' && !list.length ? null : { hit: guardHit, spell: guardHit, heal: guardHeal, fx: guardFx, weak: guardWeak, cover: guardCover }[act.do]?.(t, g, act, al, list)) || guardOther(t, g, act, al);
       if (act.rest) { g.resting = fight().round + act.rest; note(`has to rest ${act.rest > 1 ? `for ${act.rest} turns` : 'the next turn'}`); }
       return line ? { ...res, lines: [line, ...res.lines], more: [[], ...res.more] } : res;

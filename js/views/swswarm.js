@@ -8,6 +8,9 @@
 // =============================================================
 
 import { openGuard, tell } from './swfellow.js';
+import { stoneChips, pickStone } from './swalong.js';
+import { stones, split } from '../swalong.js';
+import * as U from '../swuse.js';
 import { ui, emit } from '../state.js';
 import { esc, sheet, closeSheet, toast } from '../ui.js';
 import * as SW from '../swordworld.js';
@@ -99,15 +102,16 @@ function guardPanel(g) {
   if (!g.die) return `<section class="card sf-turn">${head}<button class="wide primary" data-act="sgRoll" data-id="${esc(g.n)}">🎲 Roll 1d for the action</button>${btn('sgBack', '‹ Someone else first')}</section>`;
   if (ui.sg?.n !== g.n) ui.sg = { n: g.n, i: null, pick: [] };
   const s = ui.sg; const acts = F.guardActs(g);
-  const a = acts[s.i];
-  const block = (x) => (F.usedUp(g, x) ? 'used today' : F.guardCost(x, 1) > g.mp ? 'not enough MP' : ['hit', 'spell', 'weak'].includes(x.do) && !F.guardTargets(x).length ? 'nobody in reach' : '');
+  const a = acts[s.i]; const rocks = g.npc ? stones() : []; const most = Math.max(0, ...rocks.map((x) => U.stoneOf(x.g).left || 0));
+  const block = (x) => (F.usedUp(g, x) ? 'used today' : F.guardCost(x, 1) > g.mp + most ? 'not enough MP' : ['hit', 'spell', 'weak'].includes(x.do) && !F.guardTargets(x).length ? 'nobody in reach' : '');
   const list = a ? F.guardTargets(a) : []; const pick = s.pick.filter((id) => list.some((x) => x.id === id));
-  const cost = a ? F.guardCost(a, pick.length) : 0;
+  const cost = a ? F.guardCost(a, pick.length) : 0; const own = split(cost, rocks[s.stone]).own;
   return `<section class="card sf-turn">${head}<p class="small">Rolled <b>${g.die}</b>. ${acts.length > 1 ? 'Choose what to do.' : acts.length ? '' : 'Nothing in the table for that.'}${g.aim ? ' Aiming with Snipe.' : ''}</p>
     ${acts.map((x, i) => { const why = block(x); return `<button class="wide ${s.i === i ? 'primary' : ''}" data-act="sgAct" data-i="${i}" ${why ? 'disabled' : ''} aria-pressed="${s.i === i}">${esc(x.n)}<br><span class="small">${esc(tell(x, al))}${why ? ` · ${why}` : ''}</span>${x.line ? `<br><span class="small"><i>“${esc(x.line)}”</i></span>` : ''}</button>`; }).join('')}
     ${a && list.length ? `<div class="small">${F.guardMost(a) > 1 ? 'Targets' : 'Target'}${F.guardMost(a) > 1 && F.guardMost(a) < 99 ? `, up to ${F.guardMost(a)}` : ''}</div><div class="chip-row">${list.map((y) => { const v = F.vit(y); return btn('sgTarget', `${esc(y.name)}${y.pc ? ` <span class="small">${v.hp}/${v.maxHp}</span>` : ''}`, `data-id="${y.id}" aria-pressed="${pick.includes(y.id)}"`, `sf-big ${pick.includes(y.id) ? 'primary' : ''}`); }).join('')}</div>` : ''}
-    ${a && cost > g.mp ? `<p class="warn small">That takes ${cost} MP.</p>` : ''}
-    ${a ? `<button class="wide primary" data-act="sgDo" ${(list.length && !pick.length) || cost > g.mp ? 'disabled' : ''}>Do it${cost ? ` <span class="small">${cost} MP</span>` : ''}</button>` : ''}
+    ${a && cost && rocks.length ? `<div class="small">Pay with a stone you hand over?</div><div class="chip-row">${stoneChips(rocks, s.stone, 'data-act="sgStone"')}</div>` : ''}
+    ${a && own > g.mp ? `<p class="warn small">That takes ${own} MP.</p>` : ''}
+    ${a ? `<button class="wide primary" data-act="sgDo" ${(list.length && !pick.length) || own > g.mp ? 'disabled' : ''}>Do it${cost ? ` <span class="small">${own} MP${own < cost ? ` + ${cost - own} from the stone` : ''}</span>` : ''}</button>` : ''}
     <div class="chip-row">${btn('sgSkip', 'Do nothing', `data-id="${esc(g.n)}"`)}</div></section>`;
 }
 
@@ -153,7 +157,8 @@ export const actions = (show) => ({
     s.pick = s.pick.includes(id) ? s.pick.filter((x) => x !== id) : most === 1 ? [id] : [...s.pick, id].slice(-most);
     emit();
   },
-  sgDo: () => { const g = guardNow(); const { i, pick } = ui.sg; try { const r = F.guardAct(g.n, i, pick); ui.sg = null; show(r); } catch (e) { toast(e.message); } },
+  sgStone: (el) => pickStone(stones()[+el.dataset.i], () => { const s = ui.sg; if (s) s.stone = s.stone === +el.dataset.i ? null : +el.dataset.i; emit(); }),
+  sgDo: () => { const g = guardNow(); const { i, pick, stone } = ui.sg; const x = g.npc ? stones()[stone] : null; try { const r = F.guardAct(g.n, i, pick, x ? { pc: x.c.id, uid: x.g.uid } : null); ui.sg = null; show(r); } catch (e) { toast(e.message); } },
 });
 /** Choose an action, with the likely targets filled in. */
 function pickAct(g, i) {

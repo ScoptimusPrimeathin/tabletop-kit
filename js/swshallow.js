@@ -33,6 +33,7 @@ import * as SW from './swordworld.js';
 import * as B from './swbuilder.js';
 import * as P from './swplay.js';
 import * as M from './swmonsters.js';
+import * as A from './swalong.js';
 import * as ST from './swstory.js';
 import { gain } from './swabyss.js';
 import { extras } from './swextras.js';
@@ -638,6 +639,7 @@ export function sleep(z, hours, { safe = false } = {}) {
     }
     B.touch(c);
   }
+  lines.push(...A.sleepAll(hours));
   keep();
   return lines;
 }
@@ -650,7 +652,7 @@ export function rewards(z) {
   return {
     goal: z.phase === 'won' ? 'met' : 'missed',
     levels: foes.reduce((a, f) => a + (f.level || 0) * f.sections * f.beaten, 0),
-    g: (z.phase === 'won' ? d.reward[column(z)] : 0) + Math.floor(z.money / z.n),
+    g: (z.phase === 'won' ? d.reward[column(z)] : 0) + Math.floor(z.money / (z.n + A.along().length)), // each Fellow counts as one (Core I p. 198)
     shards: foes.reduce((a, f) => a + (f.beaten && f.shards || 0), 0),
   };
 }

@@ -39,6 +39,7 @@ import * as fightView from './swfight.js';
 import { openBooks } from './swbooks.js';
 import { lootCard, actions as lootActions } from './swloot.js';
 import * as bagView from './swbag.js';
+import * as alongView from './swalong.js';
 import { actions as useActions } from './swuse.js';
 import { fairyCard, actions as fairyActions } from './swfairy.js';
 
@@ -86,6 +87,7 @@ function renderRolls() {
   ${resultCard(ui.results.swordworld)}
   ${favCard(c, true)}
   ${c.build?.done && SWB.book() ? playView.vitals(c) + fieldCards(c) + fairyCard(c) + daemonView.daemonCard(c) + arcaneCard(c) + abyssView.abyssCards(c) : ''}
+  ${alongView.strip()}
   ${storyView.graceCard(c)}
 
   <section class="card">
@@ -157,6 +159,7 @@ export const actions = {
   ...monView.actions,
   ...buildView.actions,
   ...playView.actions,
+  ...alongView.actions,
   ...libView.actions,
   ...storyView.actions,
   ...extraView.actions,

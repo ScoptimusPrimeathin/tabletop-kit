@@ -17,11 +17,12 @@ import * as I from '../swbag.js';
 import * as Fate from '../swfate.js';
 import { rollDie } from '../rng.js';
 import { askFate, fateButton } from './swfate.js';
+import * as A from '../swalong.js';
 
 const { signed } = SW;
-const done = (...cs) => { cs.forEach((c) => B.touch(c)); save('swPlay'); emit(); };
+const done = (...cs) => { cs.filter((c) => c.build).forEach((c) => B.touch(c)); save('swPlay'); emit(); };
 const G = (n) => `${Number(n).toLocaleString('en-US')}G`;
-const mpHp = (c) => { const v = P.vitals(c.build); return { HP: `HP ${v.hp}/${v.maxHp}`, MP: v.mp == null ? 'no MP' : `MP ${v.mp}/${v.maxMp}` }; };
+const mpHp = (c) => { if (c.fellow) return { MP: `MP ${A.mp(c)}/${c.fellow.mp}` }; const v = P.vitals(c.build); return { HP: `HP ${v.hp}/${v.maxHp}`, MP: v.mp == null ? 'no MP' : `MP ${v.mp}/${v.maxMp}` }; };
 const chip = (data, label, on = false) => `<button class="chip ${on ? 'primary' : ''}" ${data} aria-pressed="${on}">${label}</button>`;
 const count = (key, label, n, max = Infinity, min = -Infinity) => `<span class="sf-step"><span class="muted small">${label}</span><button class="round" data-n="${key}" data-d="-1" aria-label="${label} less" ${n <= min ? 'disabled' : ''}>−</button><b class="sf-n">${n}</b><button class="round" data-n="${key}" data-d="1" aria-label="${label} more" ${n >= max ? 'disabled' : ''}>＋</button></span>`;
 
@@ -49,8 +50,10 @@ export function openUse(c, g) {
   if (!use) return;
   if (use.stone) { openStone(c, g); return; }
   const pcs = [c, ...SW.party().filter((x) => x !== c && x.build?.done)];
+  // Fellows can't be hurt, so only MP does something for them. The characters hand it over (Core I p. 203).
+  const takers = [...pcs, ...(use.what === 'MP' ? A.along().filter((n) => n.fellow.mp && !A.inFight(n)) : [])];
   // Potions: whoever helps someone drink adds their own bonus, so the better one of the two.
-  const best = (on) => (use.by && !use.user && U.skill(on, use.by).n > U.skill(c, use.by).n ? on : c);
+  const best = (on) => (!on.fellow && use.by && !use.user && U.skill(on, use.by).n > U.skill(c, use.by).n ? on : c);
   // Out of the bag, whoever helps is the one who uses it, so start with who is best at that.
   const shared = I.inBag(g);
   const first = shared && use.by ? pcs.reduce((a, x) => (U.skill(x, use.by).n > U.skill(a, use.by).n ? x : a), c) : c;
@@ -62,14 +65,14 @@ export function openUse(c, g) {
     const herb = use.take === 'herb' && use.power != null;
     body.innerHTML = `<p>${esc(U.words(use, s.by))}</p>
       ${use.item.detail ? `<details class="help"><summary>The full text</summary><p class="small">${richText(use.item.detail)}</p></details>` : ''}
-      ${pcs.length > 1 ? `<div class="small">For whom?</div><div class="chip-row">${pcs.map((x, i) => chip(`data-on="${i}"`, `${esc(x.name)} <span class="muted small">${use.what ? mpHp(x)[use.what] : ''}</span>`, s.on === x)).join('')}</div>` : use.what ? `<p class="small">${esc(c.name)}: <b>${mpHp(c)[use.what]}</b></p>` : ''}
+      ${takers.length > 1 ? `<div class="small">For whom?</div><div class="chip-row">${takers.map((x, i) => chip(`data-on="${i}"`, `${esc(x.name)} <span class="muted small">${use.what ? mpHp(x)[use.what] : ''}</span>`, s.on === x)).join('')}</div>` : use.what ? `<p class="small">${esc(c.name)}: <b>${mpHp(c)[use.what]}</b></p>` : ''}
       ${use.by && pcs.length > 1 && (!use.user || shared) ? `<div class="small">${use.take === 'herb' ? 'Who prepares it?' : use.user ? 'Who uses it?' : 'Who helps with it?'}</div><div class="chip-row">${pcs.map((x, i) => chip(`data-by="${i}"`, `${esc(x.name)} <span class="muted small">${signed(U.skill(x, use.by).n)}</span>`, s.by === x)).join('')}</div>` : ''}
       ${use.by ? `<p class="muted small">${k.n ? `${signed(k.n)} ${esc(k.name)}` : `${esc(s.by.name)} isn't a Ranger, so nothing is added`}${use.take === 'herb' ? '. Takes 10 minutes.' : '.'}</p>` : ''}
       ${herb && has(s.by, 'apothecarys-tools') ? `<label class="toggle"><input type="checkbox" data-opt="tools" ${s.tools ? 'checked' : ''}> Apothecary's Tools: 1d+4 instead of 2d</label>` : ''}
       ${herb && s.on === s.by && has(s.by, 'magic-pipe') ? `<label class="toggle"><input type="checkbox" data-opt="pipe" ${s.pipe ? 'checked' : ''}> Magic Pipe: +1</label>` : ''}
       ${herb && has(s.by, 'chloroxygen') ? `<label class="toggle"><input type="checkbox" data-opt="crit" ${s.crit ? 'checked' : ''}> Use up a ChlorOxygen: roll again from 10</label>` : ''}
-      ${U.immune(s.on.build, use) ? `<p class="warn small">Potions and herbs don't affect ${esc(s.on.name)}.</p>` : ''}
-      ${use.scars && !P.soulscars(s.on.build) ? `<p class="warn small">${esc(use.item.note)}</p>` : ''}
+      ${immune(s.on, use) ? `<p class="warn small">Potions and herbs don't affect ${esc(s.on.name)}.</p>` : ''}
+      ${use.scars && s.on.build && !P.soulscars(s.on.build) ? `<p class="warn small">${esc(use.item.note)}</p>` : ''}
       ${use.what ? `<div class="sf-steps-row">${count('more', 'Bonus', s.more)}</div>` : ''}
       <button class="primary wide" data-go>${use.power != null ? '🎲' : '🧪'} Use ${esc(use.item.name)}</button>`;
   };
@@ -78,22 +81,24 @@ export function openUse(c, g) {
   el.addEventListener('click', (e) => {
     const d = e.target.closest('button')?.dataset;
     if (!d) return;
-    if (d.on) { s.on = pcs[+d.on]; s.by = use.take === 'herb' || shared ? s.by : best(s.on); draw(); }
+    if (d.on) { s.on = takers[+d.on]; s.by = use.take === 'herb' || shared ? s.by : best(s.on); draw(); }
     if (d.by) { s.by = pcs[+d.by]; draw(); }
     if (d.n) { s.more += +d.d; draw(); }
     if (d.go !== undefined) {
       const pipe = s.pipe && s.on === s.by && !!has(s.by, 'magic-pipe');
       const o = { ...s, pipe, tools: s.tools && !!has(s.by, 'apothecarys-tools'), crit: s.crit && !!has(s.by, 'chloroxygen') };
-      try { useIt(!shared ? c : use.by ? s.by : s.on, g, use, o); } catch (x) { toast(x.message); }
+      try { useIt(!shared ? c : use.by ? s.by : s.on.fellow ? c : s.on, g, use, o); } catch (x) { toast(x.message); }
     }
   });
 }
 
+/** Potions and herbs do nothing for some races. */
+const immune = (x, use) => (x.fellow ? !!A.raceOf(x) && U.immune({ race: A.raceOf(x).id }, use) : U.immune(x.build, use));
 const unlog = (entry) => { state.log = state.log.filter((e) => e !== entry); save('log'); };
 /** Do it, and show the result with Undo. dice: kept from before, when Change Fate turned one of them over. */
 function useIt(c, g, use, o, dice = [], fate = null) {
   const people = [...new Set([c, o.on, o.by])];
-  const was = people.map((x) => ({ x, now: structuredClone(x.build.now || null), fails: x.fails }));
+  const was = people.map((x) => (x.fellow ? { x, mp: A.mp(x) } : { x, now: structuredClone(x.build.now || null), fails: x.fails }));
   const rolls = [];
   const roll = (i) => (rolls[i] = dice[i] || [rollDie(6), rollDie(6)]);
   // Worked out first: a missing Power row stops it before anything is gone.
@@ -107,7 +112,7 @@ function useIt(c, g, use, o, dice = [], fate = null) {
   if (got) {
     const none = got.roll?.fumble;
     if (none) SW.changeFails(c, 1);
-    if (use.what === 'HP') P.heal(on.build, got.n); else P.gainMp(on.build, got.n);
+    if (use.what === 'HP') P.heal(on.build, got.n); else if (on.fellow) A.setMp(on, A.mp(on) + got.n); else P.gainMp(on.build, got.n);
     said.push(`${none ? `double 1s, no ${use.what} back` : `+${got.n} ${use.what}`}, ${mpHp(on)[use.what]}`);
     if (fate) sums.push(`Change Fate: [${fate.from.join(', ')}] turned over`);
     if (got.roll) sums.push(...got.roll.rolls.map((x) => `[${x.dice.join(', ')}] = ${x.sum}${x.turned ? ` (+${x.turned} Change Fate)` : ''} on Power ${use.power} gives ${x.value}${x.crit ? ', roll again' : ''}`));
@@ -122,14 +127,14 @@ function useIt(c, g, use, o, dice = [], fate = null) {
 
   const back = () => {
     for (const [x, rec] of recs.reverse()) U.putBack(x.build, rec);
-    for (const y of was) { if (y.now) y.x.build.now = y.now; else delete y.x.build.now; y.x.fails = y.fails; }
+    for (const y of was) { if (y.x.fellow) A.setMp(y.x, y.mp); else if (y.now) y.x.build.now = y.now; else delete y.x.build.now; if (!y.x.fellow) y.x.fails = y.fails; }
     unlog(log);
     done(...people);
   };
   // The user rolls, so it is their fate to turn. The last roll is the one that can still be turned.
   const i = rolls.length - 1;
   let turn = null;
-  const v = P.vitals(on.build);
+  const v = on.fellow ? { mp: A.mp(on), maxMp: on.fellow.mp } : P.vitals(on.build);
   const full = use.what === 'HP' ? v.hp >= v.maxHp : v.mp == null || v.mp >= v.maxMp;
   if (got?.roll && !full && !fate && !o.tools && Fate.ready(c)) {
     const to = Fate.flip(rolls[i]); const bonus = Fate.bonus(c);

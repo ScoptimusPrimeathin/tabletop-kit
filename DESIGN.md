@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.66 (Fellows in fights)
+**Version:** 0.8.67 (Fellows outside fights)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -95,6 +95,7 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/swfight.js` | Sword World fights: tokens, turns, reach, attacks, spells, reminders, undo, the log lines, the end |
 | `js/views/swfight.js` | The fight screen, from setup to loot |
 | `js/swfellow.js`, `js/views/swfellow.js` | Fellows (their fights: `js/swfight.js`): the action table on an NPC card, made from a character or typed in; cards of the Guardian Fellows |
+| `js/swalong.js`, `js/views/swalong.js` | Fellows outside a fight: asking for help by the die, rest and MP, their share of rewards and passing it on to their character |
 | `js/swtactics.js`, `js/views/swtactics.js` | How enemies act: personality, whom they go for, running away, the suggestion on their turn |
 | `js/swrare.js`, `js/views/swrare.js` | Rare and Legendary enemies: chances, traits, a borrowed skill, extra rewards |
 | `js/swfate.js`, `js/views/swfate.js` | Change Fate: who has it, used today, the button and its preview |
@@ -1064,9 +1065,19 @@ Second of the three Fellow releases. They use the Guardian Fellows' engine in `j
 - **What they say** is written in the log and on the result, for Guardian Fellows too (with the data file from 0.8.65).
 - **Cover:** adds the Fellow's Defense, or takes the given amount off magic damage, for the next hit on that friend (Core I p. 211).
 - **Spells without damage** go by the library entry: who can resist does, and the reminder counts down. As with a character's own spells, you apply the effect. Attacks without a number, songs and the like are text.
-- **Data (per campaign):** in the fight `guards[]` with `npc`, `acts`, `resting`. MP carry over on the sheet as `npc.fellow.now` (missing = full); "Full MP" in the setup and on the card until resting does it (next release).
+- **Data (per campaign):** in the fight `guards[]` with `npc`, `acts`, `resting`. MP carry over on the sheet as `npc.fellow.now` (missing = full); "Full MP" in the setup and on the card until resting did it (0.8.67).
 - **Also changed:** reminders of a Fellow who doesn't act in a round now count down, and a die left open when you end your side is gone the next round.
 - **Left out:** effects that help a Fellow (a buff on their attacks) are not counted.
+
+## v0.8.67 — Fellows outside fights
+Last of the three Fellow releases. All of it is for ordinary Fellows with "Travels with your party" on (`along()` in `js/swalong.js`); Guardian Fellows don't count (Daemon's Line p. 28).
+- **Ask for help:** a "Fellows" card on the character, travel and Shallow Abyss screens, and ▶ on their own card. Roll 1d, and if the action is what you wanted, do it: healing picks a character and rolls, a check gives its value (against a number if you type one), anything else goes into the log. One try for each roll, with Undo.
+- **MP (Core I p. 203):** they sleep when the party does, 3 hours for half and 6 for all, at most 6 hours a day. On a character's Rest sheet it is a tick. In a Daemon's Line camp they make no check and sleep as long as whoever slept longest (our reading). A race that doesn't sleep uses its own ways.
+- **Handed over by characters:** a Mako Stone pays for an action, in fights too (`guardAct(…, stone)`), and items that restore MP can be used on them outside a fight. Healing items leave them out, since they can't be hurt.
+- **Rewards (p. 198–199):** a Fellow counts as one more share, also when they don't want it; then nobody gets that part. This works for quests in Daemon's Line, money from a Shallow Abyss and sharing the party purse (a tick there). XP and money only when their sheet wants them, reputation always. The End of session form has a tick for each, and ★ give them the same XP. Automatic failures, Sword Shards and ability growth stay with the characters.
+- **To their character:** what comes in waits on the card until "Give it to …", which writes it to that character's ledger, also in another campaign (`editCampaign()` in `js/state.js`). A typed-in Fellow's part is only ticked off.
+- **Data (per campaign):** `npc.fellow.slept`, `.rested`, `.earned`. A campaign made with copied NPCs starts without them, so nothing is paid twice. Undo in Daemon's Line and the party bag covers them.
+- **Left out:** inns, baths and fares don't charge for Fellows and they need no food; the book doesn't say. MP items on a Fellow during a fight.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

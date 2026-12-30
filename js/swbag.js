@@ -26,6 +26,7 @@ import * as SW from './swordworld.js';
 import * as B from './swbuilder.js';
 import * as P from './swplay.js';
 import { stuck } from './swabyss.js';
+import * as A from './swalong.js';
 
 const KEEP = 60; // lines of purse history
 
@@ -212,10 +213,10 @@ export function pay(place, n) {
   keep(place);
   return '';
 }
-/** Share the purse equally. What doesn't divide stays. Returns the share. */
-export function share() {
-  const who = people(); const each = who.length ? Math.floor(bag().g / who.length) : 0;
-  if (each > 0) who.forEach((c) => pay(c.id, -each));
+/** Share the purse equally. What doesn't divide stays. Returns the share. fellows: they take a share too, and `earned(fellow, g)` is told. */
+export function share(fellows = [], earned = () => {}) {
+  const who = people(); const each = who.length ? Math.floor(bag().g / (who.length + fellows.length)) : 0;
+  if (each > 0) { who.forEach((c) => pay(c.id, -each)); fellows.forEach((n) => { note(`To ${n.name}`, -each); earned(n, each); }); }
   return Math.max(0, each);
 }
 /** Found or lost money that goes straight in or out. */
@@ -236,13 +237,14 @@ export function refund(line) {
 
 // ---------- undo ----------
 const PARTS = ['gear', 'used', 'ledger'];
-const now = () => JSON.stringify([SW.play().bag ?? null, SW.play().pcs.map((c) => [c.id, c.build ? PARTS.map((k) => c.build[k] ?? null) : null])]);
+const now = () => JSON.stringify([SW.play().bag ?? null, SW.play().pcs.map((c) => [c.id, c.build ? PARTS.map((k) => c.build[k] ?? null) : null]), A.snap()]);
 /** Do something, and return a function that takes it back. That one returns false when more has changed since. */
 export function withUndo(run) {
   const before = now(); run(); const after = now(); const at = state.campaigns.active;
   return () => {
     if (state.campaigns.active !== at || now() !== after) return false;
-    const [b, pcs] = JSON.parse(before);
+    const [b, pcs, fellows] = JSON.parse(before);
+    A.putBack(fellows);
     if (b) SW.play().bag = b; else delete SW.play().bag;
     for (const [id, parts] of pcs) {
       const c = pcOf(id);

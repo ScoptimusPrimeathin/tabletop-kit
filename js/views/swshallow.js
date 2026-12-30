@@ -15,6 +15,8 @@ import * as P from '../swplay.js';
 import * as M from '../swmonsters.js';
 import * as Q from '../swquest.js';
 import * as S from '../swshallow.js';
+import * as A from '../swalong.js';
+import * as along from './swalong.js';
 import { openSession } from './swplay.js';
 import { bookText } from './swextras.js';
 import { on } from '../swbooks.js';
@@ -69,7 +71,7 @@ export function render() {
     ${z.before || z.fled ? `<section class="card">${z.fled ? `<h4>You flee</h4>${lines(z.fled)}` : ''}${z.before ? `<h4>On the way: ${esc(z.before.title)}</h4>${lines(z.before.log)}` : ''}</section>` : ''}
     <section class="card" id="sh-now">${here(z)}</section>
     ${down ? `<section class="card"><p class="warn">Everyone here is unconscious. If nobody else in the party can help, the adventure is lost.</p></section>` : ''}
-    ${partyCard(z)}${haulCard(z)}
+    ${partyCard(z)}${along.strip()}${haulCard(z)}
     ${z.phase === 'free' ? restCard() : ''}
     <section class="card"><label>Notes<textarea rows="2" data-sh="notes" placeholder="Anything you want to remember">${esc(z.notes)}</textarea></label>
       <div class="chip-row">${btn('shLose', 'We give up')}${btn('shQuit', 'Delete this adventure')}</div></section>`;
@@ -208,7 +210,7 @@ function partyCard(z) {
 function haulCard(z) {
   const pcs = S.party(z);
   return `<section class="card"><h3>Found so far</h3>
-    ${z.money ? `<p class="small">Money for the party: <b>${G(z.money)}</b>, shared at the end.</p>` : ''}
+    ${z.money ? `<p class="small">Money for the party: <b>${G(z.money)}</b>, shared at the end${A.along().length ? `, with ${esc(A.names())} as ${A.along().length > 1 ? 'one each' : 'one more'}` : ''}.</p>` : ''}
     ${z.haul.map((h) => `<div class="swx-part"><b>${esc(h.name)}</b>${h.n > 1 ? ` ×${h.n}` : ''}${h.worth ? ` <span class="muted small">${G(h.worth)}</span>` : ''}<div class="chip-row">${pcs.map((c) => btn('shGive', `To ${esc(c.name)}`, `data-id="${h.uid}" data-pc="${c.id}"`)).join('')}</div></div>`).join('') || (z.money ? '' : '<p class="muted small">Nothing to hand out yet.</p>')}
     ${btn('shLoot', '＋ Loot from monsters')}</section>`;
 }

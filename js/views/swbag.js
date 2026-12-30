@@ -14,6 +14,8 @@ import { offHint } from './swbooks.js';
 import { itemBody, openShop } from './swbuilder.js';
 import * as U from '../swuse.js';
 import { openUse } from './swuse.js';
+import * as A from '../swalong.js';
+import { ticked } from './swalong.js';
 import { esc, sheet, closeSheet, toast, fold, date } from '../ui.js';
 
 const G = (n) => `${Number(n).toLocaleString('en-US')}G`;
@@ -129,13 +131,16 @@ function openItem(place, id) {
 }
 
 function openPurse() {
+  const mates = A.along(); const each = (more) => G(Math.floor(I.bag().g / (I.people().length + more)));
   const el = pop('Party purse', `<p>In the purse: <b>${G(I.bag().g)}</b></p>
     <label>How much (G)<input type="number" inputmode="numeric" min="1" id="purse-n" placeholder="0"></label>
     ${I.people().map((c) => `<div class="row spread"><span>${esc(c.name)} <span class="muted small">${G(B.money(c.build).left)}</span></span><span><button class="chip" data-in="${esc(c.id)}">Puts in</button> <button class="chip" data-out="${esc(c.id)}">Takes out</button></span></div>`).join('')}
     <div class="row spread"><span>Found or paid by the party</span><span><button class="chip" data-in="">Add</button> <button class="chip" data-out="">Spend</button></span></div>
-    ${I.people().length > 1 && I.bag().g >= I.people().length ? `<button class="wide" data-share>Share it equally <span class="muted small">(${G(Math.floor(I.bag().g / I.people().length))} each)</span></button>` : ''}`);
+    ${I.people().length + mates.length > 1 && I.bag().g >= I.people().length + mates.length ? `${mates.map((n) => `<label class="toggle"><input type="checkbox" data-mate="${esc(n.id)}" checked> <span>${esc(n.name)} counts as one <span class="muted small">(rewards, Core I p. 198${n.fellow.pay ? '' : '. They don’t want it, so nobody gets that part'})</span></span></label>`).join('')}
+    <button class="wide" data-share>Share it equally <span class="muted small">(<span data-each>${each(mates.length)}</span> each)</span></button>` : ''}`);
+  el.addEventListener('change', () => { const at = el.querySelector('[data-each]'); if (at) at.textContent = each(ticked(el).length); });
   el.addEventListener('click', (e) => {
-    if (e.target.closest('[data-share]')) { act('The purse is shared out', () => I.share()); return; }
+    if (e.target.closest('[data-share]')) { const list = ticked(el); act('The purse is shared out', () => I.share(list, (n, g) => A.earn(n, { what: 'Share of the party purse', g }))); return; }
     const t = e.target.closest('[data-in], [data-out]');
     if (!t) return;
     const n = Math.max(0, SW.num(el.querySelector('#purse-n').value));

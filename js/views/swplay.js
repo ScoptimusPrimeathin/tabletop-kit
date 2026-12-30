@@ -24,6 +24,8 @@ import { openFairies } from './swfairy.js';
 import { due } from '../swfairy.js';
 import * as Fate from '../swfate.js';
 import { canUse } from './swuse.js';
+import * as Along from '../swalong.js';
+import { restTicks, mateTicks, ticked, payMates } from './swalong.js';
 
 const { signed, num } = SW;
 const G = (n) => `${Number(n).toLocaleString('en-US')}G`;
@@ -115,17 +117,18 @@ function openRest() {
     ${P.canSleep(b) ? `<p class="muted small">You need food and a sheltered place with bedding. ${left > 0 ? `${left} hours of sleep can still restore something today.` : 'You have slept enough for today.'}</p>
       ${[3, 6].map((h) => `<button class="wide" data-sleep="${h}" ${left >= h ? '' : 'disabled'}>Sleep ${h} hours <span class="muted small">${gain(h)}</span></button>`).join('')}`
     : `<p class="muted small">${esc(B.raceById(b.race).name)} do not need sleep, and recover on their own instead.</p>`}
+    ${restTicks(v.slept)}
     ${P.extraRests(b).map((r) => `<button class="wide" data-extra="${esc(r.name)}" ${v.extra.includes(r.name) ? 'disabled' : ''}>${esc(r.name)} <span class="muted small">${v.extra.includes(r.name) ? 'done today' : gain(r.hours)}</span></button>`).join('')}
     <button class="wide" data-day>☀️ Start a new day <span class="muted small">(sleep and once-a-day recovery count again)</span></button>
     <button class="wide" data-full>Set HP and MP to full</button>`);
   el.addEventListener('click', (e) => {
     const t = e.target.closest('button');
     if (!t || t.disabled || t.hasAttribute('data-close')) return;
-    let got = null; let what = '';
-    if (t.dataset.sleep) { got = P.sleep(b, +t.dataset.sleep); what = `slept ${t.dataset.sleep} hours`; }
+    let got = null; let what = ''; const mates = ticked(el);
+    if (t.dataset.sleep) { got = P.sleep(b, +t.dataset.sleep); Along.sleepAll(+t.dataset.sleep, mates).forEach((x) => addLog('track', x)); what = `slept ${t.dataset.sleep} hours`; }
     else if (t.dataset.extra) { got = P.extraRest(b, t.dataset.extra); what = t.dataset.extra; }
-    else if (t.hasAttribute('data-day')) { P.newDay(b); toast('A new day'); }
-    else if (t.hasAttribute('data-full')) { P.fullRecovery(b); what = 'back to full HP and MP'; }
+    else if (t.hasAttribute('data-day')) { P.newDay(b); Along.along().forEach(Along.newDay); toast('A new day'); }
+    else if (t.hasAttribute('data-full')) { P.fullRecovery(b); mates.forEach((n) => Along.setMp(n, Infinity)); what = 'back to full HP and MP'; }
     if (what) { const x = P.vitals(b); addLog('track', `${c.name}: ${what}, HP ${x.hp}/${x.maxHp}${x.mp == null ? '' : `, MP ${x.mp}/${x.maxMp}`}`); }
     if (got) toast(`Up to +${got.hp} HP${v.mp == null ? '' : `, +${got.mp} MP`}`);
     closeSheet(); done(c);
@@ -184,6 +187,7 @@ export function rewardForm(c, from = {}) {
     <div class="sw-fields">${field('shards', 'Found', (from.shards || 0) + won.shards || '')}${field('sell', `Sell for ${P.SHARD_PRICE}G each`)}${field('donate', 'Donate for 1d reputation each')}</div>
     <p class="muted small">${kept ? `You kept ${kept} from before. ` : ''}Shards you don't hand in are kept.</p>
     <label class="toggle"><input type="checkbox" id="swp-growth" ${from.growth === false ? '' : 'checked'}> One ability growth</label>
+    ${mateTicks(from.what)}
     <p><b id="swp-sum"></b></p></div>`;
   let el = null;
   const v = (id) => el.querySelector(`#swp-${id}`).value;
@@ -195,10 +199,12 @@ export function rewardForm(c, from = {}) {
   };
   const start = (box) => { el = box.querySelector('.reward-form'); sum(); el.addEventListener('input', sum); };
   const apply = () => {
-    let r;
-    try { r = P.endSession(c, read()); } catch (e) { toast(e.message); return ''; }
+    let r; const o = read(); const mates = ticked(el);
+    try { r = P.endSession(c, o); } catch (e) { toast(e.message); return ''; }
     addLog('track', `${c.name}: ${r.line.what} done, ${lineText(r.line)}`, r.dice.length ? `Sword Shards donated: ${r.dice.join(' + ')} reputation` : '');
     toast(r.dice.length ? `Shards: ${r.dice.join(' + ')} reputation` : `${N(r.line.xp || 0)} XP added`);
+    // Their own automatic failures, Sword Shards and growth stay with the character.
+    payMates(mates, { what: r.line.what, xp: P.GOAL_XP[o.goal] + Math.max(0, num(o.levels)) * P.XP_PER_MONSTER_LEVEL + num(o.xp), g: num(o.g), rep: num(o.rep) });
     done(c);
     return lineText(r.line);
   };
