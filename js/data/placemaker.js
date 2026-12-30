@@ -1060,6 +1060,204 @@ const WORDS = {
     Green`,
 };
 
+/** Parts of a dungeon and of the wilds, for "What's in here?" (v0.8.64). */
+const PARTS = {
+  what: ['Inside: what it is', {
+    Room: `
+      guard room
+      kitchen
+      storeroom
+      well shaft
+      sleeping quarters
+      chapel
+      corridor
+      stairwell
+      cell block
+      workshop
+      armory
+      cistern
+      study
+      great hall
+      crypt
+      wine cellar
+      tunnel, half collapsed
+      treasury, or what is left of it
+      kennel
+      bridge over a drop
+      furnace room
+      gallery
+      cavern
+      trophy room`,
+    Spot: `
+      clearing
+      spring
+      ford
+      hut, in ruins
+      camp, long cold
+      cave
+      stone circle
+      rope bridge
+      hunting stand
+      grave
+      den
+      lookout
+      waterfall
+      fallen giant of a tree
+      crossroads
+      pond
+      ravine
+      shrine
+      charcoal pit
+      berry patch
+      cart, abandoned
+      watch fire`,
+  }],
+  impression: ['Inside: first impression', {
+    Room: `
+      ankle-deep in water
+      warmer than the rest
+      someone was here an hour ago
+      everything is covered with cloth
+      turned upside down by a search
+      a single lamp is burning
+      empty, and far too clean
+      half the floor is missing
+      cobwebs, all of them new
+      the walls are scorched
+      cold enough to see your breath
+      furniture for people of another size
+      bones, sorted by length
+      overgrown with pale roots
+      it smells of food
+      the door closes by itself
+      chalk marks everywhere
+      a mess, but only on one side`,
+    Spot: `
+      sunny, sheltered and quiet
+      the grass is flattened in a circle
+      ashes, still warm
+      shaded even at noon
+      nothing grows here
+      busy with birds
+      a rope hangs from a branch
+      the ground is covered with feathers
+      someone has swept it
+      mud, and a great many tracks
+      hard to find twice
+      a good place to be ambushed
+      flowers in neat rows
+      half hidden behind brambles
+      a cold draft, though there is no wind
+      litter from many travelers`,
+  }],
+  thing: ['Inside: stands out', {
+    Room: `
+      a chest that has been forced open
+      a table with a game left half played
+      a message scratched near the floor
+      a locked cabinet that rattles
+      a painting with the faces cut out
+      a second door, bricked up
+      a row of boots, one missing
+      a map of these rooms, with a mistake in it
+      a lever without a label
+      a sleeping bag and three days of food
+      a statue holding a real sword
+      a hole in the ceiling with a rope
+      a mirror wrapped in chains
+      a bowl of fresh fruit
+      someone's diary, last page torn out
+      a pile of coins nobody has touched
+      a bell on a cord
+      a drain wide enough to crawl through`,
+    Spot: `
+      a boot, standing upright
+      initials cut into the bark
+      a buried box, badly buried
+      a spring with coins in it
+      a snare with something in it
+      a signpost pointing straight up
+      a doll tied to a branch
+      an unfinished letter under a stone
+      a ladder leading into a tree
+      a fresh grave without a name
+      a lantern, still full of oil
+      a broken wheel and scattered goods
+      a scarecrow facing the wrong way
+      tracks that simply end
+      a stone that is warm at night
+      a horse, saddled and alone`,
+  }],
+  risk: ['Inside: watch out for', {
+    Room: `
+      the floor
+      the ceiling
+      a tripwire at knee height
+      something asleep in the corner
+      a second group on its way here
+      the noise it makes to open anything
+      gas that burns
+      the water, which isn't only water
+      a door that locks from outside
+      whoever left the lamp
+      an alarm that still works
+      something that looks like furniture
+      nothing at all
+      nothing at all, though it feels wrong
+      a swarm behind the wall
+      glass on the floor, spread on purpose`,
+    Spot: `
+      loose stones
+      a snare
+      thin ice, deep mud or soft sand
+      a mother with young
+      the owner
+      wasps
+      being seen from the ridge
+      the current
+      a drop hidden by leaves
+      someone pretending to need help
+      the berries
+      nothing at all
+      nothing at all, though it feels wrong
+      a lookout with a horn
+      whatever drinks here at dusk
+      a pit with a cover`,
+  }],
+  secret: ['Inside: secret', {
+    Room: `
+      a loose stone hides a key
+      there is a room behind the back wall
+      the thing everyone is after has been here all along
+      somebody is hiding within arm's reach
+      the way out is under the rug, the bed or the rubble
+      a body, much more recent than the rest
+      it can be heard from every other room
+      the drawing on the wall is a code
+      it was added later, by someone who shouldn't have been here
+      one of the objects is worth more than the rest together
+      the trap was set by a friend
+      it is safe here, and only here
+      whoever sleeps in here is watched
+      nothing here is real but the door`,
+    Spot: `
+      someone comes here every full moon
+      a cache lies under the largest stone
+      it is a marker for smugglers
+      this is where the missing person was last seen
+      an entrance lies just below the surface
+      it looks natural, but was dug by hand
+      two people meet here in secret
+      the tracks were made to be followed
+      it heals small wounds, and asks for something back
+      an old weapon is grown into the wood
+      it isn't on any map, on purpose
+      someone is watching from across the water or the road
+      what is buried here should stay buried
+      it is the safest place for miles`,
+  }],
+};
+
 const NOTES = 'Used by the places generator. Written for Tabletop Kit. Edit it as you like.';
 const table = (id, name, cols, notes = NOTES) => {
   const columns = Object.entries(cols).map(([n, text]) => ({ name: n, entries: rows(text) }));
@@ -1071,3 +1269,4 @@ export const MAKER_TABLES = [
   ...Object.entries(LISTS).map(([key, [name, cols]]) => table(key, name, cols, key === 'what' ? `${NOTES} In Building, Dungeon and Wilds, the words before a comma are also used in the name.` : NOTES)),
   table('words', 'Words for place names', WORDS),
 ];
+export const PART_TABLES = Object.entries(PARTS).map(([key, [name, cols]]) => table(`in-${key}`, name, cols, `Used by "What's in here?" on a place card. Written for Tabletop Kit. Edit it as you like.`));

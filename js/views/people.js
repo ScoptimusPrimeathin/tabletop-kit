@@ -17,7 +17,7 @@ const drafts = () => (ui.makers ??= {});
 
 /**
  * What the pop-up needs to know about people. Places have their own (../placemaker.js).
- *   kinds:  [[id, icon, name, text]] to choose from, for a kit that has them; the one chosen is who.kind
+ *   kinds:  (who) => [[id, icon, name, text]] to choose from, for a kit that has them; the one chosen is who.kind
  *   typed:  lines without a list · hidden: lines covered until you tap them
  */
 const PEOPLE_KIT = {
@@ -40,9 +40,9 @@ const idOf = (who) => `${who.type}:${who.fresh ? 'new' : who.it.id}`;
  *   who:   { type, it, fresh } (see ../people.js); fresh: someone who doesn't exist yet, so everything is rolled
  *   title: of the pop-up
  *   save:  runs after the lines are written to `who.it` · cancel: after Cancel or Discard
- *   kit:   who or what is made
+ *   kit:   who or what is made · note: a line above everything
  */
-export function openMaker(who, { title, save, cancel = () => {}, saveLabel = 'Save', kit = PEOPLE_KIT }) {
+export function openMaker(who, { title, note = '', save, cancel = () => {}, saveLabel = 'Save', kit = PEOPLE_KIT }) {
   const id = idOf(who);
   const small = () => state.settings[kit.short];
   /** In the short version: the lines to show anyway, because they're filled in. In the full one: null. */
@@ -70,7 +70,7 @@ export function openMaker(who, { title, save, cancel = () => {}, saveLabel = 'Sa
     if (name) { d.v.name = name; d.locked.add('name'); }
   };
   const drawKinds = () => {
-    body.innerHTML = `${kit.kinds.map(([k, icon, name, text]) => `<button class="big-act" data-kind="${k}"><span class="ico">${icon}</span><span><b>${esc(name)}</b><span class="small">${esc(text)}</span></span></button>`).join('')}
+    body.innerHTML = `${kit.kinds(who).map(([k, icon, name, text]) => `<button class="big-act" data-kind="${k}"><span class="ico">${icon}</span><span><b>${esc(name)}</b><span class="small">${esc(text)}</span></span></button>`).join('')}
       <button class="big-act" data-kind="any"><span class="ico">🎲</span><span><b>Surprise me</b><span class="small">Rolls the kind too</span></span></button>`;
   };
   const row = ([k, label]) => {
@@ -95,8 +95,8 @@ export function openMaker(who, { title, save, cancel = () => {}, saveLabel = 'Sa
   const draw = () => {
     const top = body.scrollTop;
     body.innerHTML = `
-      <div class="maker-top"><p class="interp" data-sum>${sum()}</p>
-        ${kit.kinds ? `<div class="segmented">${kit.kinds.map(([k, , name]) => `<button data-kind="${k}" class="${k === who.kind ? 'on' : ''}" aria-pressed="${k === who.kind}">${esc(name)}</button>`).join('')}</div>` : ''}
+      ${note ? `<p class="small">${esc(note)}</p>` : ''}<div class="maker-top"><p class="interp" data-sum>${sum()}</p>
+        ${kit.kinds?.(who).length ? `<div class="segmented">${kit.kinds(who).map(([k, , name]) => `<button data-kind="${k}" class="${k === who.kind ? 'on' : ''}" aria-pressed="${k === who.kind}">${esc(name)}</button>`).join('')}</div>` : ''}
         <div class="segmented"><button data-size="short" class="${small() ? 'on' : ''}">Short</button><button data-size="full" class="${small() ? '' : 'on'}">Full</button></div>
         <button class="wide" data-all>🎲 Roll everything that isn't locked</button></div>
       ${shownFor(d.v).map(([name, lines]) => `<details class="maker-group" data-group="${esc(name)}" ${d.closed?.has(name) ? '' : 'open'}><summary><b>${esc(name)}</b><button data-rollgroup="${esc(name)}" aria-label="Roll ${esc(name)} again">🎲 Roll these</button></summary>${lines.map(row).join('')}</details>`).join('')}
@@ -142,7 +142,7 @@ export function openMaker(who, { title, save, cancel = () => {}, saveLabel = 'Sa
     const b = e.target.closest('button');
     if (!b) return;
     const { roll, lock, size, rollgroup, kind, see } = b.dataset;
-    if (kind && (!d || kind !== who.kind)) { setKind(kind === 'any' ? pick(kit.kinds)[0] : kind); draw(); body.scrollTop = 0; return; }
+    if (kind && (!d || kind !== who.kind)) { setKind(kind === 'any' ? pick(kit.kinds(who))[0] : kind); draw(); body.scrollTop = 0; return; }
     if (see) { d.seen.add(see); draw(); }
     if (size && (size === 'short') !== small()) {
       const before = kit.groupsFor(who).flatMap(([, lines]) => lines.map(([k]) => k));

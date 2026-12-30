@@ -84,6 +84,7 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/places.js`, `js/views/places.js` | Place cards: people, rumors, the scenes played there, and which card a scene belongs to |
 | `js/data/places.js` | Rumors to roll, original to this app |
 | `js/placemaker.js`, `js/data/placemaker.js` | Places generator: its lines per kind of place, rolling, and the lists. Its pop-up is the one in `js/views/people.js` |
+| `js/placesw.js` | Sword World in the places generator: races, temples, townsfolk |
 | `js/foes.js`, `js/views/foes.js` | Enemies tab (off by default) for games without a fight screen: what they do, whether they run, Rare and Legendary ones. Holds the general switches |
 | `js/tune.js`, `js/views/tune.js` | Fine-tuning: your changes to personalities, traits and numbers, your own ones, and the closed parts in Settings |
 | `js/data/foes.js` | Personalities, titles and traits, for that tab and for Sword World |
@@ -1033,6 +1034,28 @@ Scott asked for the NPC generator, but for places. First of two releases; the se
 - **The secret** is covered in the pop-up, folded on the card, and left out of the summary and of search.
 - **Names** use the campaign's name style, plus the list "Words for place names"; for a building, dungeon or wilds also what it is. A name that already has a card is rolled again.
 
+## v0.8.64 — What's in here?
+Second of the two releases for the places generator.
+- **What's in here?** on the card of a town, dungeon or wilds made with the generator gives five ideas (`ideas()`): buildings, rooms or spots. The ticked ones become cards inside that place (`in`). Rooms and spots are kinds of their own (`PARTS`), with few lines, and can't be chosen in the pop-up. No map on purpose: the random Shallow Abyss has one.
+- **Who's in charge:** a town or building offers to make an NPC card, with the generator, who then lives there. `about.bossNpc` (per campaign) is that card. Without it, or after another "In charge", the button is back.
+- **Sword World details:** own switch, `swPlay.places` (per campaign, missing = off). Lines `race` and `god`, and townsfolk among who is in charge of a building; all from the user's data file and only from books that are on. Townsfolk show by name and nickname, because their role can give away what they hide. Switching off hides the two lines and keeps them.
+- **Data (shared):** the lists `place-g-in-…`, added once (`settings.placePartTables`).
+
+## v0.8.65 — Fellow sheets
+First of three releases; the next ones bring Fellows into fights, then checks, healing, rests, XP and pay outside them. Plan approved by Scott 2026-12-29, "by the book": Fellows can't be hurt.
+(0.8.63 and 0.8.64 are the places generator.)
+- **Rules:** Core Rulebook I p. 193–214, II p. 121–126, III p. 129–130. The second action of each row is from Epic Treasury p. 92 and shows only while that book is on.
+- **Switch (per campaign):** `swPlay.fellows`, off by default, in Settings under Sword World. Guardian Fellows need Daemon's Line instead, as before.
+- **Data (per campaign):** `npc.fellow`, shape at the top of `js/swfellow.js`. An action has the same fields as a Guardian Fellow's, with finished numbers, so a fight can use both. Older cards need no change.
+- **From a character** of any campaign, archived ones too (`people`, `withPc`, read-only). `options(c)` lists all they can do, `make()` works out one action, `suggest()` fills a first table and `refresh()` does the
+  numbers again after they level up; typed actions and lines stay. Someone new is made in the character builder first.
+- **What is counted:** Success Value = the usual bonus + the assumed result (7, 8, 9, 10; second action 6, 5, 4, 3). Weapon Power to the nearest 5. Shooting and Area: Shot spells need Targeting. Techniques add 3 MP each.
+  The same action once on 1–4 and once on 5–6: a warning, never a block. Summoning and creating golems or undead are left out.
+- **Assumptions:** every feat with a cost to yourself (Power Strike and the like) means the Fellow rests the next turn, and what it would cost their Defense or HP is left out. Two weapons count for Dual Wielding only when they
+  are the same. Feats that need an earlier action (Double Cast, Multi-Action, Cheat Cast) have to be typed in. Songs, evocations, aspects and stratagems are text; you apply them.
+- **Guardian Fellows:** once one of their relics is ticked, they get an NPC card (`syncGuards`) with their table and what they say. Crossing the relic out removes an unused card; one you delete stays deleted until "Open card".
+  Who they are and what they say needs the new private data file (`line.guards[]`: `race, gender, age, classes, languages, intro`, and `line` on each action). Without it the cards show the numbers only.
+
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.
   Exceptional thresholds default to the 1/5 rule (50% → 1–10 / 91–100) unless the pasted chart gives explicit triplets.
@@ -1059,18 +1082,3 @@ Scott asked for the NPC generator, but for places. First of two releases; the se
 - [ ] Imported "NPC relations / dialogue" GM guides as packs
 - [ ] d66 / two-dice tables; roll N times / unique results; weighted list syntax
 - [ ] Custom decks (user-defined card lists)
-
-## v0.8.65 — Fellow sheets
-First of three releases; the next ones bring Fellows into fights, then checks, healing, rests, XP and pay outside them. Plan approved by Scott 2026-12-29, "by the book": Fellows can't be hurt.
-(0.8.63 and 0.8.64 are the places generator.)
-- **Rules:** Core Rulebook I p. 193–214, II p. 121–126, III p. 129–130. The second action of each row is from Epic Treasury p. 92 and shows only while that book is on.
-- **Switch (per campaign):** `swPlay.fellows`, off by default, in Settings under Sword World. Guardian Fellows need Daemon's Line instead, as before.
-- **Data (per campaign):** `npc.fellow`, shape at the top of `js/swfellow.js`. An action has the same fields as a Guardian Fellow's, with finished numbers, so a fight can use both. Older cards need no change.
-- **From a character** of any campaign, archived ones too (`people`, `withPc`, read-only). `options(c)` lists all they can do, `make()` works out one action, `suggest()` fills a first table and `refresh()` does the
-  numbers again after they level up; typed actions and lines stay. Someone new is made in the character builder first.
-- **What is counted:** Success Value = the usual bonus + the assumed result (7, 8, 9, 10; second action 6, 5, 4, 3). Weapon Power to the nearest 5. Shooting and Area: Shot spells need Targeting. Techniques add 3 MP each.
-  The same action once on 1–4 and once on 5–6: a warning, never a block. Summoning and creating golems or undead are left out.
-- **Assumptions:** every feat with a cost to yourself (Power Strike and the like) means the Fellow rests the next turn, and what it would cost their Defense or HP is left out. Two weapons count for Dual Wielding only when they
-  are the same. Feats that need an earlier action (Double Cast, Multi-Action, Cheat Cast) have to be typed in. Songs, evocations, aspects and stratagems are text; you apply them.
-- **Guardian Fellows:** once one of their relics is ticked, they get an NPC card (`syncGuards`) with their table and what they say. Crossing the relic out removes an unused card; one you delete stays deleted until "Open card".
-  Who they are and what they say needs the new private data file (`line.guards[]`: `race, gender, age, classes, languages, intro`, and `line` on each action). Without it the cards show the numbers only.

@@ -137,6 +137,11 @@ export function personBody(p, peek = false) {
     ${b ? `<p class="muted small">${esc(c.name)} has ${B.money(b).repLeft} Reputation. Meet and talk to someone before you connect.</p>` : ''}`}
     <p class="muted small">${esc(p.src)}</p>`;
 }
+/** Their card among the campaign's NPCs, made if there is none yet. */
+export function meetPerson(id) {
+  const p = X.personById(id);
+  return state.npcs.find((n) => n.person === id) || addNpc(Object.assign(newNpc(p.name), { role: p.role, person: p.id, notes: [`“${p.quote}”`, [p.race, p.gender, p.age].filter(Boolean).join(', '), `Work: ${p.work.map(([n, l]) => `${n} ${l}`).join(', ')}`, ...p.look].join('\n\n') }));
+}
 export function peekPerson(id) { const p = X.personById(id); if (p) sheet(p.name, personBody(p, true)); }
 
 /** Paragraphs from the book: "# " is a heading, "| a | b" a table row. */
@@ -269,9 +274,8 @@ export const actions = {
     done(c);
   },
   swxMeet: (el) => {
-    const p = X.personById(el.dataset.id);
-    addNpc(Object.assign(newNpc(p.name), { role: p.role, person: p.id, notes: [`“${p.quote}”`, [p.race, p.gender, p.age].filter(Boolean).join(', '), `Work: ${p.work.map(([n, l]) => `${n} ${l}`).join(', ')}`, ...p.look].join('\n\n') }));
-    toast(`${p.name} is in this campaign's NPCs`);
+    const n = meetPerson(el.dataset.id);
+    toast(`${n.name} is in this campaign's NPCs`);
   },
 
   swxOpen: () => { ui.swxTreasure = !ui.swxTreasure; }, // the browser opens/closes it; we just remember
