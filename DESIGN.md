@@ -111,6 +111,8 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/swline.js` | Daemon's Line: the half-day clock, places, Lords, events, camping, food, light, Fatigue, undo |
 | `js/views/swline.js` | Its Travel screen under Quests, and the Fatigue line on the HP card |
 | `js/swcity.js` | Daemon's Line: cities (inn, information, temple, trains), quests, ★ and growing, debts, relics |
+| `js/swprologue.js` | Daemon's Line: the Prologue step by step, and the objective |
+| `js/views/swprologue.js` | Its screen, and the objective on the Quests and ★ card |
 | `js/views/swcity.js` | The city part of the Travel screen, the Quests and ★ card, their pop-ups |
 | `js/swswarm.js`, `js/views/swswarm.js` | Daemon's Line in fights: Combat Events, the Escape Check, Guardian Fellows |
 | `js/search.js`, `js/views/search.js` | 🔍 in the top bar: the list of everything that can be found, what stays hidden, going there |
@@ -1078,6 +1080,19 @@ Last of the three Fellow releases. All of it is for ordinary Fellows with "Trave
 - **To their character:** what comes in waits on the card until "Give it to …", which writes it to that character's ledger, also in another campaign (`editCampaign()` in `js/state.js`). A typed-in Fellow's part is only ticked off.
 - **Data (per campaign):** `npc.fellow.slept`, `.rested`, `.earned`. A campaign made with copied NPCs starts without them, so nothing is paid twice. Undo in Daemon's Line and the party bag covers them.
 - **Left out:** inns, baths and fares don't charge for Fellows and they need no food; the book doesn't say. MP items on a Fellow during a fight.
+
+## v0.8.68 — Daemon's Line: the Prologue
+Travel can begin with the Prologue: Objective, Departure, Shallow Abyss, Reward. The scenes stay in the book; a step only names what you have reached.
+- **Data (shared):** `state.sw.line.prologue` from the private file, header of `js/swprologue.js`. An older file keeps the old start and asks for the new one.
+- **Data (per campaign):** `swPlay.line.pro` (gone once travel begins), `.objective`, `.begun`; in the fight `count` and allies. It belongs to the Daemon's Line switch.
+- **The trip exists already** during the Prologue, on day 1, so Undo, ★ and money work as usual. Only `render()` and `whereNow()` look at `pro`. A trip on its first day with nothing done can go back to it.
+- **Objective:** also on the Quests and ★ card, with what is missing, its reward or penalty, +2 to ask around, and its own topic in every city.
+- **Fights:** `more` in the fight's `line` adds enemies by the number of characters while you set up. `count` rolls at the end of each round. The boss's Sword Shards are split over its sections (p. 21).
+- **Allies:** a token of your side with `mon` instead of `pc` uses a monster's numbers and rolls dice. You act for it. Items can't be used on one; healing by spells and the Guardian Fellow can. Ask `seen(t)`, not
+  `statsShown()`, whether its numbers may show, and check `t.side` before treating a token without `pc` as an enemy.
+- **Undo of things handed out:** `giveOwn()` and `giveParty()` in `js/swline.js`.
+- **Readings of the book:** the rings are given before the Shallow Abyss, the money and ★ after it. The Mercenaries' contract money is for the whole party. Half the number of characters is rounded up. Only characters roll
+  initiative, not allies. After a defeat everyone is brought back with the usual debt and the Shallow Abyss starts again, and travel still begins on day 1, because no city was visited yet.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

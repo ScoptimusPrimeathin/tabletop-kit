@@ -59,7 +59,7 @@ function openGuards(rolled = null) {
     return `<section class="ss-guard"><div class="row spread"><h3>${esc(g.n)}</h3><span class="chip-row"><button class="chip" data-card="${esc(g.n)}">Open card</button><button class="chip" data-roll="${esc(g.n)}">🎲 Roll 1d${mine ? `: <b>${mine}</b>` : ''}</button></span></div>
       <p class="muted small">${esc(g.about)} · level ${al} · ${S.maxMp(g, al)} MP · p. ${g.p}</p>
       ${FACES.map(([face, rs]) => { const on = mine && S.rowOf(mine)[0] === rs[0]; return `<div class="ss-row ${on ? 'on' : ''}"><b>${face}</b><span>${S.acts(g, al, rs).map((a) => `<span class="ss-act"><b>${esc(a.n)}</b> <span class="muted small">${esc(S.words(a, al))}</span>${a.line ? `<br><span class="small"><i>“${esc(a.line)}”</i></span>` : ''}</span>`).join('') || '<span class="muted small">nothing</span>'}</span></div>`; }).join('')}</section>`;
-  }).join('') + '<p class="muted small">They only help inside a Shallow Abyss, while someone wears one of their relics (p. 25). Actions of other relics show up once you have ticked those.</p>');
+  }).join('') + `<p class="muted small">They only help inside a Shallow Abyss, while someone wears one of their relics (p. 25)${T.trip()?.pro ? ', except in the Prologue' : ''}. Actions of other relics show up once you have ticked those.</p>`);
   el.addEventListener('click', (e) => { const own = e.target.closest('[data-card]')?.dataset.card; if (own) { openGuard(own); return; } const n = e.target.closest('[data-roll]')?.dataset.roll; if (n) openGuards({ n, die: 1 + Math.floor(crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32 * 6) }); });
 }
 
@@ -74,7 +74,7 @@ export function guardSetup() {
   return `<section class="card"><h3>Guardian Fellow <span class="muted small">up to ${most}</span></h3>
     <div class="chip-row">${met.map((g) => { const on = f.guards?.find((x) => x.n === g.n); return btn('sgPick', `${on ? '✓ ' : ''}${esc(g.n)}${on ? ` · ${on.mp}/${on.max} MP` : ''}`, `data-id="${esc(g.n)}" aria-pressed="${!!on}"`, on ? 'primary' : ''); }).join('')}
     ${(f.guards || []).filter((g) => g.mp < g.max).map((g) => btn('sgFull', `${esc(g.n)}: full MP`, `data-id="${esc(g.n)}"`)).join('')}</div>
-    <p class="muted small">Only inside a Shallow Abyss, and the same one until you leave it (p. 20 and 26). Someone has to wear one of their relics.</p></section>`;
+    <p class="muted small">Only inside a Shallow Abyss, and the same one until you leave it (p. 20 and 26). ${f.line?.pro ? '' : 'Someone has to wear one of their relics.'}</p></section>`;
 }
 /** What a Combat Event is like, for the setup. */
 export function swarmFacts(m) {

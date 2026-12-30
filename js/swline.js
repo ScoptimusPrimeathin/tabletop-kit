@@ -33,6 +33,7 @@
 //                defeated }, from (the place before this one), fought (how
 //                the Combat Event of this half-day ended), guard (see
 //                swswarm.js), hist } and what swcity.js adds
+//                objective and pro (the Prologue), see swprologue.js
 //              on a character: tired (Fatigue Level), awake (half-days
 //                since the last rest)
 //
@@ -40,7 +41,7 @@
 // =============================================================
 
 import { state, save, emit } from './state.js';
-import { rollDie } from './rng.js';
+import { rollDie, uid } from './rng.js';
 import { addLog } from './log.js';
 import * as SW from './swordworld.js';
 import * as B from './swbuilder.js';
@@ -49,6 +50,7 @@ import * as Fate from './swfate.js';
 import * as BAG from './swbag.js';
 import * as A from './swalong.js';
 import { on } from './swbooks.js';
+import { gain, have, take } from './swabyss.js';
 import { gameOn } from './games.js';
 
 export const book = () => state.sw.line || null;
@@ -77,7 +79,7 @@ export const placePage = (at) => square(at)?.p || book().cities[at]?.p;
 /** Name of the city or area you are in, while you travel. For place cards: only ever where you are now, never a place ahead. */
 export const whereNow = () => {
   const t = gameOn('swordworld') && active() ? trip() : null;
-  return !t || t.sea || !known(t.at) ? '' : areaOf(t.at) ? area(areaOf(t.at)).n : placeName(t.at);
+  return !t || t.sea || t.pro || !known(t.at) ? '' : areaOf(t.at) ? area(areaOf(t.at)).n : placeName(t.at);
 };
 /** Is this place in the data? A newer or older file could lack one. */
 export const known = (at) => !!(square(at) || book().cities[at]);
@@ -97,11 +99,12 @@ export const when = (t = trip()) => `Day ${t.day}, ${t.night ? 'night' : 'daytim
 /** Without light nobody can move or do anything but rest (p. 14). */
 export const blind = (t = trip()) => t.night && !t.lit && !t.dark;
 
-export function start(at = 'A') {
-  SW.play().line = { day: 1, night: false, at, step: 'move', food: 0, light: 0, known: {}, lords: {}, shallow: {}, over: {}, seen: { [at]: true }, stars: 0, hist: [] };
+/** pro: begin with the Prologue instead, see swprologue.js. */
+export function start(at = 'A', pro = null) {
+  SW.play().line = { day: 1, night: false, at, step: 'move', food: 0, light: 0, known: {}, lords: {}, shallow: {}, over: {}, seen: { [at]: true }, stars: 0, ...(pro ? { pro } : {}), hist: [] };
   arrive(trip());
   for (const c of travelers()) { c.tired ??= 0; c.awake = 0; }
-  note(`Daemon's Line: travel begins in ${placeName(at)}`);
+  note(pro ? 'Daemon\'s Line: the Prologue begins' : `Daemon's Line: travel begins in ${placeName(at)}`);
   done();
 }
 export function stop() { delete state.swPlay.line; save('swPlay'); emit(); }
@@ -148,17 +151,35 @@ const charges = (c) => (c.build?.gear || []).filter((g) => g.left != null).map((
 export function step(fn) {
   const t = trip();
   const { hist, ...before } = t;
-  posts = []; spent = null;
+  posts = []; spent = null; gifts = [];
   hist.push(structuredClone({ t: before, pcs: SW.play().pcs.map((c) => ({ id: c.id, now: c.build?.now, scars: c.build?.scars, fairy: c.build?.fairy, left: charges(c), ...Object.fromEntries(PARTS.map((k) => [k, c[k]])) })), log: state.log.at(-1)?.id, ...(A.along().length ? { fellows: A.snap() } : {}) }));
   if (hist.length > UNDO) hist.shift();
   const out = fn(t);
   if (posts.length && hist.length) hist.at(-1).posts = posts;
   if (spent && hist.length) hist.at(-1).spent = spent;
+  if (gifts.length && hist.length) hist.at(-1).gifts = gifts;
   done();
   return out;
 }
 let posts = []; // money lines the running step wrote: [character id, line id]
 let spent = null; // what it took out of the party purse
+let gifts = []; // things it handed out: [item id, how many, uid of a thing of its own]
+/** Give a character something found. pick: the ability a ring raises. */
+export function giveOwn(c, id, pick) { const g = { uid: uid(), id, qty: 1, found: true, paid: 0, ...(pick ? { pick } : {}) }; c.build.gear.push(g); gifts.push([id, 1, g.uid]); touch(c); }
+/** Something counted, such as Abyss Shards: into the party bag, or with the first character. */
+export function giveParty(id, n) {
+  const c = BAG.isOn() ? null : BAG.people()[0];
+  if (!BAG.isOn() && !c) return;
+  if (c) { gain(c.build, id, n); touch(c); } else BAG.add({ id, qty: n });
+  gifts.push([id, n]);
+}
+/** Undo a gift, wherever it is by now. */
+function takeGift([id, n, own]) {
+  const all = SW.play().pcs.filter((c) => c.build);
+  if (own) { BAG.lose(own); for (const c of all) if (c.build.gear.some((g) => g.uid === own)) { c.build.gear = c.build.gear.filter((g) => g.uid !== own); touch(c); } return; }
+  let left = n - BAG.takeOut(id, n);
+  for (const c of all) { const k = Math.min(left, have(c.build, id)); if (k) { take(c.build, id, k); touch(c); left -= k; } }
+}
 export function fromPurse(n, what) { if (n) spent = BAG.spend(n, what); }
 /** Money a character gains or pays in a step, as a line in their ledger. */
 export function post(c, what, g) { if (g) posts.push([c.id, P.post(c.build, { what, g }).id]); touch(c); }
@@ -180,6 +201,7 @@ export function undo() {
   }
   A.putBack(last.fellows);
   if (last.spent) BAG.refund(last.spent);
+  for (const g of last.gifts || []) takeGift(g);
   for (const [pc, id] of last.posts || []) { const c = SW.play().pcs.find((x) => x.id === pc); if (c?.build) { P.unpost(c.build, id); touch(c); } }
   // The lines this step wrote go too, unless Obsidian already has them.
   const from = state.log.findIndex((e) => e.id === last.log);

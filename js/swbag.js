@@ -154,6 +154,9 @@ export function takeOut(itemId, n) {
   return n - left;
 }
 
+/** Take one thing out again, by its uid. */
+export function lose(id) { if (!find('bag', id)) return; open().gear = bag().gear.filter((g) => g.uid !== id); save('swPlay'); }
+
 /** Used up, lost or thrown away. */
 export function remove(place, id, n = 1) {
   const g = find(place, id); if (!g) return;

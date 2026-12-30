@@ -69,8 +69,8 @@ export function escapeParts(c, carries = false) {
 const ROWS = [[1, [7, 6]], [2, [7, 6]], [3, [8, 5]], [4, [8, 5]], [5, [9, 4]], [6, [10, 3]]];
 export const rowOf = (die) => ROWS[die - 1][1];
 export const maxMp = (g, al) => g.mp[Math.max(0, Math.min(g.mp.length - 1, al - 4))];
-/** Those with a relic of theirs found (p. 25). */
-export const met = () => { const have = state.swPlay?.line?.relics || []; return guards().filter((g) => g.acts.some((a) => have.includes(a.relic))); };
+/** Those with a relic of theirs found (p. 25), and the one who comes along in the Prologue before that (p. 32). */
+export const met = () => { const t = state.swPlay?.line; const have = t?.relics || []; return guards().filter((g) => g.n === t?.pro?.with || g.acts.some((a) => have.includes(a.relic))); };
 /** One of them alone can come with two or more characters, two with a single one (p. 20). */
 export const most = (pcs) => (pcs === 1 ? 2 : 1);
 /** What a guardian can do now: the basic actions and those of the relics you found. `only`: these results. */

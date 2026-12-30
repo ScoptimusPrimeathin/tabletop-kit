@@ -17,6 +17,7 @@ import { guardButton, pageButton } from './swswarm.js';
 import * as C from '../swcity.js';
 import * as A from '../swalong.js';
 import { openShop } from './swbuilder.js';
+import { aimLine } from './swprologue.js';
 
 // Used by views/swline.js too.
 export const btn = (act, label, data = '', cls = '') => `<button class="chip ${cls}" data-act="${act}" ${data}>${label}</button>`;
@@ -57,10 +58,10 @@ const rest = (t, c) => `${wide('slInn', `Sleep at the inn ${hint(`${G(C.innFee()
 
 function info(t, c) {
   return `${small(`One try for each topic in every half-day (${page(pages().info)}). The page number comes with the answer.`)}
-    ${c.info.map((x) => {
+    ${C.topics(t).map((x) => {
     const a = t.asked?.[x.n];
     if (t.info?.[x.n]) return `<div class="sl-row"><b>${esc(x.n)}</b><br><span class="small">✓ Read ${page(x.p)}</span></div>`;
-    return `<div class="sl-row"><b>${esc(x.n)}</b>${a ? `<br><span class="small">${dice(a.dice)}: ${a.fail ? 'nobody knows anything. Try again in the next half-day.' : `someone knows, for <b>${G(a.g)}</b>`}</span>${a.fail ? '' : `<div class="chip-row">${btn('slLearn', `Pay ${G(a.g)}`, id(x.n), 'primary')}</div>${small('Or leave it, and ask again in the next half-day.')}`}`
+    return `<div class="sl-row"><b>${esc(x.n)}</b>${a ? `<br><span class="small">${dice(a.dice)}${a.plus ? ` + ${a.plus}` : ''}: ${a.fail ? 'nobody knows anything. Try again in the next half-day.' : `someone knows, for <b>${G(a.g)}</b>`}</span>${a.fail ? '' : `<div class="chip-row">${btn('slLearn', `Pay ${G(a.g)}`, id(x.n), 'primary')}</div>${small('Or leave it, and ask again in the next half-day.')}`}`
       : `<div class="chip-row">${btn('slAsk', '🎲 Ask around', id(x.n))}</div>`}</div>`;
   }).join('')}`;
 }
@@ -138,6 +139,7 @@ export function questCard(t) {
       <button class="round" data-act="slStar" data-d="-1" aria-label="One star less">−</button><span class="cval">${C.stars()}</span><button class="round" data-act="slStar" data-d="1" aria-label="One star more">＋</button></div>
     ${list.map((q) => { const no = C.missing(q, t); return `<div class="sl-row"><div class="row spread"><b>${esc(q.n)}</b><button class="x" data-act="slQuest" ${id(q.id)} aria-label="${esc(q.n)}: more">⋯</button></div>
       ${hint([prize(q), q.own ? esc(q.where || 'from the book') : `report in ${q.at.map((x) => esc(T.placeName(x))).join(' or ')}`, no.length && `Shallow Abyss still open: ${no.map((n) => esc(T.area(n).n)).join(', ')}`].filter(Boolean).join(' · '))}</div>`; }).join('') || small('No quests taken.')}
+    ${aimLine(t)}
     <div class="chip-row">${btn('slOwn', '＋ Quest from a scene')}${pageButton()}${guardButton()}${btn('slRelics', `Relics ${relics.length}/${C.towns().relics.length}`)}</div>
     ${T.areaOf(t.at) && C.guild(t) ? `<h3>⚔️ Adventurers’ Guild here</h3>${guild(t)}` : ''}
     ${areas.length ? `<h4>Shallow Abysses</h4><div class="chip-row">${areas.map((n) => btn('slConquer', `${t.shallow[n] ? '✓ ' : ''}${esc(T.area(n).n)}`, `${id(n)} ${t.shallow[n] ? 'disabled' : ''}`)).join('')}</div>${small('Tap one when you have conquered it: +3★. Rewards for quests come at the Guild.')}` : ''}</section>`;

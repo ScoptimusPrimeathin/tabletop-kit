@@ -69,7 +69,7 @@ function pay(g, what) {
   shares(g - first, list.map(left)).forEach((n, i) => T.post(list[i], what, -n));
 }
 /** A reward for the party. Half of someone's share goes to their debt first (p. 24). Each Fellow counts as one more (Core I p. 198). */
-function earn(t, g, what) {
+export function earn(t, g, what) {
   const list = purses(); const more = list.length ? A.along() : [];
   if (g && more.length) T.note(`${A.names(more)} count${more.length > 1 ? '' : 's'} as ${more.length > 1 ? 'one each' : 'one'} when the reward is split`);
   shares(g, [...list, ...more].map(() => Infinity)).forEach((n, i) => {
@@ -88,7 +88,7 @@ function settle(t, c, n) {
 }
 export const G = (n) => `${n.toLocaleString('en-US')}G`;
 /** Do something that costs money. False when the party can't afford it. */
-function buy(g, what, fn) {
+export function buy(g, what, fn) {
   if (!canPay(g)) return false;
   T.step((t) => { pay(g, what); fn(t); });
   return true;
@@ -108,18 +108,20 @@ export const supplies = () => [['food', FOOD], ['light', TORCHES]].flatMap(([key
 export const stock = (key) => { const x = supplies().find((y) => y.key === key); return !!x && buy(x.price, x.name, (t) => { t[key] += x.n; T.note(`Bought ${x.name}`, `${G(x.price)}`); }); };
 
 // ---------- information (p. 18) ----------
+/** What people here can tell you about, with the one of your objective. */
+export const topics = (t = T.trip()) => [...(city(t.at).info || []), ...(t.objective?.topic ? [t.objective.topic] : [])];
 /** Roll for a topic, once in each half-day. The price is known before you pay. */
 export const ask = (n) => T.step((t) => {
-  const dice = [rollDie(6), rollDie(6)];
-  const row = towns().table.find(([to]) => dice[0] + dice[1] <= to)[1];
+  const dice = [rollDie(6), rollDie(6)]; const plus = t.objective?.ask || 0;
+  const row = (towns().table.find(([to]) => dice[0] + dice[1] + plus <= to) || towns().table.at(-1))[1];
   const cost = row ? Array.from({ length: row[0] }, () => rollDie(6)) : [];
-  const x = { dice, cost, g: row ? cost.reduce((a, d) => a + d, 0) * row[1] : 0, fail: row === null };
+  const x = { dice, ...(plus ? { plus } : {}), cost, g: row ? cost.reduce((a, d) => a + d, 0) * row[1] : 0, fail: row === null };
   (t.asked ??= {})[n] = x;
-  T.note(`${n}: ${x.fail ? 'nobody knows anything' : x.g ? `someone knows, for ${G(x.g)}` : 'someone tells you for free'}`, `Rolled ${dice.join(' + ')}${cost.length ? `, price ${cost.join(' + ')} × ${row[1]}` : ''}`);
+  T.note(`${n}: ${x.fail ? 'nobody knows anything' : x.g ? `someone knows, for ${G(x.g)}` : 'someone tells you for free'}`, `Rolled ${dice.join(' + ')}${plus ? ` + ${plus}` : ''}${cost.length ? `, price ${cost.join(' + ')} × ${row[1]}` : ''}`);
   if (!x.fail && !x.g) learn(t, n);
 });
 function learn(t, n) {
-  const x = city(t.at).info.find((y) => y.n === n);
+  const x = topics(t).find((y) => y.n === n);
   (t.info ??= {})[n] = true;
   if (x?.area) t.known[x.area] = true;
   T.note(`Learned: ${n}`, `p. ${x.p}`);
@@ -233,7 +235,7 @@ export function grow() {
 
 // ---------- the dead (p. 19, 24) ----------
 export const dead = () => purses().filter((c) => c.build.now?.dead);
-function raise(t, c, days) {
+export function raise(t, c, days) {
   const scar = P.revive(c.build, days);
   c.tired = 0; c.awake = 0;
   (t.debt ??= {})[c.id] = (t.debt[c.id] || 0) + P.REVIVE_COST;

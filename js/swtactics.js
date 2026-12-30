@@ -243,7 +243,7 @@ function fears(t) {
 
 /** Start of an enemy's turn: does it keep its nerve, and what will it do? note: writes in the log. */
 export function onTurn(t, note) {
-  if (!on() || t.pc || F.isSwarm(t)) return;
+  if (!on() || t.side === 'pc' || F.isSwarm(t)) return;
   settle(t);
   const f = F.fight();
   if (f.lead === undefined) f.lead = findLead();
@@ -322,6 +322,6 @@ export function forget(id) { const t = F.byId(id); if (t) delete t.plan; save('s
 export function hurt(t) {
   const f = F.fight();
   const by = F.byId(f.turn);
-  if (!on() || t.pc || !by?.pc) return;
+  if (!on() || t.side === 'pc' || !by?.pc) return;
   (f.hurts ??= {})[t.group] = { by: by.id, n: Object.values(f.hurts).reduce((n, h) => Math.max(n, h.n), 0) + 1 };
 }
