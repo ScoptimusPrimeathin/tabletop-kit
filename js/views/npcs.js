@@ -30,6 +30,8 @@ import * as Places from '../places.js';
 import { openPlace } from './places.js';
 import { on as jobsOn } from '../jobs.js';
 import { askAboutWork } from './jobs.js';
+import * as Fellow from './swfellow.js';
+import { syncGuards } from '../swfellow.js';
 import { esc, fold, toast, sheet, closeSheet, askConfirm } from '../ui.js';
 
 export const title = 'NPCs';
@@ -37,6 +39,7 @@ const maker = (n) => ({ type: 'npc', it: n }); // for the generator
 
 export function render() {
   syncCharacters();
+  syncGuards();
   if (state.dialogue && !person(LT.withKey())) LT.closeDialogue(); // that character is gone
   if (ui.drafts.npcTalk && state.dialogue) return renderTalk();
   const open = ui.drafts.npcOpen && getNpc(ui.drafts.npcOpen);
@@ -101,6 +104,7 @@ function renderList() {
     <div class="row spread">
       <button data-act="makeNpc">🎲 Generate NPC</button>
       ${several() || state.npcs.length ? '<button data-act="talkPick">🃏 Have a conversation</button>' : ''}
+      ${Fellow.newButton()}
     </div>
     ${mates.length ? `<h3 class="list-head">Traveling with you</h3>${mates.map(row).join('')}${rest.length ? '<h3 class="list-head">Everyone else</h3>' : ''}` : ''}
     ${list.length ? rest.map(row).join('') : `<p class="muted small">${showArchived ? 'No archived NPCs.' : 'No NPCs yet. Characters you add on Mythic → Lists show up here too.'}</p>`}
@@ -149,6 +153,8 @@ function renderCard(n) {
         <button class="icon-btn" data-act="nameGen" title="Random name" aria-label="Random name">🎲</button></div></label>
       <label>Short description <input type="text" data-npcfield="role" value="${esc(n.role)}" placeholder="e.g. Village herbalist"></label>`)}
   </section>
+
+  ${Fellow.card(n)}
 
   <section class="card">
     <h3>Looks and personality</h3>
@@ -714,6 +720,7 @@ export function makePerson(fields, done, note = '') {
 }
 
 export const actions = {
+  ...Fellow.actions,
   openAt: recallActions.openAt,
   askWork: () => { const n = getNpc(ui.drafts.npcOpen); if (n) askAboutWork(n); },
   historyAll: recallActions.historyAll,

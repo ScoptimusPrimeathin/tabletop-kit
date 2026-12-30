@@ -792,6 +792,10 @@ button.primary .muted { color: inherit; opacity: .85; }
 .ss-row { display: grid; grid-template-columns: 3em 1fr; gap: 8px; padding: 6px 4px; border-radius: 8px; }
 .ss-row.on { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .ss-act { display: block; overflow-wrap: anywhere; }
+.fe-act { display: flex; gap: 6px; align-items: flex-start; overflow-wrap: anywhere; }
+.fe-act .grow { min-width: 0; }
+.fe-act .icon-btn { flex: none; min-width: 40px; min-height: 40px; margin: -8px 0; }
+.fe-act + .fe-act { margin-top: 6px; }
 
 /* search everything: on top, so the keyboard doesn't cover it, and always the same height */
 #search-btn { margin-left: 4px; }

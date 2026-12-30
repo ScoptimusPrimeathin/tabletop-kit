@@ -81,10 +81,10 @@ export function acts(g, al, only = null) {
 /** What an action does, in a few words, with the numbers for this level. */
 export function words(a, al) {
   const extra = a.x == null ? 0 : a.x + (a.flat ? 0 : al);
-  const power = a.power == null ? '' : `Power ${a.power} + ${extra}${a.crit ? `, Crit ${a.crit}` : ''}`;
+  const power = a.power == null ? '' : `Power ${a.power} ${extra < 0 ? '−' : '+'} ${Math.abs(extra)}${a.crit ? `, Crit ${a.crit}` : ''}`;
   return [
     a.sure ? 'can’t be evaded' : a.v ? `Value ${al + a.v}` : '',
-    a.do === 'heal' ? (power ? `heals ${power}` : `heals ${extra}`) : power && `${power}${a.times ? ' twice' : ''}${a.magic || a.do === 'spell' ? ', magic' : ''}`,
+    a.do === 'heal' ? (power ? `heals ${power}` : `heals ${extra}`) : power && `${power}${a.times ? { 2: ' twice', 3: ' three times' }[a.times] : ''}${a.magic || a.do === 'spell' ? ', magic' : ''}`,
     a.text, a.prone ? 'the enemy falls prone' : '', a.mp ? `${a.mp} MP${a.many ? ' for each target' : ''}` : '', a.once ? 'once a day' : '',
   ].filter(Boolean).join(' · ');
 }

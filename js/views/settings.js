@@ -19,6 +19,7 @@ import { bagSwitch } from './swbag.js';
 import { setOn } from '../swbag.js';
 import { tacticsSwitch } from './swtactics.js';
 import { rareSwitch, actions as rareActions } from './swrare.js';
+import { setOn as setFellows, on as fellowsOn } from '../swfellow.js';
 import { setOn as setTactics, on as tacticsOn } from '../swtactics.js';
 import { on as rareOn } from '../swrare.js';
 import { setBook } from '../swbooks.js';
@@ -136,7 +137,7 @@ function swordWorld() {
     <h3>Extras</h3>
     <p class="muted small">What Sword World adds. All but the party bag are off in a new campaign.</p>
     ${toggle('toggleJobsSw', jobsOn, 'Job board: Sword World jobs', `Enemies for each part, pay, and notices from Raxia Life and the Shallow Abyss when those books are on.${Jobs.on() ? '' : ' Switches on the job board too.'}`)}${jobsOn ? Tune.jobSwTune() : ''}
-    ${data ? `${toggle('togglePlacesSw', PlacesSw.on(), 'Places: Sword World details', `Races and temples for a town, and the books' townsfolk in charge of a building, in the places generator. Only descriptions.${Places.on() ? '' : ' Switches on Places too.'}`)}${tacticsSwitch()}${tacticsOn() ? '<button class="chip" data-act="tuneMoods">Fine-tune personalities ›</button>' : ''}${rareSwitch()}${rareOn() ? Tune.tierTune() : ''}${bagSwitch()}` : '<p class="muted small">Import your data file on the Sword World tab to see the switches for books, enemies and the party bag.</p>'}
+    ${data ? `${toggle('togglePlacesSw', PlacesSw.on(), 'Places: Sword World details', `Races and temples for a town, and the books' townsfolk in charge of a building, in the places generator. Only descriptions.${Places.on() ? '' : ' Switches on Places too.'}`)}${tacticsSwitch()}${tacticsOn() ? '<button class="chip" data-act="tuneMoods">Fine-tune personalities ›</button>' : ''}${rareSwitch()}${rareOn() ? Tune.tierTune() : ''}${toggle('toggleFellows', fellowsOn(), 'Fellows', 'A Fellow sheet on NPC cards: the table of actions from the core rules, made from a character or typed in. Guardian Fellows from Daemon’s Line come with that book instead.')}${bagSwitch()}` : '<p class="muted small">Import your data file on the Sword World tab to see the switches for books, enemies, Fellows and the party bag.</p>'}
   </section>`;
 }
 
@@ -234,6 +235,7 @@ export const actions = {
     save('settings');
     emit();
   },
+  toggleFellows: (el) => setFellows(el.checked),
   tacticsSwitch: (el) => setTactics(el.checked),
   rareSwitch: rareActions.rareSwitch,
   bagSwitch: (el) => setOn(el.checked),
