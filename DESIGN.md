@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.63 (Places generator)
+**Version:** 0.8.64 (What's in here?)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -84,6 +84,7 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/places.js`, `js/views/places.js` | Place cards: people, rumors, the scenes played there, and which card a scene belongs to |
 | `js/data/places.js` | Rumors to roll, original to this app |
 | `js/placemaker.js`, `js/data/placemaker.js` | Places generator: its lines per kind of place, rolling, and the lists. Its pop-up is the one in `js/views/people.js` |
+| `js/placesw.js` | Sword World in the places generator: races, temples, townsfolk |
 | `js/foes.js`, `js/views/foes.js` | Enemies tab (off by default) for games without a fight screen: what they do, whether they run, Rare and Legendary ones. Holds the general switches |
 | `js/tune.js`, `js/views/tune.js` | Fine-tuning: your changes to personalities, traits and numbers, your own ones, and the closed parts in Settings |
 | `js/data/foes.js` | Personalities, titles and traits, for that tab and for Sword World |
@@ -1030,6 +1031,13 @@ Scott asked for the NPC generator, but for places. First of two releases; the se
 - **Another kind** in the pop-up has other lines; going back brings the earlier ones back until you save.
 - **The secret** is covered in the pop-up, folded on the card, and left out of the summary and of search.
 - **Names** use the campaign's name style, plus the list "Words for place names"; for a building, dungeon or wilds also what it is. A name that already has a card is rolled again.
+
+## v0.8.64 — What's in here?
+Second of the two releases for the places generator.
+- **What's in here?** on the card of a town, dungeon or wilds made with the generator gives five ideas (`ideas()`): buildings, rooms or spots. The ticked ones become cards inside that place (`in`). Rooms and spots are kinds of their own (`PARTS`), with few lines, and can't be chosen in the pop-up. No map on purpose: the random Shallow Abyss has one.
+- **Who's in charge:** a town or building offers to make an NPC card, with the generator, who then lives there. `about.bossNpc` (per campaign) is that card. Without it, or after another "In charge", the button is back.
+- **Sword World details:** own switch, `swPlay.places` (per campaign, missing = off). Lines `race` and `god`, and townsfolk among who is in charge of a building; all from the user's data file and only from books that are on. Townsfolk show by name and nickname, because their role can give away what they hide. Switching off hides the two lines and keeps them.
+- **Data (shared):** the lists `place-g-in-…`, added once (`settings.placePartTables`).
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

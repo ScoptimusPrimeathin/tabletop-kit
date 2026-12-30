@@ -16,13 +16,16 @@ import { openStartScene } from './scenes.js';
 import { hit, actions as recallActions } from './recall.js';
 import { openPerson } from './looks.js';
 import { openMaker, table } from './people.js';
-import { PLACE_KIT, details, hasDetails } from '../placemaker.js';
+import { makePerson } from './npcs.js';
+import { meetPerson } from './swextras.js';
+import { PLACE_KIT, details, hasDetails, insideKind, ideas, bossOf, isBoss } from '../placemaker.js';
 import { esc, richText, fold, toast, sheet, closeSheet, askConfirm } from '../ui.js';
 
 export const title = 'Places';
 export const visible = () => P.on();
 
 const ICONS = ['🏘️', '🏰', '🏠', '🍺', '⛪', '🏚️', '🕳️', '🌲', '⛰️', '🌊', '🏝️', '🛤️', '🚀', '🏙️', '🎪', '⚓'];
+const IDEAS = 5; // in What's in here?
 const SHOWN = 5; // scenes on a card before "Show all"
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const withIcon = (p) => `${p.icon ? `${esc(p.icon)} ` : ''}${esc(p.name)}`;
@@ -110,7 +113,8 @@ function renderCard(p) {
   </section>
   ${renderRumors(p)}
   ${renderPeople(p)}
-  ${inside.length ? `<section class="card"><h3>Inside</h3>${inside.map(placeRow).join('')}</section>` : ''}
+  ${inside.length || insideKind(p) ? `<section class="card"><h3>Inside</h3>${inside.map(placeRow).join('')}
+    ${insideKind(p) ? `${inside.length ? '' : `<p class="muted small">Get a few ideas for a ${insideKind(p)}, and keep the ones you like.</p>`}<button class="wide" data-act="whatsInside">🎲 What's in here?</button>` : ''}</section>` : ''}
   ${J.on() ? renderJobs(p) : ''}
   ${renderHistory(p)}
   <section class="card"><div class="row spread">
@@ -150,9 +154,10 @@ function renderPeople(p) {
   const row = (n, how) => `<button class="npc-row" data-act="openPerson" data-key="npc:${esc(n.id)}">
     <span class="npc-name">${n.icon ? `${esc(n.icon)} ` : ''}${esc(n.name)}</span><span class="muted small">${esc([n.role, how].filter(Boolean).join(' · '))}</span>
     <span class="att att${n.attitude}">${esc(attitudeName(n.attitude))}</span></button>`;
-  const rows = [...P.residents(p.id).map((n) => row(n, n.home === p.id ? 'lives here' : `lives in ${P.getPlace(n.home).name}`)), ...P.metHere(p.id).map((n) => row(n, 'met here'))];
+  const rows = [...P.residents(p.id).map((n) => row(n, isBoss(p, n) ? 'in charge' : n.home === p.id ? 'lives here' : `lives in ${P.getPlace(n.home).name}`)), ...P.metHere(p.id).map((n) => row(n, 'met here'))];
   return `<section class="card"><h3>People</h3>
     ${rows.join('') || '<p class="muted small">NPCs who are in a scene here show up by themselves.</p>'}
+    ${bossOf(p) ? `<button class="wide" data-act="makeBoss">🎲 Make a card for who's in charge</button>` : ''}
     ${state.npcs.some((n) => !n.archived) ? '<button class="wide" data-act="pickResidents">＋ Who lives here?</button>' : ''}</section>`;
 }
 
@@ -214,6 +219,35 @@ function openRumor(p, r = null, text = '') {
   });
 }
 
+/** A few ideas for what is inside. The ones you tick get a card. */
+function openInside(p) {
+  const kind = insideKind(p), picked = new Set();
+  let list = ideas(p, IDEAS, [], () => P.newPlace(''));
+  const el = sheet("What's in here?", '');
+  const draw = () => {
+    el.querySelector('.sheet-body').innerHTML = `<p class="muted small">Tick what you want. Each becomes a card inside ${esc(p.name)}, and you can change it there.</p>
+      ${list.map(({ place: x, line }) => `<label class="toggle"><input type="checkbox" data-idea="${esc(x.id)}" ${picked.has(x.id) ? 'checked' : ''}> <span><b>${withIcon(x)}</b><br><span class="muted small">${esc(line)}</span></span></label>`).join('')}
+      <button class="wide" data-do="others" ${picked.size === list.length ? 'disabled' : ''}>🎲 ${picked.size ? 'Others for the rest' : 'Other ideas'}</button>
+      <div class="row spread"><button data-close>Cancel</button><button class="primary" data-do="add" ${picked.size ? '' : 'disabled'}>${picked.size ? `Add ${plural(picked.size, kind)}` : 'Add'}</button></div>`;
+  };
+  draw();
+  el.addEventListener('change', (e) => { const id = e.target.dataset.idea; if (id) { picked[e.target.checked ? 'add' : 'delete'](id); draw(); } });
+  el.addEventListener('click', (e) => {
+    const act = e.target.closest('button')?.dataset.do;
+    const kept = list.filter((x) => picked.has(x.place.id));
+    if (act === 'others') { list = ideas(p, IDEAS, kept, () => P.newPlace('')); draw(); }
+    if (act === 'add') { closeSheet(); kept.forEach((x) => P.insertPlace(x.place)); toast(`${plural(kept.length, kind)} added`); }
+  });
+}
+
+/** An NPC card for who is in charge. Someone from a Sword World book comes as they are there. */
+function makeBoss(p) {
+  const { text, person } = bossOf(p);
+  const done = (n) => { updateNpc(n.id, { home: p.id }); P.updatePlace(p.id, { about: { ...p.about, bossNpc: n.id } }); };
+  if (person) { done(meetPerson(person)); toast('Added to your NPCs'); return; }
+  makePerson({ notes: `In charge of ${p.name}: ${text}` }, done, `In charge of ${p.name}: ${text}. This goes into the notes.`);
+}
+
 /** Tick who lives in this place. */
 function openResidents(p) {
   const row = (n) => {
@@ -248,6 +282,8 @@ export const actions = {
   },
   rollPlace: () => rollPlace((p) => openPlace(p.id)),
   placeDetails: () => { const p = current(); openMaker({ type: 'place', it: p, kind: p.about?.kind }, { kit: PLACE_KIT, title: p.name, save: () => P.updatePlace(p.id, { name: p.name }) }); },
+  whatsInside: () => openInside(current()),
+  makeBoss: () => makeBoss(current()),
   pickOld: (el) => { const s = (ui.placePick ??= new Set()); if (el.checked) s.add(el.dataset.name); else s.delete(el.dataset.name); emit(); },
   addOld: () => {
     const names = P.unlinked().filter((x) => ui.placePick?.has(P.norm(x.name)));

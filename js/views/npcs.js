@@ -702,6 +702,17 @@ function needUne(group) {
 // ---------------------------------------------------------------
 // Actions
 // ---------------------------------------------------------------
+/** Roll someone new. fields: already on the card. done(npc) runs once they have one. */
+export function makePerson(fields, done, note = '') {
+  const n = { ...newNpc(''), ...fields };
+  openMaker({ ...maker(n), fresh: true }, { title: 'New NPC', note, saveLabel: 'Add NPC', save: () => {
+    n.name ||= 'New NPC';
+    addNpc(n);
+    addLog('npc', `New NPC: ${n.name}${n.role ? `, ${n.role}` : ''}`, summary(read(maker(n))));
+    done(n);
+  } });
+}
+
 export const actions = {
   openAt: recallActions.openAt,
   askWork: () => { const n = getNpc(ui.drafts.npcOpen); if (n) askAboutWork(n); },
@@ -714,15 +725,11 @@ export const actions = {
     emit();
   },
   makeNpc: () => {
-    const n = newNpc('');
-    openMaker({ ...maker(n), fresh: true }, { title: 'New NPC', saveLabel: 'Add NPC', save: () => {
-      n.name ||= 'New NPC';
-      addNpc(n);
-      addLog('npc', `New NPC: ${n.name}${n.role ? `, ${n.role}` : ''}`, summary(read(maker(n))));
+    makePerson({}, (n) => {
       ui.drafts.npcOpen = n.id; ui.results.npcs = null;
       document.getElementById('main').scrollTop = 0;
       emit();
-    } });
+    });
   },
   npcMaker: () => { const n = current(); openMaker(maker(n), { title: n.name, save: () => updateNpc(n.id, { name: n.name }) }); },
   toggleArchived: () => { ui.drafts.npcArchived = !ui.drafts.npcArchived; emit(); },
