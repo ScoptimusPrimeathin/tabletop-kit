@@ -125,7 +125,7 @@ function meeting(t) {
   const n = T.areaOf(t.at); const l = T.lordOf(n, t);
   const m = l.id && M.byId(l.id);
   return `<h3>👑 The Lord of the ${esc(T.area(n).n)} is here</h3>
-    <p><b>${esc(l.n)}</b> <span class="muted small">${page(l.p)}${l.level ? `, level ${l.level}, enhanced with ${l.level} Sword Shards` : ''}</span></p>
+    <p><b>${esc(l.n)}</b> <span class="muted small">${page(l.p)}${l.level ? `, level ${l.level}, enhanced with ${l.level} Sword Shards${m && F.tokensFor(m) > 1 ? ' spread over its sections' : ''}` : ''}</span></p>
     ${t.plus ? `<p class="warn">In this fight it has +${t.plus} to all its checks. The fight screen counts it.</p>` : ''}
     ${t.night && T.blind(t) ? small('You have no light: −2 to your checks in this fight.') : ''}
     ${F.fight() ? wide('sfOpen', '⚔️ Back to the fight', '', 'primary') : m && B.builtPcs().length ? wide('slFight', '⚔️ Play it on the fight screen', '', 'primary') : ''}
