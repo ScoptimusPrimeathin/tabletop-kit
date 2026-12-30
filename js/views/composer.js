@@ -43,6 +43,7 @@ export function renderHere() {
 }
 
 export function renderComposer() {
+  if (!MODES.some(([id]) => id === voice().mode)) voice().mode = 'story'; // never let an unknown one stop the log from showing
   const { mode } = voice();
   const [, , hint] = MODES.find(([id]) => id === mode);
   return `<div class="composer">

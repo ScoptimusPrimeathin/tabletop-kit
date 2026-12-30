@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.67 (Fellows outside fights)
+**Version:** 0.8.70 (safer saving)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -1097,6 +1097,19 @@ Travel can begin with the Prologue: Objective, Departure, Shallow Abyss, Reward.
 ## v0.8.69 — Sword Shards spread over a boss's sections
 - In every fight started from Travel (the fight has a `line`), `share()` gives each section the same number of Sword Shards, what is left over going to the main sections first (Daemon's Line p. 21, for play without a GM). In 0.8.68 only
   the Prologue did this. Also when you change the number while you set up, and for a Rare or Legendary enemy there. A fight already under way keeps its numbers. Other fights still put them all on one section.
+- **Data:** nothing new.
+
+## v0.8.70 — Safer saving, and small menu fixes
+- **Saving** (`js/store.js`, `flush()` in `js/state.js`): one save at a time, each one transaction, so all of it is written or none. What to write is collected
+  before anything is awaited. Before, switching campaigns while a save was under way could lose the last change. A save that fails is kept and tried again every 5 seconds,
+  and `onSaveTrouble` shows a bar that stays until it works. Campaigns can't be switched while something is unsaved.
+- **Dropped connection:** iPadOS can close the database while the app is in the background. `run()` in `store.js` connects again and retries once.
+- **Restoring a backup** is one transaction too. A file without campaigns is refused before anything changes.
+- **Offline copy** (`sw.js`): only `install` writes to the cache, straight from the server, so the copy is always one whole version. After one failed or
+  timed-out request, files come from the cache for 15 seconds instead of each waiting 3 seconds. So **always bump `VERSION`**: without it an update never reaches the offline copy.
+- **A screen that fails** (`draw()` in `app.js`) shows a message in its place; the other screens and the backup keep working. If the data can't be opened at start-up, the app says so and stops instead of starting empty.
+- Dates in file names and notes are local (`isoDay` in `ui.js`), no longer a day ahead in the evening.
+- Menus: bigger 🔍, ⚙ and ✎ and Apothecaria's − ＋; every tab fits an iPad's sidebar held sideways; Undo after removing a line from a Track list.
 - **Data:** nothing new.
 
 ## Decisions

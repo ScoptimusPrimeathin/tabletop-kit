@@ -38,7 +38,7 @@ function renderSetupNotice() {
   if (!missing.length) return '';
   return `<section class="card notice"><b>Setup needed:</b> ${missing.map(esc).join(', ')}.
     Until then, fate questions use a custom % chance.
-    <button data-act="setup">Open setup</button></section>`;
+    <button class="wide" data-act="setup">Open setup</button></section>`;
 }
 
 // ---------------------------------------------------------------
@@ -260,7 +260,7 @@ function renderList(id, name, placeholder) {
       <button data-act="pick" data-list="${id}" ${list.items.length ? '' : 'disabled'}>🎲 Roll</button></div>
     <ol class="list mythic-list">${list.items.map((it, i) => `
       <li class="${i % 5 === 4 ? 'section-end' : ''}"><span class="lnum">${i + 1}</span><span>${esc(it.text)}${id === 'mythic-threads' ? trackBadge(it.text) : ''}${it.npcId && getNpc(it.npcId) ? ` <button class="tbadge" data-act="openNpcCard" data-id="${it.npcId}" title="Open NPC card">👥 ${esc(attitudeName(getNpc(it.npcId).attitude))}</button>` : ''}</span>
-        <button class="icon-btn" data-act="mv" data-list="${id}" data-item="${it.id}" data-d="-1" aria-label="Move up">↑</button>
+        <button class="icon-btn" data-act="mv" data-list="${id}" data-item="${it.id}" data-d="-1" aria-label="Move up" ${i ? '' : 'disabled'}>↑</button>
         <button class="icon-btn" data-act="dup" data-list="${id}" data-text="${esc(it.text)}" title="Add again (more weight)">＋</button>
         <button class="icon-btn" data-act="rmItem" data-list="${id}" data-item="${it.id}" aria-label="Remove">✕</button></li>`).join('')}
     </ol>

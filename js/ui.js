@@ -98,6 +98,12 @@ export function time(ts) {
   return new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
+/** A date for file names and notes, e.g. "2026-12-27": the day where you are, not in London. */
+export function isoDay(ts = Date.now()) {
+  const d = new Date(ts);
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+}
+
 /** Format a timestamp as a short date, e.g. "Sat, Dec 27, 2026". */
 export function date(ts) {
   return new Date(ts).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });

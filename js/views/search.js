@@ -113,7 +113,7 @@ async function go(r) {
   if (r.camp && r.camp !== state.campaigns.active) {
     const c = state.campaigns.list.find((x) => x.id === r.camp);
     if (!(await askConfirm(`This is in ${c.name}. Switch from ${activeCampaign().name} to that campaign?${c.archived ? ' It also comes out of the archive.' : ''}`, 'Switch'))) { openSearch(); return; }
-    await switchCampaign(c.id);
+    try { await switchCampaign(c.id); } catch (e) { toast(e.message); return; }
   }
   closeSheet();
   const [where, ...ids] = r.to;

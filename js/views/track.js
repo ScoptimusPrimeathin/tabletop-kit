@@ -79,7 +79,7 @@ export const actions = {
   },
   addList: () => {
     const name = (ui.drafts.newList || '').trim();
-    if (!name) return;
+    if (!name) return toast('Give the list a name');
     state.trackers.lists.push({ id: uid(), name, items: [] });
     ui.drafts.newList = '';
     done();
@@ -92,15 +92,18 @@ export const actions = {
   addItem: (el) => {
     const key = 'li-' + el.dataset.id;
     const text = (ui.drafts[key] || '').trim();
-    if (!text) return;
+    if (!text) return toast('Write the item first');
     findList(el.dataset.id).items.push({ id: uid(), text });
     ui.drafts[key] = '';
     done();
   },
   rmItem: (el) => {
     const l = findList(el.dataset.id);
-    l.items = l.items.filter((i) => i.id !== el.dataset.item);
+    const at = l.items.findIndex((i) => i.id === el.dataset.item);
+    if (at < 0) return;
+    const [gone] = l.items.splice(at, 1);
     done();
+    toast(`Removed: ${gone.text.slice(0, 40)}`, { label: 'Undo', run: () => { if (findList(l.id) === l) { l.items.splice(at, 0, gone); done(); } } });
   },
   pickList: (el) => {
     const l = findList(el.dataset.id);

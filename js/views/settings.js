@@ -7,7 +7,7 @@ import { THEMES } from '../themes.js';
 import { state, ui, save, emit, activeCampaign, exportBackup, importBackup } from '../state.js';
 import { obsidianURI } from '../log.js';
 import { obsidianOn } from '../obsidian.js';
-import { esc, toast, date, saveJSON, openJSON, askConfirm } from '../ui.js';
+import { esc, toast, date, isoDay, saveJSON, openJSON, askConfirm } from '../ui.js';
 import { openLooks } from './looks.js';
 import { requestPersistence } from '../store.js';
 import { GAMES, gameOn } from '../games.js';
@@ -215,7 +215,7 @@ export async function backupNow() {
   const at = Date.now();
   const file = await exportBackup();
   file.data.settings = { ...file.data.settings, lastBackup: at }; // restoring it counts as backed up
-  if (!(await saveJSON(`tabletop-kit-backup-${new Date(at).toISOString().slice(0, 10)}.json`, file))) return false;
+  if (!(await saveJSON(`tabletop-kit-backup-${isoDay(at)}.json`, file))) return false;
   state.settings.lastBackup = at;
   save('settings');
   toast('Backup saved');

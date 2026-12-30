@@ -12,7 +12,7 @@
 // (Your saved data is in IndexedDB, not this cache, so it's safe.)
 // =============================================================
 
-const VERSION = 'tk-v0.8.69';
+const VERSION = 'tk-v0.8.70';
 
 const FILES = [
   './',
@@ -164,7 +164,8 @@ const FILES = [
 
 // Install: download everything into a new cache.
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)));
+  // 'reload': straight from the server. The browser's own cache may still hold the last version.
+  event.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))));
   self.skipWaiting(); // start using the new version right away
 });
 
@@ -178,30 +179,32 @@ self.addEventListener('activate', (event) => {
 
 // Fetch: NETWORK FIRST, cache as the fallback.
 // When the server (or GitHub Pages) is reachable you always get the
-// newest files, even if VERSION wasn't bumped. When it isn't (offline,
-// server stopped) or it answers with an error page (site down, 404)
-// the cached copy is used. Each successful download
-// also refreshes the cache. A 3-second limit stops a bad connection
-// from hanging the app.
+// newest files. When it isn't (offline, server stopped) or it answers
+// with an error page (site down, 404) the cached copy is used.
+// Only "install" writes to the cache, so the saved copy is always one
+// whole version: a mix of old and new files doesn't start (v0.8.70).
+// A 3-second limit stops a bad connection from hanging the app. After
+// one failure the next files come from the cache at once, or they would
+// each wait their turn.
+const LIMIT = 3000;
+const REST = 15000;
+let badUntil = 0;
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
   event.respondWith((async () => {
-    const cache = await caches.open(VERSION);
+    const saved = () => caches.match(req, { ignoreSearch: true });
+    if (Date.now() < badUntil) { const hit = await saved(); if (hit) return hit; }
     try {
       const res = await Promise.race([
         fetch(req, { cache: 'no-cache' }), // ask the server, don't trust the browser's HTTP cache
-        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 3000)),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), LIMIT)),
       ]);
-      if (res.ok) {
-        cache.put(req, res.clone());
-        return res;
-      }
-      // An error page: prefer our saved copy, if there is one.
-      return (await caches.match(req, { ignoreSearch: true })) || res;
+      if (res.ok) return res;
+      return (await saved()) || res; // an error page: prefer our saved copy, if there is one
     } catch {
-      const hit = await caches.match(req, { ignoreSearch: true });
-      return hit || Response.error();
+      badUntil = Date.now() + REST;
+      return (await saved()) || Response.error();
     }
   })());
 });
