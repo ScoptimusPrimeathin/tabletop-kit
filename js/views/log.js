@@ -234,19 +234,18 @@ function openMenu() {
   const s = list ? null : openedSession() || sessions().at(-1);
   const old = !list && !!openedSession();
   const count = state.log.length;
+  const button = (act, label, cls = '', off = false) => `<button class="${cls}" data-do="${act}" ${off ? 'disabled' : ''}>${label}</button>`;
+  const group = (name, buttons) => `<h3>${name}</h3><div class="menu-grid">${buttons.filter(Boolean).join('')}</div>`;
+  // Deleting is folded away at the end, so that no slip of the finger gets there.
   const el = sheet('Log', `
-    ${canUndo() ? '<button class="wide" data-do="undo">↶ Undo the last delete</button>' : ''}
-    <button class="wide" data-do="pick" ${count ? '' : 'disabled'}>☑ Select ${list ? 'sessions' : 'lines'} to delete</button>
-    ${s ? '<button class="wide" data-do="rename">✎ Rename this session</button>' : ''}
-    ${s ? '<button class="wide" data-do="copy">⧉ Copy this session</button>' : ''}
-    ${old || list ? '' : '<button class="wide" data-do="new">＋ New session, without wrapping up</button>'}
-    <button class="wide" data-do="stars">★ Starred lines</button>
-    ${hasStory() ? '<button class="wide" data-do="story">📖 Story so far</button>' : ''}
-    <button class="wide" data-do="looks">🎨 Colors and emojis</button>
-    <button class="wide" data-do="symbols">@ ? -&gt; Lonelog symbols</button>
-    <button class="wide" data-do="backup">⇪ Back up everything <span class="muted small">(${esc(lastBackupText())})</span></button>
-    ${s ? `<button class="wide danger" data-do="session">${old ? 'Delete this session' : 'Delete everything in this session'}</button>` : ''}
-    <button class="wide danger" data-do="all" ${count ? '' : 'disabled'}>Delete the whole log…</button>`);
+    ${canUndo() ? button('undo', '↶ Undo the last delete', 'wide') : ''}
+    ${s ? group(old ? 'This session' : 'Current session', [button('rename', '✎ Rename'), button('copy', '⧉ Copy'), old ? '' : button('new', '＋ New session, without wrapping up', 'whole')]) : ''}
+    ${group('Look back', [button('stars', '★ Starred lines'), hasStory() && button('story', '📖 Story so far')])}
+    ${group('Journal', [button('looks', '🎨 Colors and emojis'), button('symbols', '@ ? -&gt; Lonelog symbols'), button('backup', `⇪ Back up everything <span class="muted small">(${esc(lastBackupText())})</span>`, 'whole')])}
+    <details class="menu-fold" id="log-delete"><summary>🗑 Delete…</summary>
+      ${button('pick', `☑ Select ${list ? 'sessions' : 'lines'} to delete`, 'wide', !count)}
+      ${s ? button('session', old ? 'Delete this session' : 'Delete everything in this session', 'wide danger') : ''}
+      ${button('all', 'Delete the whole log…', 'wide danger', !count)}</details>`);
   el.addEventListener('click', async (e) => {
     const act = e.target.closest('[data-do]')?.dataset.do;
     if (!act) return;

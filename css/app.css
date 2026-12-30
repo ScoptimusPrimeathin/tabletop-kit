@@ -468,6 +468,15 @@ input[type=color].on { border-color: var(--text); }
 }
 @media (min-width: 900px) { #campaign-btn { margin-right: 4px; } }
 .camp-row { text-align: left; margin-top: 6px; }
+.camp-now { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 9px 13px; border: 1px solid var(--accent); border-radius: 10px; }
+
+/* ---------- menus in a window: groups of buttons, and parts that fold ---------- */
+.menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.menu-grid .whole { grid-column: 1 / -1; }
+.menu-fold { margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 0 13px; }
+.menu-fold > summary { margin: 0; padding: 11px 0; color: var(--text); font-size: 1rem; }
+.menu-fold[open] { padding-bottom: 13px; }
+.lib-groups { margin: 10px 0 8px; }
 
 /* ---------- places ---------- */
 .rumor { padding-bottom: 6px; margin-bottom: 10px; border-bottom: 1px solid var(--line); }

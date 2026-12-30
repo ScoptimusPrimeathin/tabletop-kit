@@ -17,7 +17,8 @@ import { esc, toast, sheet, closeSheet, saveJSON, openJSON, askConfirm } from '.
 const GAMES = ['Mythic', 'Apothecaria', 'Apawthecaria', 'Iron Valley', 'Shadowdark',
   'Worlds Without Number', 'Traveller', 'Ars Magica', 'Fabula Ultima', 'Lancer'];
 
-export function openCampaigns() {
+/** details: open with the details of this campaign unfolded (from the search). */
+export function openCampaigns({ details = false } = {}) {
   const c = activeCampaign();
   const o = c.overrides || {};
   const others = state.campaigns.list.filter((x) => x.id !== c.id && !x.archived);
@@ -27,10 +28,28 @@ export function openCampaigns() {
 
   const val = (id) => el.querySelector(id).value;
   const el = sheet('Campaigns', `
+    <div class="camp-now"><span class="grow"><b>${esc(c.name)}</b> <span class="muted small">${esc(c.game || '')}</span></span><span class="muted small">✓ open now</span></div>
     ${others.length ? `<h3>Switch to</h3>${others.map(row).join('')}` : ''}
     ${archived.length ? `<details class="help"><summary>Archived (${archived.length})</summary>${archived.map(row).join('')}</details>` : ''}
 
-    <h3>This campaign</h3>
+    <details class="menu-fold" id="nc-fold"><summary>＋ New campaign</summary>
+    <label>Name <input type="text" id="nc-name" placeholder="e.g. Apothecaria: Hollowmere"></label>
+    <label>Game <input type="text" id="nc-game" list="cp-games"></label>
+    <label>Copy from
+      <select id="nc-from"><option value="">Nothing (start empty)</option>
+        ${state.campaigns.list.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></label>
+    <div id="nc-copy" style="display:none">
+      <label class="toggle"><input type="checkbox" id="nc-lists" checked> Lists, counters and dice favourites (NPCs, threads…)</label>
+      <label class="toggle"><input type="checkbox" id="nc-tables"> That campaign's own tables</label>
+    </div>
+    ${books.any() ? `<details class="help" id="nc-books"><summary>Sword World books (all off)</summary><p class="muted small">${books.about} You can change this later in Settings.</p>${books.switches('', () => false)}</details>` : ''}
+    ${expansions.any() ? `<details class="help" id="nc-expansions"><summary>Apothecaria expansions (all off)</summary><p class="muted small">${expansions.about} You can change this later in Settings.</p>${expansions.switches('', () => false)}</details>` : ''}
+    <button class="primary wide" data-c="create">＋ Create and switch</button>
+    <p class="muted small">Library tables (like your Mythic tables) are shared by every campaign. Logs, decks, lists, counters,
+      dice favourites and Mythic progress belong to each campaign.</p></details>
+    <button class="wide" data-c="import">⇩ Import campaign file</button>
+
+    <details class="menu-fold" id="cp-fold" ${details ? 'open' : ''}><summary>✎ Name, notes and options <span class="muted small">of ${esc(c.name)}</span></summary>
     <label>Name <input type="text" id="cp-name" value="${esc(c.name)}"></label>
     <label>Game <input type="text" id="cp-game" list="cp-games" value="${esc(c.game || '')}">
       <datalist id="cp-games">${GAMES.map((g) => `<option value="${esc(g)}">`).join('')}</datalist></label>
@@ -63,26 +82,8 @@ export function openCampaigns() {
       <button data-c="export">⇪ Export campaign</button>
       <button data-c="archive">🗄 Archive</button>
       <button class="danger" data-c="delete">Delete</button>
-    </div>
+    </div></details>
 
-    <h3>New campaign</h3>
-    <label>Name <input type="text" id="nc-name" placeholder="e.g. Apothecaria: Hollowmere"></label>
-    <label>Game <input type="text" id="nc-game" list="cp-games"></label>
-    <label>Copy from
-      <select id="nc-from"><option value="">Nothing (start empty)</option>
-        ${state.campaigns.list.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></label>
-    <div id="nc-copy" style="display:none">
-      <label class="toggle"><input type="checkbox" id="nc-lists" checked> Lists, counters and dice favourites (NPCs, threads…)</label>
-      <label class="toggle"><input type="checkbox" id="nc-tables"> That campaign's own tables</label>
-    </div>
-    ${books.any() ? `<details class="help" id="nc-books"><summary>Sword World books (all off)</summary><p class="muted small">${books.about} You can change this later in Settings.</p>${books.switches('', () => false)}</details>` : ''}
-    ${expansions.any() ? `<details class="help" id="nc-expansions"><summary>Apothecaria expansions (all off)</summary><p class="muted small">${expansions.about} You can change this later in Settings.</p>${expansions.switches('', () => false)}</details>` : ''}
-    <div class="row spread">
-      <button class="primary" data-c="create">＋ Create and switch</button>
-      <button data-c="import">⇩ Import campaign file</button>
-    </div>
-    <p class="muted small">Library tables (like your Mythic tables) are shared by every campaign. Logs, decks, lists, counters,
-      dice favourites and Mythic progress belong to each campaign.</p>
   `);
 
   // "This campaign" is saved as you type, so closing the menu never loses anything.

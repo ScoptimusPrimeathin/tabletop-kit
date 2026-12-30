@@ -154,7 +154,7 @@ const GO = {
   cast: (id) => openLook({ who: `cast:${id}` }),
   pc: (id) => { SW.play().active = id; save('swPlay'); ui.results.swordworld = null; sword('sheet'); },
   gear: (place, id, many) => { ui.bagView = 'all'; sword('bag'); bagActions.bagItem(el({ place, id, many })); },
-  campaign: () => openCampaigns(),
+  campaign: () => openCampaigns({ details: true }),
   job: (id) => { ui.drafts.jobOpen = id; show('jobs'); },
   notice: (id) => { ui.drafts.jobOpen = ''; openFold(`job:${id}`); show('jobs'); light(has('fold', `job:${id}`), 'details'); },
   loose: () => { ui.drafts.jobOpen = ''; openFold('jobs:ends'); show('jobs'); light(has('fold', 'jobs:ends'), 'details'); },

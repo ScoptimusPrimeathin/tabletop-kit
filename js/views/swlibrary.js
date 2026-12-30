@@ -57,10 +57,19 @@ export function render() {
   return `${ui.results.swordworld && isList ? resultCard(ui.results.swordworld) : ''}
   <section class="card">
     <input type="search" placeholder="Search everything" aria-label="Search the library" data-draft="libQ" data-live value="${esc(q)}">
-    <div class="chip-row">${L.sections().map(([id, label]) => `<button class="chip ${id === s.sec ? 'primary' : ''}" data-act="libSec" data-id="${id}">${label}</button>`).join('')}</div>
+    ${sectionButtons(s.sec)}
     ${L.library() ? '' : '<p class="warn small">Import your private Sword World file again to add spells, techniques, songs, evocations and stunts.</p><button class="wide" data-act="importData">Import file</button>'}
   </section>
   ${isList ? list(s, q) : s.sec === 'classes' ? classes() : races()}${offHint()}`;
+}
+
+/** The groups that have something in this campaign: [{ id, name, list: [[section, label]] }]. */
+const shownGroups = () => { const all = L.sections(); return L.GROUPS.map(([id, name, ids]) => ({ id, name, list: ids.map((x) => all.find(([y]) => y === x)).filter(Boolean) })).filter((g) => g.list.length); };
+function sectionButtons(sec) {
+  const groups = shownGroups();
+  const now = groups.find((g) => g.list.some(([id]) => id === sec));
+  return `<div class="segmented lib-groups ${groups.length > 4 ? 'five' : ''}">${groups.map((g) => `<button class="${g === now ? 'on' : ''}" data-act="libGroupTab" data-id="${g.id}" aria-pressed="${g === now}">${g.name}</button>`).join('')}</div>
+    <div class="chip-row">${now.list.map(([id, label]) => `<button class="chip ${id === sec ? 'primary' : ''}" data-act="libSec" data-id="${id}" aria-pressed="${id === sec}">${label}</button>`).join('')}</div>`;
 }
 
 // ---------- classes and races ----------
@@ -300,8 +309,15 @@ function clear() { for (const k of DRAFTS) ui.drafts[k] = ''; }
 
 // ---------- taps ----------
 export const actions = {
+  /** A group opens at the list you last used in it. */
+  libGroupTab: (el) => {
+    const g = shownGroups().find((x) => x.id === el.dataset.id); const { sec, last = {} } = lib();
+    if (g.list.some(([id]) => id === sec)) return;
+    actions.libSec({ dataset: { id: (g.list.find(([id]) => id === last[g.id]) || g.list[0])[0] } });
+  },
   libSec: (el) => {
     const s = lib();
+    (s.last ??= {})[L.GROUPS.find(([, , ids]) => ids.includes(el.dataset.id))[0]] = el.dataset.id;
     const q = ui.drafts.libQ;
     clear(); ui.drafts.libQ = q;
     s.sec = el.dataset.id; s.shown = PAGE; s.open.clear();

@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.70 (safer saving)
+**Version:** 0.8.71 (tidier menus)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -1110,6 +1110,12 @@ Travel can begin with the Prologue: Objective, Departure, Shallow Abyss, Reward.
 - **A screen that fails** (`draw()` in `app.js`) shows a message in its place; the other screens and the backup keep working. If the data can't be opened at start-up, the app says so and stops instead of starting empty.
 - Dates in file names and notes are local (`isoDay` in `ui.js`), no longer a day ahead in the evening.
 - Menus: bigger 🔍, ⚙ and ✎ and Apothecaria's − ＋; every tab fits an iPad's sidebar held sideways; Undo after removing a line from a Track list.
+- **Data:** nothing new.
+
+## v0.8.71 — Tidier menus
+- **Campaign menu:** the open campaign, the others and "＋ New campaign" come first. Name, notes, options, export, archive and delete are folded under "Name, notes and options" (`openCampaigns({ details: true })` opens it unfolded, for the search).
+- **Library:** `GROUPS` in `js/swlibrary.js` puts the sections in five groups; a group opens at the list you last used (`ui.lib.last`, not saved). A new section must be added to a group too.
+- **Log ⋯ menu:** grouped, with everything that deletes folded at the end.
 - **Data:** nothing new.
 
 ## Decisions
