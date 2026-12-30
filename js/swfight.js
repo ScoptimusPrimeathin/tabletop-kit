@@ -398,7 +398,7 @@ export function addMonster(id, n = 1, shards = 0) {
   const many = parts.length > 1 || parts[0].qty > 1;
   for (let i = 0; i < n; i++) {
     const group = uid();
-    let left = shards; // one section carries them: a main one, or else the first
+    let left = shards; // one section carries them: a main one, or else the first (not in Daemon's Line, see share)
     const holder = Math.max(0, parts.findIndex((p) => isMain(m, p)));
     parts.forEach((p, part) => {
       for (let q = 1; q <= p.qty; q++) {
@@ -411,7 +411,7 @@ export function addMonster(id, n = 1, shards = 0) {
         }));
       }
     });
-    if (shards && f.line?.pro) share(f.tokens.filter((t) => t.group === group), shards);
+    if (shards && f.line) share(f.tokens.filter((t) => t.group === group), shards);
   }
   sideOf('foe').forEach(T.settle);
   rename(); measure(); store(); emit();
@@ -462,7 +462,7 @@ export const kinds = () => [...new Set(sideOf('foe').map((t) => t.mon))].map(M.b
 /** Give a monster Sword Shards before the fight: +5 HP and +1 MP each (p. 384). */
 export function setShards(group, n) {
   const g = groups().find((x) => x.id === group);
-  if (fight().line?.pro) { share(g.tokens, Math.max(0, n)); store(); emit(); return; }
+  if (fight().line) { share(g.tokens, Math.max(0, n)); store(); emit(); return; }
   const t = g.tokens.find((x) => x.shards) || g.tokens.find((x) => x.main) || g.tokens[0];
   const p = partOf(t);
   t.shards = Math.max(0, n);

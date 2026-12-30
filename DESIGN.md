@@ -1094,6 +1094,11 @@ Travel can begin with the Prologue: Objective, Departure, Shallow Abyss, Reward.
 - **Readings of the book:** the rings are given before the Shallow Abyss, the money and ★ after it. The Mercenaries' contract money is for the whole party. Half the number of characters is rounded up. Only characters roll
   initiative, not allies. After a defeat everyone is brought back with the usual debt and the Shallow Abyss starts again, and travel still begins on day 1, because no city was visited yet.
 
+## v0.8.69 — Sword Shards spread over a boss's sections
+- In every fight started from Travel (the fight has a `line`), `share()` gives each section the same number of Sword Shards, what is left over going to the main sections first (Daemon's Line p. 21, for play without a GM). In 0.8.68 only
+  the Prologue did this. Also when you change the number while you set up, and for a Rare or Legendary enemy there. A fight already under way keeps its numbers. Other fights still put them all on one section.
+- **Data:** nothing new.
+
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.
   Exceptional thresholds default to the 1/5 rule (50% → 1–10 / 91–100) unless the pasted chart gives explicit triplets.
