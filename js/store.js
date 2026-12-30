@@ -23,32 +23,46 @@ function open() {
     const req = indexedDB.open(DB_NAME, 1);
     // Runs the first time (or when the version number goes up):
     req.onupgradeneeded = () => req.result.createObjectStore(STORE);
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      req.result.onclose = forget; // the browser closed it on us
+      resolve(req.result);
+    };
     req.onerror = () => reject(req.error);
   });
+  dbPromise.catch(forget); // failed to open: try afresh next time
   return dbPromise;
+}
+const forget = () => { dbPromise = null; };
+
+/**
+ * Do something with the database. iPadOS sometimes drops the connection
+ * while the app is in the background, and then every call on the old one
+ * fails. So when something goes wrong, connect again and try once more.
+ *   use(store) → a request whose result we want (or nothing)
+ * Everything use() does is one transaction: all of it is saved, or none.
+ */
+async function run(mode, use) {
+  const once = async () => {
+    const db = await open();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE, mode);
+      let req;
+      try { req = use(tx.objectStore(STORE)); } catch (e) { tx.abort(); reject(e); return; } // or the first half would still be saved
+      tx.oncomplete = () => resolve(req?.result);
+      tx.onerror = tx.onabort = () => reject(tx.error || req?.error || new Error('The database stopped.')); // a full device only aborts
+    });
+  };
+  try { return await once(); } catch { forget(); return once(); }
 }
 
 /** Read one value (undefined if not saved yet). */
-export async function get(key) {
-  const db = await open();
-  return new Promise((resolve, reject) => {
-    const req = db.transaction(STORE).objectStore(STORE).get(key);
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
+export const get = (key) => run('readonly', (s) => s.get(key));
 
 /** Save one value (any plain object/array/string/number). */
-export async function set(key, value) {
-  const db = await open();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, 'readwrite');
-    tx.objectStore(STORE).put(value, key);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
-}
+export const set = (key, value) => setAll([[key, value]]);
+
+/** Save several values, [[key, value], …]: all of them or none. */
+export const setAll = (pairs) => run('readwrite', (s) => { pairs.forEach(([key, value]) => s.put(value, key)); });
 
 /**
  * Ask the browser not to auto-delete our data when space runs low.

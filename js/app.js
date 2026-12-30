@@ -14,7 +14,7 @@
 // working after the screen re-draws.
 // =============================================================
 
-import { state, ui, load, subscribe, emit, save, activeCampaign } from './state.js';
+import { state, ui, load, subscribe, emit, save, flush, onSaveTrouble, activeCampaign } from './state.js';
 import { themeById } from './themes.js';
 import { openCampaigns } from './views/campaigns.js';
 import * as dice from './views/dice.js';
@@ -35,7 +35,7 @@ import { installGeneralTables } from './general.js';
 import { upgradeLibrary } from './apothecaria.js';
 import { EXAMPLES_PACK } from './data/examples.js';
 import { openSearch } from './views/search.js';
-import { closeSheet } from './ui.js';
+import { closeSheet, esc, toast } from './ui.js';
 
 // Tabs and their icons. The log is 'Play' on screen.
 const TABS = [
@@ -99,13 +99,13 @@ function render() {
   const side = document.getElementById('side-log');
   const panel = wide.matches && ui.tab !== 'log'; // the log beside another tab
   const logBefore = logPlace(panel ? side : main);
-  main.innerHTML = tab.view.render();
+  main.innerHTML = draw(tab.view);
   main.scrollTop = scroll;
   main.classList.toggle('log-main', ui.tab === 'log');
 
   document.getElementById('app').classList.toggle('full', !panel);
   if (panel) {
-    side.innerHTML = logView.render();
+    side.innerHTML = draw(logView);
     placeLog(side, logBefore);
   } else {
     side.innerHTML = '';
@@ -121,6 +121,17 @@ function render() {
       const v = el.value; el.value = ''; el.value = v; // caret to end
       if (caret != null && caret < v.length) el.setSelectionRange(caret, caret); // or where it was
     }
+  }
+}
+
+/** A screen's HTML. A mistake in one screen must not lock you out of the others, or of your backup. */
+function draw(view) {
+  try { return view.render(); } catch (e) {
+    console.error(e);
+    return `<section class="card notice"><h3>This screen can't be shown</h3>
+      <p class="small">Your data is still on this device. The other screens work, and you can export a backup.</p>
+      <p class="muted small">${esc(view.title)}: ${esc(e.message)}</p>
+      <button data-tab="settings">Open Settings</button></section>`;
   }
 }
 
@@ -242,8 +253,32 @@ matchMedia('(prefers-color-scheme: light)').addEventListener('change', render);
 // ---------------------------------------------------------------
 // Start-up
 // ---------------------------------------------------------------
+/** Tell you as soon as something isn't saved, not when it's gone. */
+onSaveTrouble((bad) => {
+  document.getElementById('save-trouble')?.remove();
+  if (!bad) { toast('Saving works again'); return; }
+  const el = document.createElement('div');
+  el.id = 'save-trouble';
+  el.setAttribute('role', 'alert');
+  el.innerHTML = '<span><b>Your last changes are not saved.</b> Keep the app open and export a backup. The device may be full.</span> <button data-do="again">Try again</button> <button data-do="backup">⇪ Backup</button>';
+  el.addEventListener('click', (e) => {
+    const what = e.target.dataset.do;
+    if (what === 'again') flush().then((ok) => { if (!ok) toast('Still not saved'); });
+    if (what === 'backup') settings.backupNow().catch((err) => toast(err.message));
+  });
+  document.getElementById('top').after(el);
+});
+
 async function start() {
-  await load();
+  try { await load(); } catch (e) {
+    // Never start with empty data: that would be saved over the real one.
+    console.error(e);
+    document.getElementById('main').innerHTML = `<section class="card notice"><h3>Your data can't be opened right now</h3>
+      <p class="small">Nothing is lost by this. Close the app completely and open it again.</p>
+      <p class="muted small">${esc(e.message || e)}</p><button id="open-again">Try again</button></section>`;
+    document.getElementById('open-again').addEventListener('click', () => location.reload());
+    return;
+  }
   upgradeLibrary(); // fix up Apothecaria data saved by older versions
   // First launch: add the example tables + open a session.
   if (!state.tables.length && !state.log.length) {

@@ -41,6 +41,14 @@ export const SECTIONS = [
   ['classes', 'Classes'], ['races', 'Races'], ['spells', 'Spells'], ['arcane', 'Arcane Magic'], ['techniques', 'Techniques'], ['songs', 'Songs'],
   ['evocations', 'Evocations'], ['stunts', 'Stunts'], ['infusions', 'Infusions'], ['aspects', 'Aspects'], ['tactics', 'Stratagems'], ['weavings', 'Essence Weaving'], ['daemons', 'Daemons'], ['uniques', 'Unique skills'], ['mounts', 'Mounts'], ['feats', 'Combat feats'], ['schools', 'Schools'], ['secrets', 'Secrets'], ['items', 'Items'], ['abyss', 'Abyss gear'], ['traps', 'Traps'], ['work', 'Work skills'], ['people', 'Townsfolk'],
 ];
+/** The same sections in groups, for the buttons at the top. */
+export const GROUPS = [
+  ['characters', 'Characters', ['classes', 'races', 'feats', 'uniques', 'schools', 'secrets']],
+  ['magic', 'Magic', ['spells', 'arcane', 'weavings', 'daemons']],
+  ['skills', 'Skills', ['techniques', 'songs', 'evocations', 'stunts', 'infusions', 'aspects', 'tactics']],
+  ['gear', 'Gear', ['items', 'abyss', 'mounts']],
+  ['world', 'World', ['traps', 'work', 'people']],
+];
 const KINDS = { spells: ['spell'], arcane: ['arcane'], techniques: ['technique'], songs: ['spellsong', 'finale'], evocations: ['evocation'], stunts: ['stunt'], infusions: ['infusion'], aspects: ['aspect'], tactics: ['stratagem', 'maneuver'], weavings: ['weaving'], daemons: ['daemon'], uniques: ['unique'], mounts: ['mount'] };
 export const KIND_NAMES = { spell: 'Spell', arcane: 'Arcane Magic', technique: 'Technique', spellsong: 'Spellsong', finale: 'Finale', evocation: 'Evocation', stunt: 'Stunt', infusion: 'Infusion', aspect: 'Aspect', stratagem: 'Stratagem', maneuver: 'Maneuver', weaving: 'Essence Weaving', daemon: 'Daemon', unique: 'Unique skill', mount: 'Mount' };
 

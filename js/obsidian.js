@@ -16,6 +16,7 @@
 // =============================================================
 
 import { state, save, emit, activeCampaign } from './state.js';
+import { isoDay } from './ui.js';
 import { attitudeName, relationshipOf, inMythic } from './npcs.js';
 import { hasAbout, read, groupsFor, summary, LABELED } from './people.js';
 import { creedText } from './swstory.js';
@@ -112,7 +113,7 @@ export function remember(path) {
 // Note builders
 // ---------------------------------------------------------------
 const yamlStr = (s) => `"${String(s ?? '').replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => isoDay();
 const OWNED = (what) => `> [!info] Managed by Tabletop Kit\n> This ${what} note is rewritten when you send it from the app. Edit ${what === 'NPC' ? 'the NPC' : 'it'} in the app, and write your story in your own notes linking here.`;
 
 export const npcPath = (n) => `${cleanPath(vault().npcFolder) || 'NPC'}/${safeName(n.name)}`;
@@ -245,7 +246,7 @@ export function characterNote(c) {
       `- **XP to spend:** ${SWB.xp(b).left}`,
       ...(m.rep ? [`- **Reputation:** ${m.repLeft}${rank === 'None' ? '' : `, rank ${rank}`}`] : []),
       ...(SWP.soulscars(b) ? [`- **Soulscars:** ${SWP.soulscars(b)}`] : []),
-      ...(b.ledger || []).filter((l) => l.session).map((l) => `- ${new Date(l.ts).toISOString().slice(0, 10)} ${l.what}: ${l.xp || 0} XP`),
+      ...(b.ledger || []).filter((l) => l.session).map((l) => `- ${isoDay(l.ts)} ${l.what}: ${l.xp || 0} XP`),
     ]),
     ...section('About', info.map(([k, v]) => `- **${k}:** ${v}`)),
     ...section('Personality', [['Creeds', creedText(b.info.creed)], ['Pride or obsession', b.info.pride], ['Ties', b.info.bond]].filter(([, v]) => text(v)).map(([k, v]) => `- **${k}:** ${text(v).replace(/\n+/g, '; ')}`)),

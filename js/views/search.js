@@ -113,7 +113,7 @@ async function go(r) {
   if (r.camp && r.camp !== state.campaigns.active) {
     const c = state.campaigns.list.find((x) => x.id === r.camp);
     if (!(await askConfirm(`This is in ${c.name}. Switch from ${activeCampaign().name} to that campaign?${c.archived ? ' It also comes out of the archive.' : ''}`, 'Switch'))) { openSearch(); return; }
-    await switchCampaign(c.id);
+    try { await switchCampaign(c.id); } catch (e) { toast(e.message); return; }
   }
   closeSheet();
   const [where, ...ids] = r.to;
@@ -154,7 +154,7 @@ const GO = {
   cast: (id) => openLook({ who: `cast:${id}` }),
   pc: (id) => { SW.play().active = id; save('swPlay'); ui.results.swordworld = null; sword('sheet'); },
   gear: (place, id, many) => { ui.bagView = 'all'; sword('bag'); bagActions.bagItem(el({ place, id, many })); },
-  campaign: () => openCampaigns(),
+  campaign: () => openCampaigns({ details: true }),
   job: (id) => { ui.drafts.jobOpen = id; show('jobs'); },
   notice: (id) => { ui.drafts.jobOpen = ''; openFold(`job:${id}`); show('jobs'); light(has('fold', `job:${id}`), 'details'); },
   loose: () => { ui.drafts.jobOpen = ''; openFold('jobs:ends'); show('jobs'); light(has('fold', 'jobs:ends'), 'details'); },

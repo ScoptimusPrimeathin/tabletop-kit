@@ -294,21 +294,44 @@ export function save(...keys) {
   clearTimeout(timer);
   timer = setTimeout(flush, 250);
 }
-export async function flush() {
+let writing = Promise.resolve(true); // one save at a time, in order
+let troubled = false;
+const troubles = new Set();
+/** fn(true) when saving stops working, fn(false) when it works again. */
+export function onSaveTrouble(fn) { troubles.add(fn); }
+
+/** Save now. Returns whether everything is on the device; if not, it keeps trying. */
+export function flush() {
   clearTimeout(timer);
+  writing = writing.then(write);
+  return writing;
+}
+async function write() {
+  if (!pending.size) return true;
   const keys = [...pending];
   pending.clear();
-  let campaignDirty = false;
-  for (const k of keys) {
-    if (GLOBAL_KEYS.includes(k)) await store.set(k, state[k]);
-    else if (k === 'mythic') { await store.set('mythic', pick(state.mythic, SETUP_FIELDS)); campaignDirty = true; }
-    else if (CAMPAIGN_KEYS.includes(k)) campaignDirty = true;
+  // Collected before anything is awaited, so it all belongs to the campaign that is open now.
+  const pairs = keys.filter((k) => GLOBAL_KEYS.includes(k)).map((k) => [k, state[k]]);
+  if (keys.includes('mythic')) pairs.push(['mythic', pick(state.mythic, SETUP_FIELDS)]);
+  if (state.campaigns.active && keys.some((k) => k === 'mythic' || CAMPAIGN_KEYS.includes(k))) pairs.push([campaignKey(state.campaigns.active), currentCampaignData()]);
+  let ok = true;
+  try { await store.setAll(pairs); } catch (e) {
+    console.warn('Saving failed', e);
+    ok = false;
+    keys.forEach((k) => pending.add(k));
+    clearTimeout(timer);
+    timer = setTimeout(flush, 5000);
   }
-  if (campaignDirty && state.campaigns.active) {
-    await store.set(campaignKey(state.campaigns.active), currentCampaignData());
-  }
+  if (troubled === ok) { troubled = !ok; troubles.forEach((fn) => fn(troubled)); }
+  return ok;
+}
+/** Everything must be saved before another campaign's data takes its place. */
+async function flushAll() {
+  while (pending.size) if (!(await flush())) throw new Error("Your last changes couldn't be saved, so this campaign stays open. Export a backup, then close the app and open it again.");
+  await writing;
 }
 addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
+addEventListener('pagehide', () => flush());
 
 // ---------------------------------------------------------------
 // Campaign management
@@ -329,7 +352,7 @@ function newCampaignMeta(name, game) {
  *   books, apoBooks: Sword World books and Apothecaria expansions to switch on (never copied from the other campaign)
  */
 export async function createCampaign({ name, game, copyFrom, copy = {}, books = {}, apoBooks = {} }) {
-  await flush();
+  await flushAll();
   const meta = { ...newCampaignMeta(name || 'New campaign', game), books, apoBooks };
   const data = emptyCampaignData();
   if (copyFrom) {
@@ -357,11 +380,13 @@ export async function createCampaign({ name, game, copyFrom, copy = {}, books = 
 
 export async function switchCampaign(id) {
   if (id === state.campaigns.active) return;
-  await flush();
+  const data = await store.get(campaignKey(id));
+  await flushAll();
+  // From here to applyCampaignData nothing may wait: a save in between would mix two campaigns.
   state.campaigns.active = id;
   const c = activeCampaign();
   if (c) c.archived = false;
-  applyCampaignData(await store.get(campaignKey(id)));
+  applyCampaignData(data);
   await store.set('campaigns', state.campaigns);
   ui.results = {};
   ui.makers = {}; // half-made characters
@@ -409,7 +434,7 @@ export async function exportCampaign(id) {
 /** Import a campaign file as a NEW campaign (never overwrites). */
 export async function importCampaign(obj) {
   if (!obj || obj.format !== 'tabletop-kit-campaign') throw new Error("That file isn't a Tabletop Kit campaign.");
-  await flush();
+  await flushAll();
   const meta = { ...newCampaignMeta(obj.campaign?.name || 'Imported campaign'), ...obj.campaign, id: uid(), archived: false };
   if (!obj.campaign?.books) delete meta.books; // a file from before v0.8.33 keeps every book it had
   if (!obj.campaign?.apoBooks) delete meta.apoBooks; // the same for Apothecaria expansions, from before v0.8.49
@@ -444,21 +469,21 @@ export async function exportBackup() {
 export async function importBackup(obj) {
   if (!obj || obj.format !== 'tabletop-kit-backup') throw new Error("That file isn't a Tabletop Kit backup.");
   const d = obj.data || {};
-  await store.set('settings', { ...DEFAULT_SETTINGS, ...d.settings });
-  await store.set('tables', d.tables || []);
+  const pairs = [['settings', { ...DEFAULT_SETTINGS, ...d.settings }], ['tables', d.tables || []], ['mythic', d.mythic || {}]];
   if (obj.version >= 2) {
-    await store.set('mythic', d.mythic || {});
-    await store.set('une', d.une || {});
-    await store.set('apo', d.apo || {});
-    await store.set('sw', d.sw || {});
-    for (const [id, data] of Object.entries(d.campaignData || {})) await store.set(campaignKey(id), data);
-    await store.set('campaigns', d.campaigns);
+    if (!d.campaigns?.list?.length || !d.campaigns.list.some((c) => d.campaignData?.[c.id])) throw new Error('That backup has no campaigns in it, so nothing was changed.');
+    pairs.push(['une', d.une || {}], ['apo', d.apo || {}], ['sw', d.sw || {}], ['campaigns', d.campaigns]);
+    for (const [id, data] of Object.entries(d.campaignData)) pairs.push([campaignKey(id), data]);
   } else {
     // v0.1/v0.2 backup: old layout, migrated by load() like a first run.
-    await store.set('mythic', d.mythic || {});
-    for (const k of CAMPAIGN_KEYS) await store.set(k, d[k] ?? null);
-    await store.set('campaigns', null);
+    for (const k of CAMPAIGN_KEYS) pairs.push([k, d[k] ?? null]);
+    pairs.push(['campaigns', null]);
   }
+  // All of it or nothing, and no save of the old data may come after it.
+  await flush();
+  pending.clear();
+  clearTimeout(timer);
+  await store.setAll(pairs);
   await load();
   ui.results = {};
   ui.makers = {}; // half-made characters

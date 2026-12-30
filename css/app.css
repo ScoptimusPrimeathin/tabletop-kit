@@ -115,7 +115,7 @@ button:disabled { opacity: 0.4; }
 button.primary { background: var(--accent); color: var(--accent-text); border-color: transparent; font-weight: 600; }
 button.danger { color: var(--no); }
 button.wide { width: 100%; margin-top: 8px; }
-.icon-btn { background: none; border: 0; min-height: 32px; padding: 4px 8px; color: var(--muted); }
+.icon-btn { background: none; border: 0; min-height: 32px; padding: 4px 8px; min-width: 36px; color: var(--muted); }
 .icon-btn.small { min-height: 0; padding: 2px 5px; font-size: 0.85rem; }
 input[type=text], input[type=search], input[type=number], select, textarea {
   width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
@@ -163,7 +163,7 @@ code { background: var(--panel-2); padding: 1px 4px; border-radius: 4px; font-si
 .chip.ghost { background: none; border-style: dashed; }
 .chip.fav { display: inline-flex; padding: 0; overflow: hidden; background: var(--panel-2); border: 1px solid var(--line); }
 .chip.fav button { border: 0; background: none; min-height: 34px; padding: 4px 10px; border-radius: 0; font-size: 0.88rem; }
-.chip.fav .x { padding: 4px 8px; color: var(--muted); border-left: 1px solid var(--line); }
+.chip.fav .x { padding: 4px 8px; min-width: 36px; color: var(--muted); border-left: 1px solid var(--line); }
 
 .segmented { display: flex; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 3px; margin-bottom: 12px; }
 .segmented button { flex: 1; border: 0; background: none; min-height: 38px; }
@@ -307,7 +307,7 @@ input[type=color].on { border-color: var(--text); }
 #subnav button.on { color: var(--accent); border-bottom-color: var(--accent); }
 @media (max-width: 480px) { #subnav .ico { display: none; } #subnav button { font-size: 0.88rem; } }
 @media (min-width: 900px) { #subnav { display: none; } #nav .nav-group { text-align: center; font-size: 0.65rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; padding-top: 10px; margin-top: 6px; border-top: 1px solid var(--line); } }
-@media (min-width: 900px) and (max-height: 800px) { #nav button { padding: 4px 0; min-height: 44px; } #nav .nav-group { padding-top: 5px; margin-top: 3px; } } /* with every game and tab switched on */
+@media (min-width: 900px) and (max-height: 900px) { #nav button { padding: 4px 0; min-height: 44px; } #nav .nav-group { padding-top: 5px; margin-top: 3px; } } /* with every game and tab switched on */
 .star.on { color: var(--accent); }
 .hit { display: block; width: 100%; text-align: left; min-height: 42px; }
 .hit .line-text, .hit .log-body, .hit > .muted { display: block; }
@@ -451,12 +451,32 @@ input[type=color].on { border-color: var(--text); }
 /* ---------- campaigns ---------- */
 #top { gap: 8px; }
 #top h1 { flex: 0 1 auto; }
+#top .icon-btn { flex: none; min-width: 42px; min-height: 40px; margin: -3px 0; font-size: 1.05rem; }
+#top #settings-btn { margin-right: -8px; }
+/* small ones that stand alone are as easy to hit as the star of a line */
+.stat .icon-btn.small { min-width: 40px; min-height: 40px; margin: -4px -6px; }
+.log-entries .icon-btn.small:not(.star) { min-width: 40px; min-height: 36px; margin: -7px -4px -7px 0; }
+#save-trouble {
+  position: fixed; z-index: 90; left: 8px; right: 8px; top: calc(env(safe-area-inset-top) + 54px); max-width: 640px; margin: 0 auto;
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 12px; font-size: 0.88rem;
+  background: var(--panel); border: 2px solid var(--no); border-radius: 12px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+}
+#save-trouble span { flex: 1 1 240px; }
 #campaign-btn {
   margin-left: auto; min-height: 34px; padding: 4px 12px; border-radius: 999px; font-size: 0.85rem;
   max-width: 55vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 @media (min-width: 900px) { #campaign-btn { margin-right: 4px; } }
 .camp-row { text-align: left; margin-top: 6px; }
+.camp-now { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 9px 13px; border: 1px solid var(--accent); border-radius: 10px; }
+
+/* ---------- menus in a window: groups of buttons, and parts that fold ---------- */
+.menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.menu-grid .whole { grid-column: 1 / -1; }
+.menu-fold { margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 0 13px; }
+.menu-fold > summary { margin: 0; padding: 11px 0; color: var(--text); font-size: 1rem; }
+.menu-fold[open] { padding-bottom: 13px; }
+.lib-groups { margin: 10px 0 8px; }
 
 /* ---------- places ---------- */
 .rumor { padding-bottom: 6px; margin-bottom: 10px; border-bottom: 1px solid var(--line); }

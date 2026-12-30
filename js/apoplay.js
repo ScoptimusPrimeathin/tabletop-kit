@@ -35,6 +35,7 @@ import { addLog } from './log.js';
 import { getReagent, getAilment, TIERS, SEASONS, forageValue } from './apothecaria.js';
 import { getTable, rollTable, columnTable } from './tables.js';
 import { uid } from './rng.js';
+import { isoDay } from './ui.js';
 
 // ---------------------------------------------------------------
 // Fixed rule data (names, prices, effects in short)
@@ -1172,7 +1173,7 @@ export function apothecaryNote() {
   const p = play(), cal = calendar();
   const name = (id) => getReagent(id)?.name || '(deleted)';
   const lines = [
-    '---', 'tabletop-kit: apothecary', `updated: ${new Date().toISOString().slice(0, 10)}`, '---',
+    '---', 'tabletop-kit: apothecary', `updated: ${isoDay()}`, '---',
     '# Apothecary', '',
     `**Reputation** ${p.rep} (${tierOf(p.rep)}) · **Silver** ${p.silver} · **Week** ${cal.week} of ${cal.season}, year ${cal.year}`, '',
     '## Home',
