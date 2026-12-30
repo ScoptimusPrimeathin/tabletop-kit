@@ -33,6 +33,7 @@ import * as P from './swplay.js';
 import * as Q from './swquest.js';
 import * as T from './swline.js';
 import * as BAG from './swbag.js';
+import * as A from './swalong.js';
 
 export const towns = () => T.book()?.towns || null;
 export const city = (at = T.trip().at) => T.book().cities[at];
@@ -67,11 +68,13 @@ function pay(g, what) {
   T.fromPurse(first, what);
   shares(g - first, list.map(left)).forEach((n, i) => T.post(list[i], what, -n));
 }
-/** A reward for the party. Half of someone's share goes to their debt first (p. 24). */
+/** A reward for the party. Half of someone's share goes to their debt first (p. 24). Each Fellow counts as one more (Core I p. 198). */
 function earn(t, g, what) {
-  const list = purses();
-  shares(g, list.map(() => Infinity)).forEach((n, i) => {
+  const list = purses(); const more = list.length ? A.along() : [];
+  if (g && more.length) T.note(`${A.names(more)} count${more.length > 1 ? '' : 's'} as ${more.length > 1 ? 'one each' : 'one'} when the reward is split`);
+  shares(g, [...list, ...more].map(() => Infinity)).forEach((n, i) => {
     const c = list[i];
+    if (!c) { A.earn(more[i - list.length], { what, g: n }); return; }
     T.post(c, what, n);
     const back = Math.min(t.debt?.[c.id] || 0, Math.floor(n / 2));
     if (back) settle(t, c, back);
@@ -207,11 +210,15 @@ export const growth = () => purses().map((c) => {
   const x = { c, stars: stars() * STAR_XP, levels: (c.won?.levels || 0) * P.XP_PER_MONSTER_LEVEL, fails: (c.fails || 0) * SW.XP_PER_FAIL };
   return { ...x, total: x.stars + x.levels + x.fails };
 });
+/** What a Fellow gets for the same ★ and monsters. They roll no checks, so there are no failures to pay out. */
+export const fellowXp = () => stars() * STAR_XP + Math.max(0, ...purses().map((c) => c.won?.levels || 0)) * P.XP_PER_MONSTER_LEVEL;
 /** Spend all ★. It closes the session on every sheet, so it can't be undone. */
 export function grow() {
   const n = stars();
   if (n < needed()) return false;
   T.step((t) => {
+    const x = fellowXp();
+    for (const f of A.along()) if (A.earn(f, { what: `${n}★`, xp: x })) T.note(`${f.name}: ${x.toLocaleString('en-US')} XP for the character they were made from`);
     for (const c of purses()) {
       const r = P.endSession(c, { what: `${n}★`, goal: 'none', levels: c.won?.levels || 0, shards: c.won?.shards || 0, xp: n * STAR_XP });
       B.touch(c);

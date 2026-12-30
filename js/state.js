@@ -218,6 +218,19 @@ function currentCampaignData() {
 export const readCampaign = (id) => (id === state.campaigns.active ? currentCampaignData() : store.get(campaignKey(id)));
 
 /**
+ * Change the saved data of any campaign, also one that isn't open. fn(data)
+ * returns false when there is nothing to save. Returns what fn returned.
+ */
+export async function editCampaign(id, fn) {
+  if (!state.campaigns.list.some((c) => c.id === id)) return false;
+  const data = await readCampaign(id);
+  if (id === state.campaigns.active) { const out = fn(currentCampaignData()); if (out) save('swPlay'); return out; } // maybe opened meanwhile
+  const out = !!data && fn(data);
+  if (out) await store.set(campaignKey(id), data);
+  return out;
+}
+
+/**
  * Run fn() as if another campaign were open, and return its result. For
  * reading only: fn must not wait for anything, and what it changes is lost.
  */
@@ -324,7 +337,7 @@ export async function createCampaign({ name, game, copyFrom, copy = {}, books = 
     if (src && copy.lists) {
       data.trackers = structuredClone(src.trackers);
       data.dice = structuredClone(src.dice || DEFAULT_DICE);
-      data.npcs = structuredClone(src.npcs || []).map(({ home, ...n }) => n); // the places stay behind
+      data.npcs = structuredClone(src.npcs || []).map(({ home, ...n }) => { if (n.fellow) for (const k of ['earned', 'now', 'slept', 'rested']) delete n.fellow[k]; return n; }); // the places stay behind, and what a Fellow earned there
       data.relations = structuredClone(src.relations || []);
       data.factions = structuredClone(src.factions || []);
       data.social = structuredClone(src.social || DEFAULT_SOCIAL);

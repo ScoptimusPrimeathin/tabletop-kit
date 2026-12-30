@@ -15,6 +15,7 @@ import * as P from '../swplay.js';
 import * as T from '../swline.js';
 import { guardButton, pageButton } from './swswarm.js';
 import * as C from '../swcity.js';
+import * as A from '../swalong.js';
 import { openShop } from './swbuilder.js';
 
 // Used by views/swline.js too.
@@ -177,6 +178,7 @@ function openGrow() {
   const list = C.growth();
   if (!list.length) { toast('Finish a character first'); return; }
   const el = sheet(`Spend ${stars(n)}`, `${list.map((x) => `<p class="small"><b>${esc(x.c.name)}: ${N(x.total)} XP</b> and one ability growth<br>${hint([`${N(x.stars)} for ★`, x.levels && `${N(x.levels)} for monsters`, x.fails && `${N(x.fails)} for automatic failures`].filter(Boolean).join(', '))}</p>`).join('')}
+    ${A.along().filter((f) => f.fellow.xp).map((f) => `<p class="small"><b>${esc(f.name)}: ${N(C.fellowXp())} XP</b><br>${hint('for the character they were made from')}</p>`).join('')}
     ${small('All ★ go at once. This and the steps before it can’t be undone, because you may level up right after.')}
     <button class="wide primary" data-ok>Spend ${stars(n)}</button>`);
   el.querySelector('[data-ok]').addEventListener('click', () => { closeSheet(); if (C.grow()) toast('XP added. Level up on each sheet.'); });

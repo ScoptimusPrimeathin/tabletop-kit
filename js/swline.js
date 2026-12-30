@@ -47,6 +47,7 @@ import * as B from './swbuilder.js';
 import * as P from './swplay.js';
 import * as Fate from './swfate.js';
 import * as BAG from './swbag.js';
+import * as A from './swalong.js';
 import { on } from './swbooks.js';
 import { gameOn } from './games.js';
 
@@ -148,7 +149,7 @@ export function step(fn) {
   const t = trip();
   const { hist, ...before } = t;
   posts = []; spent = null;
-  hist.push(structuredClone({ t: before, pcs: SW.play().pcs.map((c) => ({ id: c.id, now: c.build?.now, scars: c.build?.scars, fairy: c.build?.fairy, left: charges(c), ...Object.fromEntries(PARTS.map((k) => [k, c[k]])) })), log: state.log.at(-1)?.id }));
+  hist.push(structuredClone({ t: before, pcs: SW.play().pcs.map((c) => ({ id: c.id, now: c.build?.now, scars: c.build?.scars, fairy: c.build?.fairy, left: charges(c), ...Object.fromEntries(PARTS.map((k) => [k, c[k]])) })), log: state.log.at(-1)?.id, ...(A.along().length ? { fellows: A.snap() } : {}) }));
   if (hist.length > UNDO) hist.shift();
   const out = fn(t);
   if (posts.length && hist.length) hist.at(-1).posts = posts;
@@ -177,6 +178,7 @@ export function undo() {
     if (c.build) { if (p.now) c.build.now = p.now; else delete c.build.now; if (p.scars) c.build.scars = p.scars; else delete c.build.scars; if (newDay && p.fairy) c.build.fairy = p.fairy; for (const [id, n] of p.left || []) { const g = c.build.gear.find((x) => x.uid === id); if (g) g.left = n; } }
     touch(c);
   }
+  A.putBack(last.fellows);
   if (last.spent) BAG.refund(last.spent);
   for (const [pc, id] of last.posts || []) { const c = SW.play().pcs.find((x) => x.id === pc); if (c?.build) { P.unpost(c.build, id); touch(c); } }
   // The lines this step wrote go too, unless Obsidian already has them.
@@ -220,6 +222,11 @@ function lapse(t) {
     if (hungry.includes(c)) tire(c, 1, 'Nothing to eat yesterday');
     if (!sleeps(c)) { c.awake = 0; if (!t.night && tired(c)) tire(c, -1, 'A new day'); } else if (c.awake >= 2) tire(c, 1, 'No rest for 24 hours');
     touch(c);
+  }
+  for (const n of A.along()) { // the same for Fellows, who only have MP
+    if (!t.night) A.newDay(n);
+    const own = A.sleeps(n) ? null : A.ownRests(n)[t.night ? 1 : 0];
+    if (own) A.ownRest(n, own.name);
   }
   if (t.night && !t.dark && t.light > 0) light(t);
   t.met = here(t);
@@ -444,6 +451,7 @@ const slept = (t, c, hours) => { (t.rested ??= {})[c.id] = hours; };
 export const safeRest = (meal) => step((t) => bed(t, meal));
 export function bed(t, meal) {
   for (const c of travelers()) { restWell(c); slept(t, c, 6); }
+  A.sleepAll(6);
   if (meal) t.fed = t.day;
   t.step = 'end';
   note(`${placeName(t.at)}: a safe rest`);
@@ -527,12 +535,15 @@ export function campFate({ pc, to }) {
   rollCamp(how, { dice: { ...dice, [pc]: to }, bonus: { ...bonus, [pc]: Fate.bonus(SW.play().pcs.find((c) => c.id === pc)) }, die });
 }
 function campAll(t, hoursFor, dream = false) {
+  let most = 0;
   for (const c of travelers()) {
     const hours = hoursFor(c);
+    most = Math.max(most, hours);
     if (hours === 6) restWell(c); else rest(c, hours);
     // One level is all a bad night costs (p. 121), so it also restarts the 24 hours.
     if (hours || !dream) slept(t, c, hours);
   }
+  A.sleepAll(most); // no check for Fellows: as long as whoever slept best
   t.camp.over = true;
   t.step = 'end';
   note(`${placeName(t.at)}: camp`, (t.camp.rolls || []).map((x) => `${x.who}: ${x.value} against ${x.target}, ${x.hours ? `${x.hours} hours of sleep` : 'no sleep'}`).join('\n'));
@@ -543,7 +554,7 @@ export const endPeriod = () => step((t) => lapse(t));
 export function pass(t) {
   const { dark } = t;
   t.dark = true;
-  if (t.night) for (const c of travelers()) { restWell(c); slept(t, c, 6); }
+  if (t.night) { for (const c of travelers()) { restWell(c); slept(t, c, 6); } A.sleepAll(6); }
   lapse(t);
   if (dark) t.dark = dark; else delete t.dark;
 }
