@@ -40,7 +40,9 @@
 //     line       a fight from the Travel screen (Daemon's Line): { swarm: id,
 //                lord, plus, event }, see fought() in swline.js
 //     guards     [{ n (name), mp, max, day (its once-a-day action was used), did (round), die, aim }]
-//                Guardian Fellows: not tokens, because nobody can target them
+//                Guardian Fellows: not tokens, because nobody can target them.
+//                Other Fellows too (v0.8.66), with npc (their card), acts (their table
+//                when they joined, swfellow.js) and resting (sits out until after this round)
 //     away       how everyone got away: 'escape' | the name of the action
 //   state.swPlay.pcs[].won = { levels, shards }, for "End of session"
 //   Global   : settings.swHideStats = true: a failed knowledge check hides the
@@ -574,6 +576,7 @@ function passSide() {
   const f = fight();
   // Whoever didn't act still counts down what they cast.
   const ended = sideOf(f.side).filter((t) => t.began !== f.round).flatMap((t) => { t.began = f.round; return tick(t); });
+  if (f.side === 'pc') for (const g of f.guards || []) { g.die = null; if (g.did !== f.round) { g.did = f.round; ended.push(...tick(actor(g))); } }
   sideOf(f.side).forEach((t) => { t.acted = false; t.moved = false; });
   f.turn = null;
   if (f.side !== f.first) { f.round += 1; f.who = null; }
@@ -889,6 +892,7 @@ function lose(t, n) {
   const was = down(t); let stood = '';
   if (n > 0) T.hurt(t);
   if (t.pc) { const c = pcOf(t); P.harm(c.build, n); B.touch(c); } else if (t.hp != null) { t.hp = Math.max(0, t.hp - n); if (!was && !t.hp && R.stands(t)) { t.hp = 1; stood = ' (Stubborn)'; } } else t.taken = (t.taken || 0) + n;
+  t.fx = t.fx.filter((x) => !x.tillHurt);
   const v = vit(t);
   let text = `${n} damage, ${v.hp == null ? `${t.taken} in total` : `HP ${v.hp}/${v.maxHp}`}${stood}`;
   const hi = [n ? `${t.name} takes ${n}` : ''];
@@ -1587,14 +1591,14 @@ const resistOf = (e) => (/can.t|n\/a|optional/i.test(e.res || '') ? '' : /^fort/
 export const isSwarm = (t) => !!monOf(t)?.swarm;
 export const swarmed = () => sideOf('foe').some(isSwarm);
 const WIDE = '**Combat Event:** doubled, because it hits a wide area';
-/** The Might depends on how many characters take part (p. 22). */
+/** The Might depends on how many characters take part (p. 22). Fellows count, Guardian Fellows don't (p. 28). */
 function measure() {
   if (fight().step !== 'setup') return;
-  for (const t of sideOf('foe').filter(isSwarm)) t.hp = t.maxHp = S.might(monOf(t).swarm, sideOf('pc').length);
+  for (const t of sideOf('foe').filter(isSwarm)) t.hp = t.maxHp = S.might(monOf(t).swarm, heads());
   const f = fight();
   if (!f.guards) return;
-  f.guards = f.guards.slice(-S.most(sideOf('pc').length));
-  for (const g of f.guards) { const max = S.maxMp(S.guard(g.n), guardLevel()); g.mp = g.mp === g.max ? max : Math.min(g.mp, max); g.max = max; }
+  f.guards = [...fellows(), ...guardians().slice(-S.most(sideOf('pc').length))];
+  for (const g of guardians()) { const max = S.maxMp(S.guard(g.n), guardLevel()); g.mp = g.mp === g.max ? max : Math.min(g.mp, max); g.max = max; }
 }
 /** A check of a character against a Target Number: { ok, line, more }. was, then: what failing and passing mean. */
 function withstand(t, kind, tn, key, was, then) {
@@ -1677,7 +1681,7 @@ function swarmSpell(t, spell, o, say) {
 /** '' when the party can try now, or why not. */
 export function fleeBlock() {
   const f = fight();
-  if (f.guards?.length) return 'Nobody can escape from a fight in a Shallow Abyss';
+  if (guardians().length) return 'Nobody can escape from a fight in a Shallow Abyss';
   return f.side === 'pc' && !f.turn && !sideOf('pc').some((t) => t.acted || t.began === f.round) ? '' : 'Only at the start of your side\'s round';
 }
 /** The whole party leaves. carry: { [who can't act]: who carries them }. Whoever stays behind dies. */
@@ -1719,23 +1723,40 @@ export function escape(carry = {}) {
 }
 const dyingLine = (t) => dying(t).lines[0];
 
-// ---------- Guardian Fellows (p. 25-26) ----------
+// ---------- Guardian Fellows (p. 25-26), and other Fellows (Core I p. 196-203) ----------
+export const fellows = () => (fight().guards || []).filter((g) => g.npc);
+export const guardians = () => (fight().guards || []).filter((g) => !g.npc);
+/** How many adventurers there are: characters and ordinary Fellows. */
+export const heads = () => sideOf('pc').length + fellows().length;
 const guardOf = (n) => fight().guards?.find((g) => g.n === n);
-export const guardsLeft = () => { const f = fight(); return f.side === 'pc' && alive('pc').length ? (f.guards || []).filter((g) => g.did !== f.round || g.die) : []; };
+export const guardsLeft = () => { const f = fight(); return f.side === 'pc' && alive('pc').length ? (f.guards || []).filter((g) => (g.did !== f.round && !(g.resting >= f.round)) || g.die) : []; };
 export const guardLevel = () => S.partyLevel(sideOf('pc').map(pcOf).filter(Boolean));
 const saved = () => state.swPlay?.line?.guard || {};
 export function toggleGuard(n) {
   const f = fight(); const have = f.guards || [];
   const max = S.maxMp(S.guard(n), guardLevel()); const old = saved()[n] || {};
   f.guards = have.some((g) => g.n === n) ? have.filter((g) => g.n !== n)
-    : [...have, { n, max, mp: Math.min(max, old.mp ?? max), day: old.day ?? null }].slice(-S.most(sideOf('pc').length));
+    : [...fellows(), ...[...guardians(), { n, max, mp: Math.min(max, old.mp ?? max), day: old.day ?? null }].slice(-S.most(sideOf('pc').length))];
   store(); emit();
+}
+/** Bring a Fellow along, or not. x: { npc (id of the card), n, mp, max, acts } from asFighter() in swfellow.js */
+export function toggleFellow(x) {
+  const f = fight(); const have = f.guards || [];
+  if (have.some((g) => g.npc === x.npc)) f.guards = have.filter((g) => g.npc !== x.npc);
+  else {
+    let { n } = x; // the name tells them apart
+    for (let i = 2; have.some((g) => g.n === n); i++) n = `${x.n} (${i})`;
+    f.guards = [...have, { ...x, n }];
+  }
+  measure(); store(); emit();
 }
 export function setGuardMp(n, mp) { const g = guardOf(n); g.mp = Math.max(0, Math.min(g.max, mp)); store(); emit(); }
 /** After the fight their MP stay as they are, for the next one in the same Shallow Abyss. */
 function keepGuards() {
-  const { guards } = fight(); const trip = state.swPlay.line;
-  if (guards?.length && trip) { trip.guard ??= {}; for (const g of guards) trip.guard[g.n] = { mp: g.mp, day: g.day }; }
+  const trip = state.swPlay.line;
+  if (guardians().length && trip) { trip.guard ??= {}; for (const g of guardians()) trip.guard[g.n] = { mp: g.mp, day: g.day }; }
+  for (const g of fellows()) { const own = state.npcs.find((x) => x.id === g.npc)?.fellow; if (own) { if (g.mp < g.max) own.now = g.mp; else delete own.now; } }
+  if (fellows().length) save('npcs');
 }
 const actor = (g) => ({ id: `g:${g.n}`, side: 'pc', name: g.n, area: 'front', fx: [] });
 /** Run something a guardian does, with its name in the log. */
@@ -1746,16 +1767,28 @@ export function guardRoll(n) {
 }
 export function guardSkip(n) { change(() => { const g = guardOf(n); asGuard(g, () => note('does nothing')); guardDone(g); }); }
 /** What the die allows: up to two actions, more where a row has a choice. */
-export const guardActs = (g) => S.acts(S.guard(g.n), guardLevel(), S.rowOf(g.die));
+export const guardActs = (g) => (g.npc ? g.acts.filter((a) => S.rowOf(g.die).includes(a.r)) : S.acts(S.guard(g.n), guardLevel(), S.rowOf(g.die)));
+/** What the numbers of a table are added to: a Guardian Fellow's grow with the party, others are finished. */
+export const guardPlus = (g) => (g.npc ? 0 : guardLevel());
 export const usedUp = (g, a) => !!a.once && g.day != null && g.day === (state.swPlay?.line?.day ?? 0);
 export const guardCost = (a, n) => (a.mp || 0) * (a.many ? Math.max(1, n) : 1);
 /** Who an action can be used on. A guardian counts as being next to a character of your choice (Core I p. 196). */
 export function guardTargets(a) {
-  if (['heal', 'fx'].includes(a.do)) return sideOf('pc').filter((t) => !t.fled && pcOf(t)?.build && !vit(t).dead);
+  const friends = () => sideOf('pc').filter((t) => !t.fled && pcOf(t)?.build && !vit(t).dead);
+  if (a.do === 'cover') return friends().filter((t) => !down(t));
+  if (a.do === 'fx' && a.id) { // a spell from the library: on anyone, those it is meant for first
+    const foes = alive('foe').filter((x) => alive('pc').some((y) => reaches(y, x, { n: a.far || 0 })));
+    return a.self ? [] : bad(a) ? [...foes, ...friends()] : [...friends(), ...foes];
+  }
+  if (['heal', 'fx'].includes(a.do)) return friends();
   if (!['hit', 'spell', 'weak'].includes(a.do)) return [];
   return alive('foe').filter((x) => alive('pc').some((y) => reaches(y, x, { n: a.far || 0 })));
 }
 export const guardMost = (a) => (a.all || a.many ? 99 : a.most || (a.area ? 99 : 1));
+
+const entry = (a) => L.rows().find((r) => r.id === a.id)?.of;
+/** Is this spell something to resist? */
+export const bad = (a) => { const e = entry(a); return !!e?.res && !/can.t|n\/a|optional/i.test(e.res); };
 
 /** Do one of the actions. i: its place in guardActs(). */
 export function guardAct(n, i, ids) {
@@ -1764,12 +1797,16 @@ export function guardAct(n, i, ids) {
   if (usedUp(g0, act)) throw new Error('Only once a day');
   if (act.power != null && !SW.powerRow(act.power)) throw new Error(`Add the numbers for Power ${act.power} first (Rolls, at the bottom).`);
   return play(() => guardAct(n, i, ids), () => {
-    const g = guardOf(n); const al = guardLevel(); const list = ids.map(byId);
+    const g = guardOf(n); const al = guardPlus(g); const list = ids.map(byId);
     const out = asGuard(g, (t) => {
       g.mp -= cost;
       if (act.once) g.day = state.swPlay?.line?.day ?? 0;
+      const line = act.line ? `“${act.line}”` : '';
+      if (line) note(line);
       if (cost) note(`uses ${act.n} (${cost} MP)`);
-      return { hit: guardHit, spell: guardHit, heal: guardHeal, fx: guardFx, weak: guardWeak }[act.do]?.(t, g, act, al, list) || guardOther(t, g, act, al);
+      const res = (act.do === 'fx' && !list.length ? null : { hit: guardHit, spell: guardHit, heal: guardHeal, fx: guardFx, weak: guardWeak, cover: guardCover }[act.do]?.(t, g, act, al, list)) || guardOther(t, g, act, al);
+      if (act.rest) { g.resting = fight().round + act.rest; note(`has to rest ${act.rest > 1 ? `for ${act.rest} turns` : 'the next turn'}`); }
+      return line ? { ...res, lines: [line, ...res.lines], more: [[], ...res.more] } : res;
     });
     guardDone(g);
     return out;
@@ -1783,20 +1820,21 @@ function guardHit(t, g, a, al, list) {
   const times = a.times || 1;
   const goes = list.flatMap((x) => Array.from({ length: times }, (_, k) => ({ x, k, name: x.name })));
   return resolve(t, a.n, goes, ({ x, k }) => {
-    const which = times > 1 ? `${k ? 'second' : 'first'} attack, ` : '';
+    const which = times > 1 ? `${['first', 'second', 'third'][k]} attack, ` : '';
     if (down(x)) return { on: x.name, text: `${which}already down` };
     // `bolt`: lightning with the first attack, or with the second one if that missed.
     const magic = a.do === 'spell' || !!a.magic || (!!a.bolt && (!k || missed.get(x)));
     const weak = weakBonus(x, { magic, type: a.type || (magic && a.bolt ? 'lightning' : '') });
     const v = fromTable(al, (a.v || 0) + (aim ? 2 : 0) + weak.acc);
     const kind = a.do === 'spell' ? a.res : 'eva';
-    const d = a.sure || !kind ? { hit: true, more: [] } : defend(x, t, v, kind, kind === 'eva' ? 'To hit' : 'Casting', { turn: k ? ':2' : '' });
+    const d = a.sure || !kind ? { hit: true, more: [] } : defend(x, t, v, kind, kind === 'eva' ? 'To hit' : 'Casting', { turn: k ? `:${k + 1}` : '' });
     if (!d.hit && kind === 'eva') { missed.set(x, true); return { on: x.name, text: `${which}miss`, more: d.more }; }
     if (!d.hit && !a.half) return { on: x.name, text: 'resisted', more: d.more };
     const key = `g:${x.id}:${k}`;
-    const roll = SW.damage({ row: SW.powerRow(a.power), crit: d.hit ? a.crit : null, extra: 0, roll: (j) => two6(`${key}:${j}`) });
+    const roll = SW.damage({ row: SW.powerRow(a.power), crit: d.hit ? a.crit ?? null : null, extra: 0, lethal: !!a.lethal, roll: (j) => two6(`${key}:${j}`) });
     if (roll.fumble) return { on: x.name, text: `${which}double 1s: no damage`, more: [...d.more, noDamage(t)] };
-    const def = against(x, magic); const extra = [[a.flat ? 'from the table' : `level ${al} + ${a.x}`, a.x + (a.flat ? 0 : al)]]; const bonus = [['Weak Point', weak.dmg]];
+    const full = against(x, magic); const def = !a.pierce ? full : a.pierce === 1 && roll.rolls.some((y) => y.crit) ? 0 : Math.ceil(full / 2);
+    const extra = [[a.flat ? 'from the table' : `level ${al} + ${a.x}`, a.x + (a.flat ? 0 : al)]]; const bonus = [['Weak Point', weak.dmg]];
     const sure = aim && (!d.d || v.value - d.d.value >= 3);
     const wide = isSwarm(x) && !!a.area;
     const n = settle({ base: roll.table + sum(extra), bonus: sum(bonus), half: !d.hit, def }) * (sure ? 2 : 1) * (wide ? 2 : 1);
@@ -1808,7 +1846,7 @@ function guardHit(t, g, a, al, list) {
 }
 function guardHeal(t, g, a, al, list) {
   return resolve(t, a.n, list, (x) => {
-    const extra = [[`level ${al} + ${a.x}`, al + a.x]];
+    const extra = [[a.flat ? 'from the table' : `level ${al} + ${a.x}`, al + a.x]];
     if (a.power == null) { const text = gain(x, al + a.x); return { text, hi: `${x.name} +${al + a.x} HP` }; }
     const roll = SW.damage({ row: SW.powerRow(a.power), crit: null, extra: al + a.x, roll: (j) => two6(`g:${x.id}:${j}`) });
     if (roll.fumble) return { text: 'double 1s: no healing', more: [noDamage(t).replace('Damage', 'Healing')] };
@@ -1816,8 +1854,25 @@ function guardHeal(t, g, a, al, list) {
   });
 }
 function guardFx(t, g, a, al, list) {
+  if (g.npc) {
+    const e = entry(a);
+    return resolve(t, a.n, list, (x) => {
+      const kind = e && resists(e, t, x);
+      const d = kind ? defend(x, t, fromTable(al, a.v || 0), kind, 'Casting') : { hit: true, more: [] };
+      if (!d.hit) return { text: 'resisted', more: d.more };
+      if (a.rounds) addFx(x, { name: a.n, text: a.text, left: a.rounds === 99 ? null : a.rounds, by: t.id });
+      return { text: a.text || 'it works', hi: `${a.n} on ${x.name}`, more: d.more };
+    });
+  }
   const mod = !a.only || alive('foe').some((x) => a.only.includes(monOf(x)?.type)) ? a.mod : {};
   return resolve(t, a.n, list, (x) => { addFx(x, { name: a.n, text: a.text, left: a.rounds, by: t.id, mod }); return { text: a.text, hi: `${a.n} on ${x.name}` }; });
+}
+/** Cover of a Fellow: the next hit on a friend does less, on top of their own Defense (Core I p. 211). */
+function guardCover(t, g, a, al, list) {
+  return resolve(t, a.n, list, (x) => {
+    addFx(x, { name: 'Cover', text: `${g.n} takes most of the next hit`, left: 1, by: t.id, mod: { def: a.def, mdef: a.mdef }, tillHurt: true });
+    return { text: ['the next hit does less', a.def && `Defense +${a.def}`, a.mdef && `magic damage −${a.mdef}`].filter(Boolean).join(', '), hi: `${g.n} covers ${x.name}` };
+  });
 }
 function guardWeak(t, g, a, al, list) {
   return resolve(t, a.n, list, (x) => {
@@ -1828,7 +1883,9 @@ function guardWeak(t, g, a, al, list) {
   });
 }
 function guardOther(t, g, a, al) {
-  const text = a.do === 'check' ? `${a.n}: ${al + a.v}` : `${a.n}. ${a.text}`;
+  const value = a.v && a.do !== 'check' && g.npc ? `Success Value ${al + a.v}` : '';
+  const what = [value, a.text].filter(Boolean).join('. ');
+  const text = a.do === 'check' ? `${a.n}: ${al + a.v}` : [a.n, what].filter(Boolean).join('. ');
   if (a.do === 'snipe') g.aim = true;
   if (a.do === 'away') {
     const own = new Set(sideOf('pc').map((x) => x.id));
@@ -1836,7 +1893,7 @@ function guardOther(t, g, a, al) {
     fight().away = a.n;
   }
   note(text, a.do === 'check' ? '' : a.n);
-  return { who: g.n, name: a.n, lines: [a.do === 'check' ? `Success Value ${al + a.v}` : a.text], more: [[]], hi: [] };
+  return { who: g.n, name: a.n, lines: [a.do === 'check' ? `Success Value ${al + a.v}` : what || 'Done'], more: [[]], hi: [] };
 }
 
 // ---------------------------------------------------------------

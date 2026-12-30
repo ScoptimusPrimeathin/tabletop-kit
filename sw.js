@@ -12,7 +12,7 @@
 // (Your saved data is in IndexedDB, not this cache, so it's safe.)
 // =============================================================
 
-const VERSION = 'tk-v0.8.65';
+const VERSION = 'tk-v0.8.66';
 
 const FILES = [
   './',

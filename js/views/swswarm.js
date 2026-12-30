@@ -7,7 +7,7 @@
 //   ui.sfMagic: Magic Power for a spell the book gives none for
 // =============================================================
 
-import { openGuard } from './swfellow.js';
+import { openGuard, tell } from './swfellow.js';
 import { ui, emit } from '../state.js';
 import { esc, sheet, closeSheet, toast } from '../ui.js';
 import * as SW from '../swordworld.js';
@@ -75,7 +75,7 @@ export function guardSetup() {
 }
 /** What a Combat Event is like, for the setup. */
 export function swarmFacts(m) {
-  const s = m.swarm; const n = F.sideOf('pc').length;
+  const s = m.swarm; const n = F.heads();
   return `<p class="small">Might <b>${S.might(s, n)}</b> against ${n} character${n === 1 ? '' : 's'} · Evasion, Fortitude and Willpower ${s.v} · Defense ${s.def} · Damage 2d+${s.dmg}</p>
     ${s.text ? `<p class="small">${esc(s.text)}</p>` : ''}<p class="muted small">It counts as one enemy. Damage lowers its Might, and wide attacks and spells do double damage (p. 22).</p>`;
 }
@@ -90,11 +90,12 @@ export function swarmPanel(t) {
     <button class="wide primary" data-act="ssAttack">🎲 Attack <span class="small">2d+${s.dmg}, can’t be evaded</span></button><p class="muted small">${who}. Defense counts.</p>`}</section>`;
 }
 
-/** Guardians that can still act this round. */
-export const guardChips = () => F.guardsLeft().map((g) => btn('sgTurn', `🌟 ${esc(g.n)}`, `data-id="${esc(g.n)}"`, 'sf-big')).join('');
+const face = (g) => (g.npc ? '🤝' : '🌟');
+/** Fellows that can still act this round, guardians or not. */
+export const guardChips = () => F.guardsLeft().map((g) => btn('sgTurn', `${face(g)} ${esc(g.n)}`, `data-id="${esc(g.n)}"`, 'sf-big')).join('');
 export const guardTurn = () => { const g = F.guardsLeft().find((x) => x.die) || F.guardsLeft().find((x) => x.n === ui.sg?.n); return g ? guardPanel(g) : ''; };
 function guardPanel(g) {
-  const al = F.guardLevel(); const head = `<div class="row spread"><h3>🌟 ${esc(g.n)}</h3><span class="muted small">${g.mp}/${g.max} MP</span></div>`;
+  const al = F.guardPlus(g); const head = `<div class="row spread"><h3>${face(g)} ${esc(g.n)}</h3>${g.max ? `<span class="muted small">${g.mp}/${g.max} MP</span>` : ''}</div>`;
   if (!g.die) return `<section class="card sf-turn">${head}<button class="wide primary" data-act="sgRoll" data-id="${esc(g.n)}">🎲 Roll 1d for the action</button>${btn('sgBack', '‹ Someone else first')}</section>`;
   if (ui.sg?.n !== g.n) ui.sg = { n: g.n, i: null, pick: [] };
   const s = ui.sg; const acts = F.guardActs(g);
@@ -102,8 +103,8 @@ function guardPanel(g) {
   const block = (x) => (F.usedUp(g, x) ? 'used today' : F.guardCost(x, 1) > g.mp ? 'not enough MP' : ['hit', 'spell', 'weak'].includes(x.do) && !F.guardTargets(x).length ? 'nobody in reach' : '');
   const list = a ? F.guardTargets(a) : []; const pick = s.pick.filter((id) => list.some((x) => x.id === id));
   const cost = a ? F.guardCost(a, pick.length) : 0;
-  return `<section class="card sf-turn">${head}<p class="small">Rolled <b>${g.die}</b>. ${acts.length > 1 ? 'Choose what to do.' : ''}${g.aim ? ' Aiming with Snipe.' : ''}</p>
-    ${acts.map((x, i) => { const why = block(x); return `<button class="wide ${s.i === i ? 'primary' : ''}" data-act="sgAct" data-i="${i}" ${why ? 'disabled' : ''} aria-pressed="${s.i === i}">${esc(x.n)}<br><span class="small">${esc(S.words(x, al))}${why ? ` · ${why}` : ''}</span></button>`; }).join('')}
+  return `<section class="card sf-turn">${head}<p class="small">Rolled <b>${g.die}</b>. ${acts.length > 1 ? 'Choose what to do.' : acts.length ? '' : 'Nothing in the table for that.'}${g.aim ? ' Aiming with Snipe.' : ''}</p>
+    ${acts.map((x, i) => { const why = block(x); return `<button class="wide ${s.i === i ? 'primary' : ''}" data-act="sgAct" data-i="${i}" ${why ? 'disabled' : ''} aria-pressed="${s.i === i}">${esc(x.n)}<br><span class="small">${esc(tell(x, al))}${why ? ` · ${why}` : ''}</span>${x.line ? `<br><span class="small"><i>“${esc(x.line)}”</i></span>` : ''}</button>`; }).join('')}
     ${a && list.length ? `<div class="small">${F.guardMost(a) > 1 ? 'Targets' : 'Target'}${F.guardMost(a) > 1 && F.guardMost(a) < 99 ? `, up to ${F.guardMost(a)}` : ''}</div><div class="chip-row">${list.map((y) => { const v = F.vit(y); return btn('sgTarget', `${esc(y.name)}${y.pc ? ` <span class="small">${v.hp}/${v.maxHp}</span>` : ''}`, `data-id="${y.id}" aria-pressed="${pick.includes(y.id)}"`, `sf-big ${pick.includes(y.id) ? 'primary' : ''}`); }).join('')}</div>` : ''}
     ${a && cost > g.mp ? `<p class="warn small">That takes ${cost} MP.</p>` : ''}
     ${a ? `<button class="wide primary" data-act="sgDo" ${(list.length && !pick.length) || cost > g.mp ? 'disabled' : ''}>Do it${cost ? ` <span class="small">${cost} MP</span>` : ''}</button>` : ''}
@@ -158,7 +159,7 @@ export const actions = (show) => ({
 function pickAct(g, i) {
   const a = F.guardActs(g)[i]; const list = F.guardTargets(a);
   const hurt = (t) => { const v = F.vit(t); return v.maxHp - v.hp; };
-  const pick = a.do === 'heal' ? list.filter((t) => hurt(t) > 0).sort((x, y) => hurt(y) - hurt(x)) : a.do === 'fx' || a.area || list.length === 1 ? list : [];
+  const pick = a.do === 'cover' || (a.do === 'fx' && a.id) ? (list.length === 1 ? list : []) : a.do === 'heal' ? list.filter((t) => hurt(t) > 0).sort((x, y) => hurt(y) - hurt(x)) : a.do === 'fx' || a.area || list.length === 1 ? list : [];
   let n = Math.min(F.guardMost(a), pick.length);
   while (n > 1 && F.guardCost(a, n) > g.mp) n--;
   ui.sg = { n: g.n, i, pick: pick.slice(0, n).map((t) => t.id) };

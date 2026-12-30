@@ -35,6 +35,7 @@ import * as TAC from '../swtactics.js';
 import * as R from '../swrare.js';
 import { rareCard, rareChip, rareFacts, rareIcon, rareToggle, actions as rareActions } from './swrare.js';
 import { planBox, moodChip, moodIcon, openMood } from './swtactics.js';
+import { fellowSetup, fightActions } from './swfellow.js';
 import { guardSetup, swarmFacts, swarmPanel, guardChips, guardTurn, fleeButton, actions as lineActions } from './swswarm.js';
 
 const { signed, num } = SW;
@@ -85,7 +86,7 @@ function setup() {
   <section class="card"><h3>Your side</h3>
     <div class="chip-row">${B.builtPcs().map((c) => { const on = inIt.some((t) => t.pc === c.id); return btn('sfPc', `${on ? '✓ ' : ''}${esc(c.name)}`, `data-id="${esc(c.id)}" aria-pressed="${on}"`, on ? 'primary' : ''); }).join('')}</div>
     <p class="muted small">Characters with a finished sheet. HP and MP are the ones on the sheet.</p>${bagRow(inIt)}</section>
-  ${guardSetup()}
+  ${fellowSetup()}${guardSetup()}
   ${event ? `<section class="card"><h3>${esc(event.name)} <span class="muted small">Combat Event, level ${event.level}</span></h3>${swarmFacts(event)}</section>` : `<section class="card"><h3>Enemies <span class="muted small">${count} of ${F.MAX_SIDE}</span></h3>
     ${foes.map((g) => { const m = M.byId(g.mon); const s = g.tokens.reduce((n, t) => n + t.shards, 0); return `<div class="sf-foe"><span><b>${esc(g.tokens[0].name.split(':')[0])}</b> <span class="muted small">level ${m?.level ?? '—'}${g.tokens.length > 1 ? ` · ${g.tokens.length} sections` : ''}</span> ${moodChip(g)} ${rareChip(g)}</span>
       <span class="sf-step"><span class="muted small">Shards</span>${step('sfShard', s, `data-id="${g.id}"`)}<button class="icon-btn" data-act="sfDrop" data-id="${g.id}" aria-label="Remove">✕</button></span></div>`; }).join('') || '<p class="muted small">Tap a monster below to add it. Tap it again for another one.</p>'}
@@ -687,7 +688,7 @@ async function rollIt() {
 
 export const actions = {
   ...composerActions,
-  ...lineActions((r) => show(r)),
+  ...lineActions((r) => show(r)), ...fightActions,
   sfOpen: () => { ui.swTab = 'fight'; top(); emit(); },
   sfStart: () => { F.start(); ui.swTab = 'fight'; ui.sf = ui.sfLast = null; top(); emit(); },
   /** From a quest: its enemies are filled in. */
