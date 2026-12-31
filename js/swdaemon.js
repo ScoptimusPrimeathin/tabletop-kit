@@ -96,7 +96,7 @@ export function summonBlock(b, e) {
   if (speechBlock(b, CLS)) return `The words are Daemonic: ${speechBlock(b, CLS)}`; // p. 31
   if (!sealed(b)) return 'Needs an Imp Seal in use';
   if (!have(b, 'sacrifice', e)) return `Needs the sacrifice: ${e.sac.name}`;
-  return (v.mp ?? 0) < summonCost(e) ? `Costs ${summonCost(e)} MP` : '';
+  return P.mpToPay(b) < summonCost(e) ? `Costs ${summonCost(e)} MP` : '';
 }
 export function summon(b, e) {
   if (summonBlock(b, e) || !P.spendMp(b, summonCost(e))) return false;
@@ -125,7 +125,7 @@ export function cancelBlock(b) {
   const v = P.vitals(b); const e = active(b);
   if (v.out || v.dead) return 'You are unconscious';
   if (!sealed(b)) return 'Needs the Imp Seal in use';
-  return (v.mp ?? 0) < cancelCost(e) ? `Costs ${cancelCost(e)} MP` : '';
+  return P.mpToPay(b) < cancelCost(e) ? `Costs ${cancelCost(e)} MP` : '';
 }
 export function cancel(b) {
   if (cancelBlock(b) || !P.spendMp(b, cancelCost(active(b)))) return false;

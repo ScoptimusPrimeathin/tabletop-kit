@@ -16,6 +16,7 @@ import { itemBody, priceOf, itemLine } from './swbuilder.js';
 import { personBody, bookText } from './swextras.js';
 import { extras } from '../swextras.js';
 import { kindText, speciesText, speechNote } from './swforms.js';
+import { castHere } from './swmade.js';
 import { data as barbarous } from '../swforms.js';
 import * as S from '../swschools.js';
 import { schoolBody, secretBody } from './swschools.js';
@@ -348,6 +349,7 @@ export const actions = {
   libList: (el) => openList(el.dataset.sec, { cls: el.dataset.cls, max: el.dataset.max }),
   libCast: async (el) => {
     const e = entry(el); const c = SW.pc();
+    if (castHere(c, e)) return;
     const can = L.caster(c.build, e);
     const plan = e.enh ? A.castWith(c.build, e, chosen(e), L.mpCost(e)) : null;
     if (plan?.missing) { toast(`You have no ${plan.missing}`); return; }

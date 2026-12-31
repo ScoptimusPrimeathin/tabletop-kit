@@ -44,6 +44,7 @@ import * as gearView from './swgear.js';
 import * as alongView from './swalong.js';
 import { actions as useActions } from './swuse.js';
 import { fairyCard, actions as fairyActions } from './swfairy.js';
+import { madeCard, actions as madeActions } from './swmade.js';
 
 export const title = 'Sword World';
 export const visible = () => gameOn('swordworld');
@@ -121,7 +122,7 @@ function renderRolls() {
   </section>
   </div><div>
   ${checksView.card(c, d)}
-  ${d ? playView.vitals(c) + formCard(c) + fieldCards(c) + fairyCard(c) + daemonView.daemonCard(c) + arcaneCard(c) + abyssView.abyssCards(c) : ''}
+  ${d ? playView.vitals(c) + formCard(c) + fieldCards(c) + fairyCard(c) + daemonView.daemonCard(c) + madeCard(c) + arcaneCard(c) + abyssView.abyssCards(c) : ''}
   ${alongView.strip()}
   ${storyView.graceCard(c)}
   ${d ? '' : failsCard(c)}
@@ -173,6 +174,7 @@ export const actions = {
   ...lootActions,
   ...bagView.actions, ...gearView.actions,
   ...fairyActions,
+  ...madeActions,
   ...dataActions,
   ...checksView.actions, ...gmView.actions,
   swTab: (el) => { ui.swTab = el.dataset.id; ui.monId = ui.monFrom = null; ui.swbEdit = false; document.getElementById('main').scrollTop = 0; emit(); },

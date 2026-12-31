@@ -34,6 +34,7 @@ import { speechNote } from './swforms.js';
 import * as T from '../swline.js';
 import * as COND from '../swcond.js';
 import { openCond, condWord } from './swcond.js';
+import { companionRow, turnRow, waitNote } from './swmade.js';
 import * as PRO from '../swprologue.js';
 import * as TAC from '../swtactics.js';
 import * as R from '../swrare.js';
@@ -90,7 +91,7 @@ function setup() {
   return `${steps(0)}
   <section class="card"><h3>Your side</h3>
     <div class="chip-row">${B.builtPcs().map((c) => { const on = inIt.some((t) => t.pc === c.id); return btn('sfPc', `${on ? '✓ ' : ''}${esc(c.name)}`, `data-id="${esc(c.id)}" aria-pressed="${on}"`, on ? 'primary' : ''); }).join('')}</div>
-    <p class="muted small">Characters with a finished sheet. HP and MP are the ones on the sheet.</p>${inIt.some((t) => !t.pc) ? `<p class="small">With you: ${inIt.filter((t) => !t.pc).map((t) => `<b>${esc(t.name)}</b> ${t.hp}/${t.maxHp} HP`).join(', ')}</p>` : ''}${bagRow(inIt.filter((t) => t.pc))}</section>
+    <p class="muted small">Characters with a finished sheet. HP and MP are the ones on the sheet.</p>${companionRow(inIt.map(F.pcOf).filter(Boolean))}${inIt.some((t) => t.ally != null) ? `<p class="small">With you: ${inIt.filter((t) => t.ally != null).map((t) => `<b>${esc(t.name)}</b> ${t.hp}/${t.maxHp} HP`).join(', ')}</p>` : ''}${bagRow(inIt.filter((t) => t.pc))}</section>
   ${fellowSetup()}${guardSetup()}
   ${event ? `<section class="card"><h3>${esc(event.name)} <span class="muted small">Combat Event, level ${event.level}</span></h3>${swarmFacts(event)}</section>` : `<section class="card"><h3>Enemies <span class="muted small">${count} of ${F.MAX_SIDE}</span></h3>
     ${foes.map((g) => { const m = M.byId(g.mon); const s = g.tokens.reduce((n, t) => n + t.shards, 0); return `<div class="sf-foe"><span><b>${esc(g.tokens[0].name.split(':')[0])}</b> <span class="muted small">level ${m?.level ?? '—'}${g.tokens.length > 1 ? ` · ${g.tokens.length} sections` : ''}</span> ${moodChip(g)} ${rareChip(g)} ${descButton(m)}</span>
@@ -150,7 +151,7 @@ function placement() {
 // ---------------------------------------------------------------
 const bar = (n, max, cls = '') => `<span class="swp-bar ${cls}"><span style="width:${Math.max(0, Math.min(100, max ? 100 * n / max : 0))}%"></span></span>`;
 const ICON = { pc: '🛡️', foe: '👹' };
-const faceOf = (t) => (t.pc ? F.pcOf(t)?.icon || ICON.pc : ICON[t.side]);
+const faceOf = (t) => (t.pc ? F.pcOf(t)?.icon || ICON.pc : t.fam ? '🐈' : t.made ? (F.monOf(t)?.type === 'Undead' ? '💀' : '🗿') : ICON[t.side]);
 const left = (n) => (n == null ? '∞' : n);
 
 function tokenBox(t) {
@@ -212,7 +213,7 @@ function nextPanel() {
   const list = F.waiting();
   return `<section class="card"><h3>${f.side === 'pc' ? 'Who acts next?' : 'Which enemy acts next?'}</h3>
     <div class="chip-row">${list.map((t, i) => btn('sfTurn', `${esc(faceOf(t))} ${esc(t.name)}`, `data-id="${t.id}"`, `sf-big ${i ? '' : 'primary'}`)).join('')}${guardChips()}${list.length || F.guardsLeft().length ? '' : '<span class="muted">Nobody is left to act.</span>'}</div>
-    ${fleeButton()}
+    ${waitNote()}${fleeButton()}
     <button class="wide" data-act="sfPass">${f.side === 'pc' ? 'End our side' : 'End the enemy side'}</button></section>`;
 }
 
@@ -314,6 +315,7 @@ function turnPanel(t) {
     ${planBox(t)}
     <div class="chip-row">${tab('attack', '⚔️ Attack')}${(t.pc ? B.derive(c.build).magic.some((m) => m.cls) : skills.some((x) => x.magic)) ? tab('spell', '✨ Spell') : ''}${t.pc ? '' : tab('skill', '🔥 Skill')}${F.itemsOf(t).length || F.beyond(t).length ? tab('item', '🧪 Item') : ''}${tab('move', '👣 Move')}${tab('effect', '⏳ Reminder')}${feats.length ? tab('feat', '🎖️ Feat') : ''}${tab('other', '✎ Other')}</div>
     ${s.act ? { attack: attackPanel, spell: spellPanel, skill: skillPanel, move: movePanel, effect: effectPanel, feat: featPanel, item: itemPanel, other: otherPanel }[s.act](t, s) : ''}
+    ${t.pc ? turnRow(t) : ''}
     ${qi ? `<details class="help" ${ui.sfField ? 'open' : ''}><summary data-act="sfField">Qi and Edge</summary>${qi}</details>` : ''}</section>`;
 }
 
@@ -565,7 +567,7 @@ function openToken(id) {
     const v = F.vit(t); const m = F.monOf(t); const see = F.seen(t); const down = F.down(t);
     const fixed = (n) => (n == null ? '—' : t.pc ? signed(n) : `${signed(n)} (${M.fixed(n)})`);
     body.innerHTML = `
-      ${f.side === t.side && !t.acted && !down && f.turn !== t.id ? '<button class="wide primary" data-do="turn">Start this turn</button>' : ''}
+      ${f.side === t.side && !t.acted && !down && f.turn !== t.id ? '<button class="wide primary" data-do="turn">Start this turn</button>' : ''}${t.made && f.side === t.side && !t.acted && !down && F.orderBlock(t) ? `<p class="warn small">${esc(F.orderBlock(t))}.</p>` : ''}
       ${see ? `<div class="swp-line"><b>HP</b><span class="swp-num">${v.hp ?? '—'} / ${v.maxHp ?? '—'}</span>${bar(v.hp, v.maxHp)}</div>${v.mp == null ? '' : `<div class="swp-line"><b>MP</b><span class="swp-num">${v.mp} / ${v.maxMp}</span>${bar(v.mp, v.maxMp)}</div>`}` : '<p class="muted">Not identified, so its numbers are hidden.</p>'}
       ${down ? `<p class="warn"><b>${t.fled ? 'Left the fight' : v.dead ? 'Dead' : t.pc ? 'Unconscious' : 'Defeated'}</b></p>` : ''}
       <div class="row"><input type="number" inputmode="numeric" min="0" id="sf-amt" placeholder="Amount" aria-label="Amount"></div>
@@ -579,7 +581,7 @@ function openToken(id) {
       ${m && F.weakness(m) ? `<p class="small sf-good">Weak Point: ${esc(F.weakness(m).text)}</p>` : ''}
       <h3>Reminders</h3>${t.fx.map((x) => `<div class="sf-foe"><span><b>${esc(x.name)}</b>${x.text ? `<br><span class="small">${esc(x.text)}</span>` : ''}</span><span class="sf-step">${x.left == null ? '<span class="muted small">whole fight</span>' : `<button class="round" data-fx="${x.id}" data-d="-1" ${x.left < 2 ? 'disabled' : ''} aria-label="Less">−</button><b class="sf-n">${x.left}</b><button class="round" data-fx="${x.id}" data-d="1" aria-label="More">＋</button>`}<button class="icon-btn" data-drop="${x.id}" aria-label="Remove ${esc(x.name)}">✕</button></span></div>`).join('') || '<p class="muted small">None.</p>'}
       <div class="chip-row"><button class="chip" data-do="cond">👁️ Invisible, blind, in water …</button><button class="chip ghost" data-do="fx">＋ Reminder</button></div>
-      <h3>More</h3><div class="chip-row">${Object.entries(F.AREAS).filter(([a]) => a !== t.area).map(([a, l]) => `<button class="chip" data-area="${a}">Put in: ${l}</button>`).join('')}<button class="chip" data-do="flee">${t.fled ? 'Comes back' : 'Leaves the fight'}</button><button class="chip" data-do="sheet">${t.pc ? 'Open the sheet' : 'Open its page'}</button></div>
+      <h3>More</h3><div class="chip-row">${Object.entries(F.AREAS).filter(([a]) => a !== t.area).map(([a, l]) => `<button class="chip" data-area="${a}">Put in: ${l}</button>`).join('')}<button class="chip" data-do="flee">${t.fled ? 'Comes back' : 'Leaves the fight'}</button><button class="chip" data-do="sheet">${t.pc ? 'Open the sheet' : t.fam || t.made ? 'Open its master\'s sheet' : 'Open its page'}</button></div>
       ${t.pc ? '' : `<label class="toggle"><input type="checkbox" data-dice ${t.dice ? 'checked' : ''}> Always roll dice for it</label>`}
       ${m?.skills && see ? `<details class="help"><summary>Skills</summary>${F.skillsOf(t).map((k) => `<p class="small"><b>${esc(k.name)}</b><br>${richText(k.text)}</p>`).join('')}</details>` : ''}
       ${see && M.traits(m) ? `<details class="help"><summary>${sharedTitle(m)}</summary>${sharedHTML(m)}</details>` : ''}
@@ -598,7 +600,7 @@ function openToken(id) {
     if (act === 'turn') { closeSheet(); beginTurn(id); return; }
     if (act === 'fx') { openFx([id], id); return; }
     if (act === 'cond') { openCond(t.group ? F.fight().tokens.filter((x) => x.group === t.group).map((x) => x.id) : [id]); return; }
-    if (act === 'sheet') { closeSheet(); if (t.pc) { SW.play().active = t.pc; ui.swTab = 'sheet'; ui.swbEdit = false; } else { ui.swTab = 'monsters'; ui.monId = t.mon; ui.monFrom = 'fight'; } top(); emit(); return; }
+    if (act === 'sheet') { closeSheet(); if (t.pc) { SW.play().active = t.pc; ui.swTab = 'sheet'; ui.swbEdit = false; } else if (t.fam || t.made) { SW.play().active = t.fam || t.made.by; ui.swTab = 'sheet'; ui.swbEdit = false; } else { ui.swTab = 'monsters'; ui.monId = t.mon; ui.monFrom = 'fight'; } top(); emit(); return; }
     if (act === 'mood') { closeSheet(); openMood(t.group); return; }
     if (act === 'flee') F.flee(id, !!t.fled);
     if (act === 'wake') F.wake(id);

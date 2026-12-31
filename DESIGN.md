@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.78 (help with being your own GM)
+**Version:** 0.8.79 (golems, undead and familiars)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -72,6 +72,7 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/swupgrade.js`, `js/views/swupgrade.js` | Weapon and armor upgrades and personal equipment: rules, prices, the window |
 | `js/swgm.js`, `js/views/swgm.js` | Be your own GM: Target Numbers and bonuses in words, time, retries, falls, breaking things |
 | `js/swcond.js`, `js/views/swcond.js` | Invisible, blind, deaf, in water and more, as reminders in a fight |
+| `js/swmade.js`, `js/views/swmade.js` | Golems with Enhancing Items, undead and familiars: making them, their numbers, bringing them into a fight |
 | `js/swabyss.js` | Abyss Enhancement and its curses, Abyss Corruption, Essence Weaving, materials for Abyssal Magic |
 | `js/views/swabyss.js` | Essence Weaving and Abyss cards, the enhancement window, choices on a spell |
 | `js/swmonsters.js` | Monster library: import, search, Monster Knowledge, typical numbers by level |
@@ -1203,6 +1204,24 @@ Third stage of the rulebook gaps; Scott approved the plan 2026-12-31. Core Ruleb
 - **Read as:** the older table gives −4 on all Action checks for blindness, the later rules say casting has no penalty. The later one counts, for darkness without light too.
   Spells that end invisibility aren't known to the app: take the condition off yourself. What helps only one side, such as an item for the blind, goes in a reminder.
 - **Data:** nothing new is saved for good. A condition is part of the campaign's current fight, and an older version shows it as an ordinary reminder.
+
+## v0.8.79 — Golems, undead and familiars
+Fourth stage of the rulebook gaps; Scott approved the plan 2026-12-31. Core Rulebook I p. 222 and 432-435; II p. 87-92, 134 and 413-427; III p. 430-439; Magus Arts p. 96.
+- **Data:** `build.now.made` and `build.now.familiar` on the character's sheet, so **per campaign**; the shapes are at the top of `js/swmade.js`. Being in `now` is what lets Undo in a fight take their HP and MP back.
+  The rules are **shared**: `extras.made` in the private file, five golems more in the monster library, and each Enhancing Item as gear. Without that block nothing of this shows. An older version ignores all of it,
+  but its full recovery would clear the creatures.
+- **Making one** is a window from the card on the sheet (Rolls), or from the spell in the Library. Materials and Enhancing Items come out of the character's own gear first, the rest is bought on the spot.
+  What can come back moves from `gear` into `goods` of the creature, and its price into `used`, so the money left never changes (`takeOut`, `putIn`).
+- **Its numbers** are `version(monster, creature, section)`: a changed copy of the library's monster, remembered per combination. `monOf()` in `js/swfight.js` gives that for tokens with `made`, so everything else in a fight just works.
+- **In a fight** they are allies (tokens of your side without `pc`). `orderBlock(t)` says why one can't act: one that obeys acts after its creator's turn, one creature a round for each creator. Starting its turn is the command.
+  "Defend" acts by itself, "Follow" and "No command" don't act. A side with only creatures left has lost.
+- **Familiars** stay off the field, because one that touches its master can't be targeted. Bring it in to have it attack: then it is a token with `fam`, uses its master's Fortitude and Willpower, and all damage goes to the master.
+  `P.mpToPay()` is what someone can pay with: own MP first, then the familiar's while it touches them. It rests together with its master.
+- **Instant Golem** is cast during the caster's turn, lasts six of the caster's rounds, and needs the class level in both Conjurer and Sorcerer. Undo restores the whole gear (`goods` in the snapshot).
+- **Read as:** an Enhancing Item that has to be on every section takes one piece for each section, and each piece counts for the maximum. The advanced material is lost if any section was brought below 0 HP when the golem is destroyed.
+  Enemies don't know your creatures' Weak Points. The app doesn't end a creature by itself: after a new day it only says that its 24 hours may be over.
+- **By hand:** halving from a Quartz Disruptor, Sunstone Brilliance, and which single creature blocks enemies. The Skills of the creature say so.
+- Fellows can't make any, as the book says. Named golem materials are Core gear, so they show without Epic Treasury.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

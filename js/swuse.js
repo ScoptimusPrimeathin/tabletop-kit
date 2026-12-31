@@ -179,7 +179,7 @@ export function shareOut(picked, mp, need = 0, want = null) {
 }
 /** The character's own part of a cost. */
 export const ownPart = (mp, list = []) => (mp || 0) - list.reduce((n, x) => n + x.pays, 0);
-export const canPay = (b, mp, list) => { const own = ownPart(mp, list); return own <= 0 || P.vitals(b).mp >= own; };
+export const canPay = (b, mp, list) => { const own = ownPart(mp, list); return own <= 0 || (P.vitals(b).mp != null && P.mpToPay(b) >= own); };
 /** Pay with what shareOut() gave, after canPay(). Returns the records for putBack(). */
 export function pay(b, mp, list = []) {
   const own = ownPart(mp, list);
