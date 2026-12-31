@@ -337,6 +337,7 @@ export function guide(t) {
     const again = only && within(t, far);
     return again && !t.moved ? { do: 'attack', far, at: again } : null;
   };
+  if (AR.wantsDrain(t)) return { do: 'pump', id: 'open', text: 'opens the drain', why: 'the water is worse for its side than for yours (p. 191)' };
   const got = AR.byTable(t, { specials, buffs, shot, melee });
   const why = `rolled ${got.die}${got.n < got.die ? `, and ${got.n} is the first line it can follow` : ''}: ${lower(AR.data().guide[got.n])}`;
   const { x } = got;

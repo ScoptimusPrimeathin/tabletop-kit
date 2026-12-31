@@ -190,7 +190,11 @@ function countLine(f) {
 /** The event and the battlefield of a match in the Arena, with the rules to keep in mind. */
 function arenaLine(f) {
   const e = f.arena && AR.data()?.events.find((x) => x.r === f.arena.ev); const b = f.arena && AR.data()?.fields.find((x) => x.id === f.arena.field);
-  return e ? `<details class="help sf-arena"><summary>🏟️ ${esc(e.name)} · ${esc(b.name)}</summary><p class="small">${esc(e.effect || e.text)}</p>${fieldText(b)}</details>` : '';
+  const { ally } = AR.changes(); const { water, fever, aim } = f.arena || {};
+  const now = [water && `🌊 ${water.full ? 'Water in the front line' : 'No water'}, the drain is ${water.open ? 'open' : 'closed'}`].filter(Boolean);
+  const extra = `${now.map((x) => `<p class="small">${x}</p>`).join('')}${fever != null ? `<div class="row spread"><span class="small">📣 Excitement Points<br><span class="muted">Add 1 for each School Secret used for the first time</span></span><span class="sf-step">${btn('arCheer', '−', 'data-d="-1" aria-label="Less"')}<b class="sf-n">${fever}</b>${btn('arCheer', '＋', 'data-d="1" aria-label="More"')}</span></div>` : ''}
+    ${ally && F.alive('foe').length > 1 ? `<div class="small">${esc(ally)} attacks at the end of your side's turn. Whom?</div><div class="chip-row">${[['', 'Least HP'], ...F.alive('foe').map((t) => [t.id, esc(t.name)])].map(([id, l]) => { const on = (F.alive('foe').some((t) => t.id === aim) ? aim : '') === id; return btn('arAim', l, `data-id="${id}" aria-pressed="${on}"`, on ? 'primary' : ''); }).join('')}</div>` : ally ? `<p class="small">${esc(ally)} attacks at the end of your side's turn.</p>` : ''}`;
+  return e ? `${extra.trim()}<details class="help sf-arena"><summary>🏟️ ${esc(AR.changes().name || e.name)} · ${esc(b.name)}</summary><p class="small">${esc(e.effect || e.text)}</p>${fieldText(b)}</details>` : '';
 }
 
 function lastResult() {
@@ -321,6 +325,7 @@ function turnPanel(t) {
     ${fxLine(t)}${t.moved && !t.full ? `<p class="sf-note muted">${F.fight().round === 1 && !s.went ? 'Placed in front, which counts as a normal move' : 'Moved'}: no shooting or spells this turn unless a feat allows it.</p>` : ''}${t.full ? '<p class="sf-note muted">Full move: no major action this turn.</p>' : ''}
     ${t.pc ? '' : descButton(F.monOf(t))}
     ${planBox(t)}
+    ${AR.pumps(t).map((x) => btn('arPump', `🌊 ${x.name} <span class="small muted">(major action)</span>`, `data-id="${x.id}"`)).join('')}
     <div class="chip-row">${tab('attack', '⚔️ Attack')}${(t.pc ? B.derive(c.build).magic.some((m) => m.cls) : skills.some((x) => x.magic)) ? tab('spell', '✨ Spell') : ''}${t.pc ? '' : tab('skill', '🔥 Skill')}${F.itemsOf(t).length || F.beyond(t).length ? tab('item', '🧪 Item') : ''}${tab('move', '👣 Move')}${tab('effect', '⏳ Reminder')}${feats.length ? tab('feat', '🎖️ Feat') : ''}${tab('other', '✎ Other')}</div>
     ${s.act ? { attack: attackPanel, spell: spellPanel, skill: skillPanel, move: movePanel, effect: effectPanel, feat: featPanel, item: itemPanel, other: otherPanel }[s.act](t, s) : ''}
     ${t.pc ? turnRow(t) : ''}
@@ -758,12 +763,16 @@ export const actions = {
   ...rareActions,
   stMood: (el) => openMood(el.dataset.id),
   stAgain: () => { const t = now(); ui.sf = null; TAC.rethink(t.id); toPanel(); },
+  arPump: (el) => { const t = now(); goAhead(t, 'other').then((ok) => { if (ok) { F.pump(t.id, el.dataset.id); ui.sf = null; emit(); } }); },
+  arCheer: (el) => F.cheer(+el.dataset.d),
+  arAim: (el) => F.aim(el.dataset.id),
   stOwn: () => { const t = now(); const p = t.plan; TAC.forget(t.id); fill(t, p); emit(); },
   stDo: async () => {
     let t = now(); const p = t.plan; const { id } = t;
     if (['leave', 'back', 'hold'].includes(p.do)) { ends(F.backOff(id, p.do)); ui.sf = ui.sfLast = null; emit(); return; }
-    const kind = { prep: 'other', heal: 'cast' }[p.do];
+    const kind = { prep: 'other', pump: 'other', heal: 'cast' }[p.do];
     if (kind && !await goAhead(t, kind)) return;
+    if (p.do === 'pump') { F.pump(id, p.id); ui.sf = null; emit(); return; }
     if (p.do === 'prep') { F.prepare(t); ui.sf = null; emit(); return; }
     if (p.do === 'hand') { if (await goAhead(t, 'other')) { F.byHand(id, p.name); ui.sf = null; emit(); } return; }
     if (p.do === 'heal') { const r = attempt(() => F.mend(id, p.key, p.ids[0])); if (r) show(r); return; }
