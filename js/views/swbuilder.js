@@ -334,9 +334,9 @@ export function itemLine(item) {
 }
 export const priceOf = (item) => (item.price == null ? item.priceText || 'No price' : `${G(item.price)}${item.priceFrom ? ' and up' : ''}`) + (item.rep ? ` + ${item.rep} reputation` : '');
 export const itemBody = (item) => `<p class="small">${esc(itemLine(item))}</p>
-  ${[item.note, ...(item.notes || []), item.detail].filter(Boolean).map((t) => `<p class="small">${para(t)}</p>`).join('')}
+  ${[item.desc, item.note, ...(item.notes || []), item.detail].filter(Boolean).map((t) => `<p class="small">${para(t)}</p>`).join('')}
   ${item.id === B.GEM && !item.grade ? `<p class="small">Each gem by Fairy Tamer level: ${B.stock().filter((g) => g.id === B.GEM).map((g) => `${B.gradeText(g.grade).slice(6)} ${G(g.price)}`).join(', ')}.</p>` : ''}
-  <p class="muted small">${esc([item.group, item.src, item.detailSrc].filter(Boolean).join(' · '))}</p>`;
+  <p class="muted small">${esc([item.group, item.src, item.descSrc, item.detailSrc].filter(Boolean).join(' · '))}</p>`;
 
 /** An item's number, price and extras. */
 export function itemOptions(b, d, g) {

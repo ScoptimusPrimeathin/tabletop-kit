@@ -118,6 +118,44 @@ export function search({ q = '', type = '', min = null, max = null, mine = false
   }).sort((a, b) => (a.level ?? 99) - (b.level ?? 99) || a.name.localeCompare(b.name));
 }
 
+// ---------- what every monster of a type shares ----------
+// The books print these once for the type and leave them off the single
+// monsters, so they are shown beside the monster's own skills. In this
+// app's own words. Pages: Core Rulebook I p. 380, II p. 398, Monstrous Lore
+// p. 133, 148, 158, 186.
+const MADE = (what) => [
+  ['Poison and disease', 'Immune to their effects and their damage.'],
+  ['Psychic', 'Immune to psychic effects.'],
+  ['Healing', `Only Spiritualism and a few special items restore the HP of a ${what}. Divine, Fairy and Nature Magic don't.`],
+  ['Can be detected', 'Sense Magic and similar effects find it.'],
+];
+const SHARED = {
+  Undead: { src: 'Core Rulebook I, p. 380; Monstrous Lore, p. 133', list: [
+    ['Poison and disease', 'Immune to their effects and their damage.'],
+    ['Psychic (Weak)', 'Immune to effects of the psychic (weak) type.'],
+    ['Healing', 'Healing from Divine Magic, or from items like the Unicorn\'s Horn, damages it. Magitech, Fairy and Nature Magic do nothing. Spiritualism and a few other effects do heal it.'],
+  ] },
+  Construct: { src: 'Core Rulebook I, p. 380; Monstrous Lore, p. 148', list: MADE('construct') },
+  Magitech: { src: 'Core Rulebook I, p. 380; Monstrous Lore, p. 158', list: MADE('magitech') },
+};
+const FAIRY = 'Core Rulebook II, p. 398; Monstrous Lore, p. 186';
+/** One of the Olden Fairies, which have two types and which a Fairy Tamer doesn't know by heart. */
+export const isOlden = (m) => m.type === 'Fairy' && /\bOlden\/Type|is an olden fairy/i.test(m.skills);
+function fairy(m) {
+  const olden = isOlden(m);
+  const dark = /olden fairy[^\n]*of all types/i.test(m.skills) || /Type:[^\n]*\bdark\b[^\n]*\/Magic Power/i.test(m.skills);
+  return [
+    ['Unseen by Runefolk', 'Runefolk can\'t see fairies.'],
+    ['Its type', `${olden ? 'It has more than one type. No' : 'No'} damage and no bad effect of ${olden ? 'any of those types' : 'its own type'} touches it. It casts Fairy Magic of ${olden ? 'each type' : 'that type'} up to its own level, but no basic Fairy Magic.`],
+    ...(dark ? [['Psychic', 'Immune, because it is of the dark type.']] : []),
+    olden ? ['Monster Knowledge', 'A Fairy Tamer has to roll for it like everyone else.']
+      : ['Monster Knowledge', 'A Fairy Tamer identifies it without a roll. Its Weak Point still takes a Sage and a high enough roll.'],
+    ['No loot', 'It leaves nothing behind.'],
+  ];
+}
+/** What all monsters of its type share: { list: [[name, text]], src }, or null. */
+export const traits = (m) => (m?.type === 'Fairy' ? { list: fairy(m), src: FAIRY } : SHARED[m?.type] || null);
+
 // ---------- Monster Knowledge (p. 108, 382–383) ----------
 /** What this campaign has identified. */
 export function known() {

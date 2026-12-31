@@ -18,7 +18,7 @@ import * as B from '../swbuilder.js';
 import * as M from '../swmonsters.js';
 import * as L from '../swlibrary.js';
 import * as F from '../swfight.js';
-import { descButton } from './swmonsters.js';
+import { descButton, sharedHTML, sharedTitle } from './swmonsters.js';
 import { backToJob, fightEnded } from './jobsw.js';
 import { fieldCards } from './swfield.js';
 import { favorites } from './swfavs.js';
@@ -566,6 +566,7 @@ function openToken(id) {
       <h3>More</h3><div class="chip-row">${Object.entries(F.AREAS).filter(([a]) => a !== t.area).map(([a, l]) => `<button class="chip" data-area="${a}">Put in: ${l}</button>`).join('')}<button class="chip" data-do="flee">${t.fled ? 'Comes back' : 'Leaves the fight'}</button><button class="chip" data-do="sheet">${t.pc ? 'Open the sheet' : 'Open its page'}</button></div>
       ${t.pc ? '' : `<label class="toggle"><input type="checkbox" data-dice ${t.dice ? 'checked' : ''}> Always roll dice for it</label>`}
       ${m?.skills && see ? `<details class="help"><summary>Skills</summary>${F.skillsOf(t).map((k) => `<p class="small"><b>${esc(k.name)}</b><br>${richText(k.text)}</p>`).join('')}</details>` : ''}
+      ${see && M.traits(m) ? `<details class="help"><summary>${sharedTitle(m)}</summary>${sharedHTML(m)}</details>` : ''}
       <div class="row spread"><span></span><button class="primary" data-close>Done</button></div>`;
   };
   draw();

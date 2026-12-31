@@ -115,7 +115,7 @@ function itemInfo(c, s, row, { place, g }) {
         ${why && !g.eq ? `<p class="dim">${esc(why)}</p>` : ''}`;
   return `<div class="jr-row"><span class="jr-pic" aria-hidden="true">${icon(g)}</span><span class="grow"><b>${esc(item.name)}</b><br><span class="dim">${esc(where)}${notes ? `, ${esc(notes)}` : ''}</span></span>${place === c.id ? star('gear', g.uid, item.name) : ''}</div>
     ${row.held.length > 1 ? `<div class="jr-acts">${row.held.map((h) => `<button data-act="gearItem" data-place="${esc(h.place)}" data-id="${esc(h.g.uid)}" aria-pressed="${h.g === g}">${esc(h.place === 'bag' ? 'Bag' : I.placeName(h.place))}${times(h.n)}${h.g.eq ? ' <span class="mark">E</span>' : ''}</button>`).join('')}</div>` : ''}
-    <p>${[itemLine(item), item.note].filter(Boolean).map(esc).join('<br>') || '<span class="dim">Nothing more is written about it.</span>'}</p>${acts}`;
+    <p>${[itemLine(item), item.note, item.desc].filter(Boolean).map(esc).join('<br>') || '<span class="dim">Nothing more is written about it.</span>'}</p>${acts}`;
 }
 
 // ---------- equip ----------
@@ -145,6 +145,7 @@ function compare(c, slot, pick) {
   return `<div class="jr-diff">${rows.map(([name, x, y, good]) => `<div class="jr-row"><span class="grow">${esc(name)}</span><b>${num(x)}</b><span aria-hidden="true">▶</span><b class="now ${good > 0 ? 'up' : good < 0 ? 'down' : ''}">${num(y)}${good > 0 ? ' ▲' : good < 0 ? ' ▼' : ''}</b></div>`).join('')}
     ${gone.length ? `<p>Also comes off: ${esc(gone.join(', '))}</p>` : ''}${why.length ? `<p class="down">${esc(item.name)}: ${esc(why.join('; '))}</p>` : ''}
     ${item.note ? `<p class="dim">${esc(item.note)}</p>` : ''}
+    ${item.desc ? `<p class="dim">${esc(item.desc)}</p>` : ''}
     ${off && pick.g.sword ? '' : `<button class="wide" data-act="gearWear">${off ? 'Take it off' : pick.place === c.id ? 'Equip' : `Take it from ${esc(pick.place === 'bag' ? 'the bag' : I.placeName(pick.place))} and equip`}</button>`}</div>`;
 }
 

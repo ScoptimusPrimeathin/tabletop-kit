@@ -201,7 +201,7 @@ export const actions = {
   }),
 
   straight: () => check('Straight roll', 0, 'check'),
-  skill: (el) => { const k = checksView.of(SW.pc(), el.dataset.id); check(k.name, k.sv, 'check'); },
+  skill: (el) => { const k = checksView.of(SW.pc(), el.dataset.id); if (k.no) return toast(k.no); check(k.name, k.sv, 'check'); },
   check: (el) => { const k = find('checks', el); check(k.name, k.sv, k.kind); },
 
   editWeapon: (el) => openWeapon(find('weapons', el)),
