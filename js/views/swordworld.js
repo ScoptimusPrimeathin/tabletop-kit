@@ -45,7 +45,7 @@ import * as alongView from './swalong.js';
 import { actions as useActions } from './swuse.js';
 import { fairyCard, actions as fairyActions } from './swfairy.js';
 import { madeCard, actions as madeActions } from './swmade.js';
-import { actions as arenaActions } from './swarena.js';
+import * as arenaView from './swarena.js';
 
 export const title = 'Sword World';
 export const visible = () => gameOn('swordworld');
@@ -91,7 +91,7 @@ function renderChars() {
 }
 
 /** Fields that react as soon as they change (called by app.js). */
-export const onChange = (el) => { monView.onChange(el); buildView.onChange(el); storyView.onChange(el); extraView.onChange(el); questView.onChange(el); daemonView.onChange(el); planView.onChange(el); fightView.onChange(el); };
+export const onChange = (el) => { monView.onChange(el); buildView.onChange(el); storyView.onChange(el); extraView.onChange(el); questView.onChange(el); daemonView.onChange(el); planView.onChange(el); fightView.onChange(el); arenaView.onChange(el); };
 
 /** Rolls: attacks and checks first, then what a day brings. Two columns where there is room. */
 function renderRolls() {
@@ -176,7 +176,7 @@ export const actions = {
   ...bagView.actions, ...gearView.actions,
   ...fairyActions,
   ...madeActions,
-  ...arenaActions,
+  ...arenaView.actions,
   ...dataActions,
   ...checksView.actions, ...gmView.actions,
   swTab: (el) => { ui.swTab = el.dataset.id; ui.monId = ui.monFrom = null; ui.swbEdit = false; document.getElementById('main').scrollTop = 0; emit(); },

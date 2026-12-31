@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.80 (the Arena)
+**Version:** 0.8.81 (the Arena's characters and battlefields)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -1237,7 +1237,19 @@ Fifth stage of the rulebook gaps; Scott approved the plan 2026-12-31, in two rel
 - **Read as:** no backing out from 50 Dishonor Points on (one page says 50, another more than 50). The Feverish Battlefield pays on top of the rank's reward. An event's ×1.5 counts for the battlefield's points too, but not for a guest ticket.
   Fractions are rounded up. A match you back out of doesn't count towards the growth every second match. A boss's extra HP go to its main section. Without minions, the boss stands in front when it goes second, because somebody has to.
   Dishonor Points can always be paid off with Glory Points you have. The Dragon trophy needs the Eagle Lion's (the book names itself there). Potions are what the shop lists as such, plus the two drinks.
-- **By hand:** the Warm-up Massage, the Dedicated Training Ground, coupons and tickets, characters' stories, and in this version what the Puddle, Magic Circles and Feverish battlefields do in the fight.
+- **By hand:** the Warm-up Massage, the Dedicated Training Ground, coupons and tickets. With a data file older than 0.8.81's, also the characters' stories and what the Puddle, Magic Circles and Feverish battlefields do in the fight.
+
+## v0.8.81 — The Arena, second half
+Battle Mastery p. 183-192: the recurring characters and the special battlefields.
+- **Data:** stories and lent items are **shared**, in `extras.arena.npcs` and `.lend`. How far each story is, `state.swPlay.arena.npc`, is **per campaign** and for the whole party. Without `npcs` in the data file the Arena works as in 0.8.80.
+- **Stories:** a character's event shows only the next scene, and a scene is finished by winning. The bonus of a friendship is shown once it is earned. "Stories" on the Arena's page sets the count by hand, for matches played on paper.
+  What a scene changes (opponents, rewards, backing out, a second fight) is numbers in the data file, read by `rules()`; the code knows the four people by id for their bonuses.
+- **A second fight** keeps HP, MP and the battlefield; rewards for both come after it.
+- **Lent gear** is in `build.gear` with `lent: true`, costs nothing and goes back after the match. When it blows up, that is part of the fight and Undo brings it back.
+- **Battlefields:** `tide()` keeps the water's penalties on whoever stands in front and is run after every change to the fight. The lever is a minor action. The magic circle is rolled when a round ends. Excitement Points are counted on the fight, and a button adds what the app can't see (School Secrets).
+- **Read as:** lent implements blow up on a casting roll of 4 or less (the book prints "4 or more", but the weapons' rule says less). Several reasons for double Dishonor Points still make it twice. The money for things blown up is paid for a win only.
+  An ally in the fight attacks the enemy you picked, else the one with the least HP. Monsters open the drain when the water is worse for their side. An invitation you decline can come again.
+- **By hand:** cheaper processing from a friend.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

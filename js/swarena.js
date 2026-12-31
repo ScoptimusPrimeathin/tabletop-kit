@@ -1,5 +1,5 @@
 // =============================================================
-// swarena.js — the Arena (v0.8.80)
+// swarena.js — the Arena (v0.8.80, characters and battlefields v0.8.81)
 // -------------------------------------------------------------
 // Battle Mastery p. 178–192, to play without a GM: an event in town,
 // opponents from the tables, a battlefield, a fight, and Glory Points.
@@ -13,10 +13,17 @@
 //                has taken yet), pair (two bosses to choose from), foes: [{ cls, id, boss, n }],
 //                field, fieldDie, how: 'won' | 'lost' | 'refrained', points (Excitement
 //                Points), pay: { pc id: { g, xp, glory, dis, growth, done } }, free: [who took
-//                a free item: "pc id:item id"] }
+//                a free item: "pc id:item id"], npc, stage, yes (one of the recurring
+//                characters, which of the three scenes, and your answer), ally (their help was
+//                asked for), round: 2 (the second fight in a row), next (it is being offered or
+//                waiting), extra (you asked for that one), polish: { pc id: [items] } }
+//     npc      = { id: scenes finished }, for the whole party
 //     pcs[].arena = { glory, dis (Dishonor Points), n (matches fought), items: { id: how many },
 //                keep: [trophies and rooms] }, on the character, so a copy has it too
-//     fight.arena = { al, ev, field, guide, used: { pc id: { item: n } }, dis: { pc id: n } }:
+//     a borrowed weapon is in the character's gear with `lent`, until the match is over
+//     fight.arena = { al, ev, field, guide, e (what the event and a character change), water: { full, open,
+//                next }, fever (Excitement Points), secrets (counted), aim (whom the ally attacks),
+//                imps: { pc id: [borrowed implements] }, boom: { pc id: how many blew up }, used: { pc id: { item: n } }, dis: { pc id: n } }:
 //                counted when the fight is closed, so that Undo works
 //   Global   : nothing but the tables
 //
@@ -31,6 +38,8 @@ import * as P from './swplay.js';
 import * as M from './swmonsters.js';
 import * as F from './swfight.js';
 import * as Books from './swbooks.js';
+import * as C from './swcond.js';
+import * as Forms from './swforms.js';
 import { partyLevel } from './swswarm.js';
 
 export const data = () => state.sw.extras?.arena || null;
@@ -105,20 +114,52 @@ export function enterBlock(list) {
   return out.length ? `${out.map((c) => c.name).join(' and ')} ${out.length > 1 ? 'are' : 'is'} banned, with ${BANNED} or more Dishonor Points` : '';
 }
 export function enter(list) { mine().now = { id: uid(), pcs: list.map((c) => c.id), al: partyLevel(list), notes: [], free: [] }; rollEvent(); }
-export function leave() { delete mine().now; store(); }
+export function leave() { giveBack(); delete mine().now; store(); }
 export const eventOf = (m = match()) => data()?.events.find((e) => e.r === m?.ev) || null;
 export const fieldOf = (m = match()) => data()?.fields.find((f) => f.id === m?.field) || null;
 
-function rollEvent() { const m = match(); m.dice = [rollDie(6), rollDie(6)]; m.ev = m.dice.join('-'); store(); }
+function rollEvent() {
+  const m = match(); m.dice = [rollDie(6), rollDie(6)]; m.ev = m.dice.join('-');
+  delete m.npc; delete m.stage; delete m.yes;
+  const { npc } = eventOf(m);
+  if (npc && npc !== 'any') meet(npc);
+  store();
+}
+
+// ---------- the four recurring characters (p. 185–188) ----------
+export const npcs = () => data()?.npcs || [];
+export const npcById = (id) => npcs().find((x) => x.id === id) || null;
+/** How many of someone's three scenes are finished. */
+export const progress = (id) => state.swPlay?.arena?.npc?.[id] || 0;
+export const friend = (id) => (progress(id) >= 3 && npcById(id)?.bonus) || null;
+export const open = () => npcs().filter((x) => progress(x.id) < x.scenes.length);
+function meet(id) { const m = match(); if (npcById(id) && progress(id) < 3) { m.npc = id; m.stage = progress(id); if (!sceneOf(m).ask) m.yes = true; } }
+/** An event that lets you choose whom you meet. */
+export function choosePerson(id) { meet(id); store(); }
+export function answer(yes) { match().yes = yes; store(); }
+export const sceneOf = (m = match()) => (m?.npc ? npcById(m.npc)?.scenes[m.stage] : null) || null;
+/** What has to be decided before the match goes on: 'who' | 'answer' | ''. */
+export const asks = (m = match()) => (m.ready ? '' : eventOf(m)?.npc === 'any' && !m.npc && open().length ? 'who' : m.npc && m.yes == null ? 'answer' : '');
+/** The event, with what a character changes on top. */
+export function rules(m = match()) {
+  const e = eventOf(m) || {}; const s = m?.yes && sceneOf(m);
+  if (!s) return e;
+  const { text, combat, reward, ask, ...keys } = s;
+  return { ...e, ...keys };
+}
+/** Correct how far a story is, by hand. */
+export function setProgress(id, n) { (mine().npc ??= {})[id] = Math.max(0, Math.min(3, n)); store(); }
 /** A Lucky Charm rolls the event again, as long as nothing has come of it. */
 export const lucky = () => (match()?.ready ? [] : people().filter((c) => of(c).items.lucky));
 export function reroll(c) { useUp(c, 'lucky'); rollEvent(); }
 
 /** What the event does at once, and then on to the opponents. */
 export function settleEvent() {
-  const m = match(); const e = eventOf(m); const { al } = m;
-  if (m.ready) return;
+  const m = match(); const e = rules(m); const { al } = m;
+  if (m.ready || asks(m)) return;
   m.ready = true;
+  const fame = friend('inzol')?.townGlory;
+  if (fame) for (const c of people(m)) { rec(c).glory += fame * al; m.notes.push(`${c.name}: +${fame * al} Glory Points, thanks to ${npcById('inzol').name}`); }
   for (const c of people(m)) {
     if (e.glory) { rec(c).glory += e.glory * al; m.notes.push(`${c.name}: +${e.glory * al} Glory Points`); }
     if (e.check) {
@@ -149,9 +190,10 @@ const CLASSES = ['plant', 'mythical beast', 'magitech', 'animal', 'barbarous', '
 const RARE = ['undead', 'construct', 'daemon'];
 const row = (al) => Math.max(2, Math.min(12, al)) - 2;
 const rare = () => RARE[Math.ceil(rollDie(6) / 2) - 1];
-function rollBoss(al, other) {
-  let cls = other ? rare() : CLASSES[rollDie(6) - 1];
-  let id = data().boss[cls][row(al)];
+/** fixed: this kind, without a roll. Its last line may be empty, and then the one before counts. */
+function rollBoss(al, other, fixed) {
+  let cls = fixed || (other ? rare() : CLASSES[rollDie(6) - 1]);
+  let id = data().boss[cls][row(al)] || (fixed && data().boss[cls][row(11)]);
   if (!id) { cls = rare(); id = data().boss[cls][row(al)]; } // "Move to Others"
   return { cls, id, boss: true, n: 1 };
 }
@@ -165,17 +207,37 @@ function rollMinions(m, e, boss) {
   return [{ cls, id, n }];
 }
 function rollFoes() {
-  const m = match(); const e = eventOf(m);
-  const boss = () => rollBoss(m.al + (e.bossAl || 0), e.bossOther);
+  const m = match(); const e = rules(m);
+  const boss = () => ({ ...rollBoss(m.al + (e.bossAl || 0), e.bossOther, e.bossCls), ...(e.alias ? { alias: e.alias } : {}) });
   if (e.pick) { m.pair = [boss(), boss()]; return; }
   const first = boss();
   m.foes = [first, ...(e.both ? [boss()] : []), ...rollMinions(m, e, first)];
 }
-export function choose(i) { const m = match(); const b = m.pair[i]; delete m.pair; m.foes = [b, ...rollMinions(m, eventOf(m), b)]; store(); }
+export function choose(i) { const m = match(); const b = m.pair[i]; delete m.pair; m.foes = [b, ...rollMinions(m, rules(m), b)]; store(); }
 export function rollField() { const m = match(); m.fieldDie = rollDie(6); m.field = data().fields.find((f) => f.on.includes(m.fieldDie)).id; store(); }
 
 // ---------- in or out ----------
-export const mayRefrain = () => !people().some((c) => of(c).dis >= STUCK);
+export const mayRefrain = () => !people().some((c) => of(c).dis >= STUCK) && !rules().stay && !match().ally && !match().round;
+/** Bring a friend who fights beside you: no way back then, and half the reward. */
+export const mayAsk = () => !!friend('neja') && !rules().ally && !match().round;
+export function setAlly(on) { if (on) match().ally = true; else delete match().ally; store(); }
+
+/** What may be borrowed for this match: ['weapon', 'implement']. */
+export const lends = (m = match()) => rules(m).lend || (friend('doug')?.lend ?? []);
+const B_RANK = (item) => item.kind === 'weapon' && item.rank === 'B' && !item.natural && !item.only && item.modes?.some((x) => x.power != null);
+/** B-rank weapons this character has a class and the strength for, by name. */
+export function lendable(c) {
+  const d = B.derive(c.build); const cats = B.book().weaponCats;
+  return B.book().gear.filter((g) => B_RANK(g) && Books.shown(g) && g.modes.some((x) => d.cls.some((k) => k.uses?.includes(cats.find((y) => y.name === x.cat)?.use || 'melee') && (!k.onlyCat || k.onlyCat === x.cat) && (x.min || 0) <= (k.halfStr ? d.strength.half : d.strength.held)))).sort((a, b) => a.name.localeCompare(b.name));
+}
+export const lent = (c) => c.build.gear.filter((g) => g.lent);
+export function lend(c, id) { c.build.gear.push({ uid: uid(), id, qty: 1, found: true, paid: 0, eq: true, lent: true, plus: { name: 'Doug\'s Weapon', dmg: 1 } }); B.touch(c); store(); }
+export function unlend(c, gear) { c.build.gear = c.build.gear.filter((g) => !(g.lent && g.uid === gear)); B.touch(c); store(); }
+/** Implements for the kinds of magic this character has. */
+export const implementsFor = (c) => (data().lend || []).filter((x) => x.cls.some((k) => B.derive(c.build).magic.some((y) => y.cls === k)));
+export function toggleImp(c, id) { const l = ((match().imps ??= {})[c.id] ??= []); match().imps[c.id] = l.includes(id) ? l.filter((x) => x !== id) : [...l, id]; store(); }
+/** Everything borrowed goes back. */
+function giveBack() { for (const c of SW.play().pcs) if (c.build?.gear.some((g) => g.lent)) { c.build.gear = c.build.gear.filter((g) => !g.lent); B.touch(c); } }
 export function refrain() { finish('refrained'); }
 
 /** Items an attendant gives for nothing, once a match: [{ id: of the attendant, name, list }]. */
@@ -184,32 +246,37 @@ export function takeFree(c, from, id) { const a = rec(c); a.items[id] = (a.items
 
 /** Into the fight. Returns the enemies there was no room for. */
 export function join() {
-  const m = match(); const e = eventOf(m);
+  const m = match(); const e = rules(m);
   if (!m.foes) { rollFoes(); if (m.pair) return []; }
   const left = F.start(m.foes.map(({ id, n, boss }) => ({ id, n, boss })));
   const f = F.fight();
   for (const t of F.sideOf('pc')) if (t.pc && !m.pcs.includes(t.pc)) F.togglePc(t.pc);
   for (const id of m.pcs) if (!F.sideOf('pc').some((t) => t.pc === id)) F.togglePc(id);
-  f.arena = { al: m.al, ev: m.ev, field: m.field, guide: guideOn(), used: {}, dis: {} };
+  const ally = e.ally || (m.ally && friend('neja')?.ally);
+  f.arena = { al: m.al, ev: m.ev, field: m.field, guide: guideOn(), used: {}, dis: {}, e: { name: e.name, ...(ally ? { ally } : {}), ...(e.foeBlast ? { foeBlast: true } : {}) }, ...(m.field === 'puddle' && fieldWorks() ? { water: { full: true, open: false } } : {}), ...(m.field === 'feverish' ? { fever: m.points || 0 } : {}), ...(m.imps && lends(m).includes('implement') ? { imps: structuredClone(m.imps) } : {}), boom: {} };
   const fx = (t, name, mod, text = '') => t.fx.push({ id: uid(), name, text, left: null, by: '', mod });
   for (const g of F.groups()) {
     const { boss } = g.tokens[0]; const n = m.al * ((boss ? e.bossHp : e.minHp) || 0);
     const main = g.tokens.find((t) => t.main) || g.tokens[0];
     if (n && main.hp != null) { main.hp += n; main.maxHp += n; }
-    for (const t of g.tokens) { t.area = boss ? 'foe' : 'front'; if (!boss && e.minMod) fx(t, e.name, e.minMod); if (boss && e.init) t.init = e.init; }
+    if (boss && e.bossHalf && !m.round) g.tokens.forEach((t) => { if (t.hp != null) t.hp = Math.ceil(t.hp / 2); });
+    if (boss && e.alias && !m.round) g.tokens.forEach((t) => { t.alias = e.alias; });
+    for (const t of g.tokens) { t.area = boss ? 'foe' : 'front'; if (!boss && e.minMod) fx(t, e.name, e.minMod); if (boss && e.bossMod && !m.round) fx(t, e.name, e.bossMod); if (e.foeBlast && F.partOf(t)?.dmg != null) t.fx.push({ id: uid(), name: 'Doug\'s Weapon', text: 'blows up on a damage roll of 4 or less', left: null, by: '', mod: { dmg: 1 }, blast: true }); if (boss && e.init) t.init = e.init; }
     M.reveal(M.byId(g.mon), { stats: true });
   }
   for (const t of F.sideOf('pc').filter((x) => x.pc)) {
     const c = F.pcOf(t); const a = of(c);
     if (m.weak?.includes(c.id)) {
       if (e.pcMod) fx(t, e.name, e.pcMod);
-      if (e.pool) weaken(c, e.pool);
+      if (e.pool && !m.round) weaken(c, e.pool);
     }
-    for (const x of data().items.filter((y) => ['match', 'massage'].includes(y.use) && a.items[y.id])) {
+    for (const x of data().items.filter((y) => ['match', 'massage'].includes(y.use) && (a.items[y.id] || m.polish?.[c.id]?.includes(y.id)))) {
       fx(t, x.name, x.mod || {}, x.mod ? '' : 'the first check with double 2s, 3s, 4s or 5s gets +2: add it by hand, then remove this');
-      (f.arena.used[c.id] ??= {})[x.id] = 1;
+      // Polished once, it lasts for both fights of a match.
+      if (!m.polish?.[c.id]?.includes(x.id)) { (f.arena.used[c.id] ??= {})[x.id] = 1; ((m.polish ??= {})[c.id] ??= []).push(x.id); }
     }
   }
+  F.rename();
   store();
   return left;
 }
@@ -261,6 +328,53 @@ export function frown(c, what) {
   f.dis[c.id] = (f.dis[c.id] || 0) + f.al * 2;
   return `The organizers don't like that: ${f.al * 2} Dishonor Points for ${c.name}`;
 }
+/** The new battlefields need the newer data file too (it came with the characters). */
+const fieldWorks = () => !!data()?.npcs;
+export const changes = () => here()?.e || {};
+
+// ---------- the special battlefields (p. 191–192) ----------
+/** Puddle: everyone in the front line stands in waist-deep water, or no longer does. Called after every step of the fight. */
+export function tide() {
+  const w = here()?.water; const f = F.fight();
+  if (!w || f.step !== 'on') return;
+  const x = C.byId('waist');
+  for (const t of f.tokens) {
+    const has = t.fx.find((y) => y.tide); const wet = w.full && t.area === 'front' && !F.down(t) && !t.fled;
+    if (has && !wet) t.fx = t.fx.filter((y) => y !== has);
+    if (!has && wet) {
+      const mon = F.monOf(t);
+      const off = C.immune(x, { build: F.pcOf(t)?.build, mon }) || (flies(t, mon) ? 'is in the air' : '');
+      t.fx.push({ id: uid(), name: x.name, text: off || x.text, left: null, by: '', mod: off ? {} : { ...x.mod }, cond: 'waist', tide: true, ...(off ? { off: true } : {}) });
+    }
+  }
+}
+/** Only someone standing on the ground is slowed down. A character who flies says so with the switch on the sheet. */
+const flies = (t, mon) => (mon ? /fly/i.test(mon.move || '') || /^\W*flight/im.test(mon.skills || '') : !!F.pcOf(t)?.build && Forms.states(F.pcOf(t).build).some((s) => s.on && /fly|flight/i.test(s.name || '')));
+const wetOnes = (side) => F.alive(side).filter((t) => t.fx.some((y) => y.tide && !y.off)).length;
+/** What someone could do with the water from here: [{ id, name }]. Each takes the major action. */
+export function pumps(t) {
+  const w = here()?.water;
+  if (!w || w.next) return [];
+  if (t.area === 'front') return [{ id: w.open ? 'close' : 'open', name: w.open ? 'Close the drain' : 'Open the drain' }];
+  return w.open || w.full ? [] : [{ id: 'lever', name: 'Pull the lever to let water in' }];
+}
+/** A monster opens the drain when the water is worse for its own side. */
+export const wantsDrain = (t) => guided() && !!here().water?.full && pumps(t).some((x) => x.id === 'open') && wetOnes('foe') > wetOnes('pc');
+export function pump(id) { const w = here().water; w.next = id; }
+/** At the end of that turn the water is there, or gone. Returns the words. */
+export function settleWater() {
+  const w = here()?.water; if (!w?.next) return '';
+  const did = w.next; delete w.next;
+  if (did === 'close') { w.open = false; return 'The drain is closed'; }
+  if (did === 'open') { w.open = true; const was = w.full; w.full = false; return was ? 'The water runs off' : 'The drain is open'; }
+  w.full = true; return 'The front line fills with water';
+}
+/** Magic Circles: the effect of a 1d, or null. */
+export const circle = (die) => (here()?.field === 'circles' && fieldWorks() ? data().fields.find((x) => x.id === 'circles').table[die - 1] : null);
+/** Feverish: the crowd likes it, or not. */
+export function cheer(n) { const f = here(); if (f?.fever != null) f.fever += n; }
+export const feverOn = () => here()?.fever != null;
+
 /** The guest who throws things: { n: how many are hit, plus } or null. */
 export const throwing = () => { const e = here() && data()?.events.find((x) => x.r === here().ev); return e?.throws ? { n: e.throws, plus: here().al, name: e.name } : null; };
 
@@ -302,25 +416,48 @@ export function byTable(t, tools) {
 // ---------- afterwards (p. 183) ----------
 /** What each one gets. Fractions are rounded up, as everywhere in these rules. */
 export function rewards(c, how, m = match()) {
-  const { al } = m; const e = eventOf(m) || {}; const f = fieldOf(m) || {};
-  if (how !== 'won') return { g: 0, glory: 0, dis: al * (how === 'refrained' ? 2 : 5), xp: 250 };
+  const { al } = m; const e = rules(m); const f = fieldOf(m) || {};
+  const twice = friend('inzol') || (how === 'lost' && (e.xDis || m.ally || m.extra)); // several reasons still make it twice
+  if (how !== 'won') return { g: 0, glory: 0, dis: al * (how === 'refrained' ? 2 : 5) * (twice ? 2 : 1), xp: 250 };
+  const times = (k) => (e[k] || 1) * (m.ally ? friend('neja')?.[k] || 1 : 1) * (m.extra ? friend('rachel')?.[k] || 1 : 1);
+  const up = (n) => Math.ceil(Math.round(n * 1000) / 1000); // 1.2 is not exact in a computer
   const r = rankOf(c); const a = of(c);
   const fever = f.pay && f.pay.find((x) => x.max == null || (m.points || 0) <= x.max);
   const ticket = data().items.find((x) => x.use === 'reward' && a.items[x.id]);
   return {
-    g: Math.ceil(al * (r.g + (fever?.g || 0)) * (e.xG || 1)) + (ticket ? al * ticket.g : 0),
-    glory: Math.ceil(al * (r.glory + (fever ? fever.glory : f.glory || 0)) * (e.xGlory || 1)),
+    g: up(al * (r.g + (fever?.g || 0)) * times('xG')) + (ticket ? al * ticket.g : 0) + (m.boom?.[c.id] || 0) * (e.blastPay || 0) * al,
+    glory: up(al * (r.glory + (fever ? fever.glory : f.glory || 0)) * times('xGlory')),
     dis: 0, xp: 500, ...(ticket ? { ticket: ticket.id } : {}),
   };
 }
 /** The points of a Feverish Battlefield, before the rewards are given out. */
-export const asksPoints = (m = match()) => m?.how === 'won' && !m.pay && !!fieldOf(m)?.pay;
+export const asksPoints = (m = match()) => m?.how === 'won' && !m.pay && !m.next && !!fieldOf(m)?.pay;
 export function setExcitement(n) { match().points = Math.max(0, Math.floor(n) || 0); settle(); }
 
-function finish(how) { const m = match(); m.how = how; if (!asksPoints(m)) settle(); else store(); }
+function finish(how) {
+  const m = match(); m.how = how;
+  // A second fight in a row comes with a scene. A friend offers one.
+  if (how === 'won' && !m.round) {
+    const s = rules(m).second || friend('rachel')?.second;
+    if (s) { m.next = { ...s, offer: !rules(m).second }; if (!m.next.offer) return again(); store(); return; }
+  }
+  if (!asksPoints(m)) settle(); else store();
+}
+/** On to the second fight: another boss, the same battlefield. */
+export function again() {
+  const m = match(); const { next } = m;
+  if (next.offer) m.extra = true;
+  delete m.next; delete m.how;
+  m.round = 2; m.foes = [rollBoss(m.al + next.al, next.other)];
+  store();
+}
+/** No second fight: on to the rewards. */
+export function enough() { const m = match(); delete m.next; if (!asksPoints(m)) settle(); else store(); }
 function settle() {
   const m = match();
   m.pay = {};
+  if (m.how === 'won' && m.npc && m.yes) { (mine().npc ??= {})[m.npc] = m.stage + 1; m.done = true; }
+  giveBack();
   for (const c of people(m)) {
     const r = rewards(c, m.how, m); const a = rec(c);
     if (m.how !== 'refrained') a.n += 1;
@@ -337,7 +474,9 @@ export function fought(f, over) {
   const m = match();
   for (const [id, used] of Object.entries(f.used)) { const c = pcById(id); if (c) for (const [x, n] of Object.entries(used)) useUp(c, x, n); }
   if (!m) return;
-  if (Object.keys(f.dis).length) m.frown = f.dis;
+  for (const [key, from] of [['frown', f.dis], ['boom', f.boom || {}]]) for (const [id, n] of Object.entries(from)) (m[key] ??= {})[id] = (m[key][id] || 0) + n;
+  for (const id of Object.keys(m.imps || {})) if (f.imps) m.imps[id] = f.imps[id] || [];
+  if (f.fever != null) m.points = Math.max(0, f.fever);
   finish(over?.how === 'won' ? 'won' : 'lost');
 }
 export const paid = (id) => { match().pay[id].done = true; store(); };

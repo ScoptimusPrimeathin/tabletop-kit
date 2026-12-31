@@ -190,7 +190,7 @@ const has = (t, feat, re) => {
 export const sees = (t, x) => t === x || (!C.blinded(t) && !(C.hidden(x) && C.bySight(monOf(t))));
 const UNSEEN = -4;
 /** The penalty for an invisible opponent. A blind one has it already, as part of the condition. */
-const unseen = (t, x) => (!C.blinded(t) && !sees(t, x) ? [['invisible opponent', UNSEEN]] : []);
+const unseen = (t, x) => [...(!C.blinded(t) && !sees(t, x) ? [['invisible opponent', UNSEEN]] : []), ...(t.area === x.area ? t.fx.filter((y) => y.fly).map((y) => [y.name, y.fly]) : [])]; // and in the air, against melee
 /** Give these tokens a condition, or take it away again. */
 export function setCond(ids, id, on) {
   change(() => {
@@ -319,6 +319,7 @@ export function undo() {
 function change(fn) {
   step();
   const out = fn();
+  AR.tide();
   store(); emit();
   return out;
 }
@@ -568,7 +569,7 @@ export function rename() {
       g.tokens.forEach((t) => { t.letter = letter; });
     }
     g.tokens.forEach((t) => {
-      t.name = `${R.nameOf(t, monOf(t)?.name) || `${monOf(t)?.name || t.name || 'Monster'}${t.letter ? ` ${t.letter}` : ''}`}${t.label ? `: ${t.label}` : ''}`;
+      t.name = `${t.alias || R.nameOf(t, monOf(t)?.name) || `${monOf(t)?.name || t.name || 'Monster'}${t.letter ? ` ${t.letter}` : ''}`}${t.label ? `: ${t.label}` : ''}`;
     });
   }
 }
@@ -709,6 +710,8 @@ function finishTurn() {
   const t = byId(f.turn);
   if (t) {
     if (!mine().some((e) => e.turns?.some((x) => x.seq === f.seq)) || f.who !== t.name) note('does nothing');
+    const water = AR.settleWater();
+    if (water) note(water, water);
     t.acted = true; t.moved = false; t.full = false;
     if (t.prep === 'ready') delete t.prep;
     delete t.plan;
@@ -730,9 +733,10 @@ function passSide() {
   // Whoever didn't act still counts down what they cast.
   const ended = sideOf(f.side).filter((t) => t.began !== f.round).flatMap((t) => { t.began = f.round; return tick(t); });
   if (f.side === 'pc') for (const g of f.guards || []) { g.die = null; if (g.did !== f.round) { g.did = f.round; ended.push(...tick(actor(g))); } }
+  if (f.side === 'pc') ended.push(...helped(f));
   sideOf(f.side).forEach((t) => { t.acted = false; t.moved = false; });
   f.turn = null;
-  if (f.side !== f.first) { ended.push(...countDown(f), ...thrown(f)); f.round += 1; f.who = null; }
+  if (f.side !== f.first) { ended.push(...countDown(f), ...thrown(f), ...battlefield(f)); f.round += 1; f.who = null; }
   f.side = other(f.side);
   return ended;
 }
@@ -776,6 +780,61 @@ function thrown(f) {
   }
   delete f.actor;
   return out;
+}
+/** A friend in the Arena strikes at the end of your side's turn: whom you chose, or who has the least HP left. */
+function helped(f) {
+  const { ally } = AR.changes();
+  const list = alive('foe').filter((t) => !t.fled);
+  if (!ally || !list.length) return [];
+  const t = list.find((x) => x.id === f.arena.aim) || list.reduce((a, x) => ((x.hp ?? 999) < (a.hp ?? 999) ? x : a));
+  const d = two6(`ally:${f.round}`); const n = Math.max(0, sum2(d) + f.arena.al - against(t, true));
+  f.actor = ally;
+  const l = lose(t, n);
+  const line = `attacks ${t.name}, ${two({ dice: d })} + ${f.arena.al}: ${l.text}`;
+  note(line, l.hi);
+  delete f.actor;
+  return [`${ally} ${line}`];
+}
+/** What the battlefield does at the end of a round: the magic circle, and a crowd that gets bored (Battle Mastery p. 192). */
+function battlefield(f) {
+  if (!f.arena || winner()) return [];
+  const out = tick({ id: 'field' });
+  if (AR.feverOn() && f.round >= 6) AR.cheer(-1);
+  if (!AR.circle(1)) return out;
+  const die = one6(`circle:${f.round}`); const c = AR.circle(die);
+  const on = f.tokens.filter((t) => t.area === 'front' && !t.fled && !t.out && (t.side === 'pc' || !down(t)));
+  const amount = c.dmg || c.mp ? one6(`circle:${f.round}:n`) : c.hp ? sum2(two6(`circle:${f.round}:n`)) : 0;
+  const mod = c.all ? { acc: c.all, eva: c.all, res: c.all, cast: c.all } : c.mod;
+  f.actor = 'Magic circle';
+  const said = on.map((t) => {
+    if (c.dmg) { if (down(t)) return ''; const l = lose(t, Math.max(0, amount - against(t, true))); return `${t.name}: ${l.text}`; }
+    if (c.hp) { const x = gain(t, amount); if (t.out && !t.main && groupOk(t)) t.out = false; return `${t.name}: ${x}`; }
+    if (c.mp) { if (t.pc) { const y = pcOf(t); P.gainMp(y.build, amount); B.touch(y); } else if (t.mp != null) t.mp = Math.min(t.maxMp, t.mp + amount); const v = vit(t); return v.mp == null ? '' : `${t.name}: +${amount} MP, MP ${v.mp}/${v.maxMp}`; }
+    addFx(t, { name: c.name, text: c.fly ? '+1 on melee attacks and against them' : c.all ? 'all checks' : '', left: 1, by: 'field', mod: mod || {}, ...(c.fly ? { fly: c.fly } : {}), hand: true });
+    return t.name;
+  }).filter(Boolean);
+  const line = `${die}, ${c.name}${amount ? ` (${amount})` : ''}: ${said.join(', ') || 'nobody is in the front line'}`;
+  note(line, c.name);
+  delete f.actor;
+  return [...out, `Magic circle: ${line}`];
+}
+/** One of Doug's things blows up: 2d + AL magic damage to these (Battle Mastery p. 186). */
+function blast(name, list, out) {
+  const d = two6('blast'); const n = sum2(d) + fight().arena.al;
+  for (const x of [...new Set(list)]) {
+    const l = lose(x, Math.max(0, n - against(x, true)));
+    const text = `${name} blows up, ${two({ dice: d })} + ${fight().arena.al}: ${x.name}, ${l.text}`;
+    note(text, `${name} blows up`); out.lines.push(text); out.more.push([]); out.hi.push(l.hi);
+  }
+  return out;
+}
+/** Someone's implement on loan for this kind of magic, when the casting roll was so low that it blows up. */
+function spent(t, e, a) {
+  const f = fight().arena; const own = f?.imps?.[t.pc] || [];
+  const x = a.dice && a.dice[0] + a.dice[1] <= 4 && AR.data()?.lend?.find((y) => own.includes(y.id) && y.cls.includes(e.cls));
+  if (!x) return '';
+  f.imps[t.pc] = own.filter((id) => id !== x.id); f.boom[t.pc] = (f.boom[t.pc] || 0) + 1;
+  return `Doug's ${x.name}`;
 }
 /** Who could go next, in the order of the field. A monster finishes all its sections first. */
 export function waiting() {
@@ -1096,8 +1155,17 @@ function lose(t, n) {
   const v = vit(t);
   let text = `${n} damage, ${v.hp == null ? `${t.taken} in total` : `HP ${v.hp}/${v.maxHp}`}${stood}`;
   const hi = [n ? `${t.name} takes ${n}` : ''];
-  if (!was && down(t)) { hi[0] = `${t.name} falls`; text += `. **${t.name} falls**`; checkMain(t); }
+  if (!was && down(t)) { hi[0] = `${t.name} falls`; text += `. **${t.name} falls**`; checkMain(t); thrill(t); }
   return { text, hi: hi[0] };
+}
+/** The crowd of a Feverish Battlefield: a section falls, the boss falls, or an enemy brings one of yours down. */
+function thrill(t) {
+  const f = fight();
+  if (!AR.feverOn()) return;
+  if (t.side === 'foe') {
+    AR.cheer(1);
+    if (t.boss && !(f.arena.bosses ||= []).includes(t.group) && f.tokens.every((x) => x.group !== t.group || down(x))) { f.arena.bosses.push(t.group); AR.cheer(3); }
+  } else if (t.pc && f.side === 'foe') AR.cheer(1);
 }
 /** With its Main Section down, the whole monster is out (p. 385). */
 function checkMain(t) {
@@ -1152,7 +1220,7 @@ function foeDamage(d, name, x) {
   }
   const each = Array.from({ length: d.n }, (_, i) => one6(`foe:${x.id}:${i}`));
   const base = each.reduce((a, n) => a + n, 0);
-  return { base, dice: `[${each.join(', ')}] = ${base}`, extra: [[name, Math.max(-base, d.plus)]] };
+  return { base, low: d.n === 2 && base <= 4, dice: `[${each.join(', ')}] = ${base}`, extra: [[name, Math.max(-base, d.plus)]] };
 }
 
 /** Fortitude against an enemy's trait. A monster that gets caught uses its fixed number. */
@@ -1261,7 +1329,8 @@ export function attack(t, w, r, list, o = {}) {
     const lucky = f.one.on && hits.length ? pickOne('lucky', hits) : null;
     const strong = early.length ? pickOne('early', early) : null;
     const name = [o.name || w.name, ...f.names].join(', ');
-    return resolve(t, name, aims, (x) => {
+    const loan = c.build.gear.find((g) => g.lent && g.uid === attackOf(c, w)?.uid); let low = false;
+    const done = resolve(t, name, aims, (x) => {
       const own = tries.get(x); const d = own.at(-1);
       const more = own.flatMap((y) => y.more);
       if (!d.hit) {
@@ -1278,6 +1347,8 @@ export function attack(t, w, r, list, o = {}) {
       const crit = SW.weaponCrit(w, (o.crit || 0) + f.crit + (one?.crit || 0));
       const out = SW.rollDamage(c, w, { ...opts, critMod: (o.crit || 0) + f.crit + (one?.crit || 0), power, roll: (i) => two6(`${key}:${i}`), turned: (i) => turnedBy(`${key}:${i}`) });
       const crits = out.rolls.some((y) => y.crit);
+      if (loan && fight().arena && out.rolls.some((y) => y.dice[0] + y.dice[1] <= 4)) low = true;
+      AR.cheer(out.rolls.filter((y) => y.crit).length);
       const def = defOf(crits);
       const wide = isSwarm(x) && f.targets > 1;
       const dealt = (table, cr) => settle({ base: table + sum(from.dmg), bonus: sum(bonus), def: defOf(cr) }) * (wide ? 2 : 1);
@@ -1298,6 +1369,10 @@ export function attack(t, w, r, list, o = {}) {
         more: [...more, ...damageText({ dice: tableText(out, power, { key, lethal: one?.lethal }), base: out.table, extra: from.dmg, bonus, def, magic: w.magic, why: one?.pierce && !w.magic ? one.pierce.name : '' }), ...(wide ? [WIDE] : [])],
       };
     });
+    if (!low) return done;
+    took(c, U.take(c.build, loan)); B.touch(c);
+    const { boom } = fight().arena; boom[c.id] = (boom[c.id] || 0) + 1;
+    return blast(`Doug's ${w.name}`, [t, ...(r.n > 0 ? [] : hits)], done);
   });
 }
 const groupOf = (x) => x.group || x.id;
@@ -1367,7 +1442,7 @@ export function strike(t, act, r, list, o = {}) {
     if (t.side === 'foe' && !t.pc && (T.on() || AR.guided())) { delete t.plan; (t.used ??= {})[act.name] = fight().round; if (list.length === 1) fight().focus = list[0].id; }
     const own = parsed?.power != null ? 'Magic Power' : act.name;
     const a = act.kind ? check(t, 'acc', [[own, act.sv || 0], ...(act.kind === 'eva' ? R.accParts(t, act.does === 'attack') : []), ...fxParts(t, act.kind === 'eva' ? 'acc' : 'cast'), [BY_HAND, o.acc || 0]], o.dice ?? t.dice) : null;
-    const hitBy = [];
+    const hitBy = []; let low = null;
     const out = resolve(t, act.name, list, (target) => {
       const x = !o.safe && list.length === 1 && strays(t, target, r) ? strayTo(target.area) : target;
       const stray = x === target ? '' : `the shot strays from ${target.name}: `;
@@ -1379,6 +1454,7 @@ export function strike(t, act, r, list, o = {}) {
       if (!parsed) return { on: x.name, text: `${how}${act.effect || 'it works'}`, more: d.more, hi: `${act.name} on ${x.name}` };
       const roll = foeDamage(parsed, act.name, x);
       if (roll.fumble) return { on: x.name, text: `${stray}double 1s: no damage`, more: [...d.more, noDamage(t)] };
+      if (act.does === 'attack' && t.fx.some((y) => y.blast) && roll.low) low = x;
       const def = against(x, act.magic);
       const bonus = [...(act.kind === 'eva' ? [...R.dmgParts(t), ...fxParts(t, 'dmg')] : []), [BY_HAND, o.dmg || 0]];
       const normal = act.does === 'attack';
@@ -1391,6 +1467,10 @@ export function strike(t, act, r, list, o = {}) {
       return { on: x.name, text: `${how}${l.text}${venom.text}${drunk}`, hi: l.hi, more: [...d.more, ...damageText({ ...roll, half: !d.hit, bonus, def, magic: !!act.magic }), ...(fire ? [`**Burning:** [${fire}], ${burnt} more magic damage`] : []), ...venom.more] };
     });
     if (act.left !== undefined && hitBy.length) hitBy.forEach((x) => addFx(x, { name: act.name, text: act.effect || '', left: act.left, by: t.id }));
+    if (low) {
+      fight().tokens.filter((y) => y.group === t.group).forEach((y) => { y.fx.filter((z) => z.blast).forEach((z) => { delete z.blast; z.text = 'it blew up'; z.mod = { dmg: -2 }; }); });
+      blast(`${t.name}'s weapon`, [t, ...(r.n > 0 ? [] : [low])], out);
+    }
     if (act.does === 'attack' && t.side === 'foe' && (T.on() || AR.guided()) && !tooMuch(t, 'attack')) T.again(t);
     return out;
   });
@@ -1455,6 +1535,8 @@ export function cast(t, e, r, list, o = {}) {
       const more = [`**Casting:** ${sumOf(t, a)}`];
       offerCheck(c, a.key, 'Casting', a, 'double 1s, the spell fails', () => 'double 6s, automatic success. Then the rest is rolled');
       note('Double 1s: the spell fails', '', more);
+      const lost = spent(t, e, a);
+      if (lost) return blast(lost, [t], { who: t.name, name: e.name, lines: ['Double 1s: the spell fails'], more: [more], hi: [] });
       return { who: t.name, name: [e.name, ...f.names].join(', '), lines: ['Double 1s: the spell fails'], more: [more], hi: [] };
     }
     D.afterSpell(c.build, e);
@@ -1497,6 +1579,7 @@ export function cast(t, e, r, list, o = {}) {
         turn = (was) => { if (!spare) offerPower(c, key, `Damage on ${y.name}`, args, roll, was, (table) => `${dealt(table)} damage`); };
         if (roll.fumble) turn('double 1s, no damage');
         if (roll.fumble) { SW.changeFails(c, 1); return { on: y.name, text: `${how}double 1s: no damage`, more: [...d.more, noDamage(t)] }; }
+        AR.cheer(roll.rolls.filter((z) => z.crit).length);
         base = roll.table; crit = roll.rolls.some((z) => z.crit); text = tableText(roll, x.power, { key }) + spare;
       } else {
         const from = two6(`${key}:t`); const n = Math.min(12, from[0] + from[1] + turnedBy(`${key}:t`));
@@ -1520,6 +1603,8 @@ export function cast(t, e, r, list, o = {}) {
     }
     if (stay !== undefined) hitBy.filter((y) => !down(y)).forEach((y) => addFx(y, { name: e.name, text: e.sum || '', left: stay, by: t.id }));
     B.touch(c);
+    const lost = spent(t, e, a);
+    if (lost) blast(lost, [t, ...list.filter((y) => y !== t)], out);
     return { ...out, name: [e.name, ...f.names].join(', ') };
   });
 }
@@ -1634,6 +1719,14 @@ export function useItem(t, gearId, target, o = {}) {
     });
   });
 }
+
+/** The drain and the lever of the Puddle Battlefield: a major action. */
+export function pump(id, what) {
+  change(() => { const t = byId(id); const x = AR.pumps(t).find((y) => y.id === what); if (!x) return; delete t.plan; tally(t, 'other'); AR.pump(what); note(`${{ open: 'opens the drain', close: 'closes the drain', lever: 'pulls the lever' }[what]}`, `${t.name} ${{ open: 'opens the drain', close: 'closes the drain', lever: 'pulls the lever' }[what]}`); });
+}
+/** Excitement Points by hand, and whom the friend attacks. */
+export function cheer(n) { change(() => { AR.cheer(n); note(`Excitement Points ${signed(n)}`); }); }
+export function aim(id) { fight().arena.aim = id; store(); emit(); }
 
 /** Something you handle yourself: only written down. */
 export function write(text) { change(() => note(text)); }
