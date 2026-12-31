@@ -104,7 +104,7 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/swfairy.js`, `js/views/swfairy.js` | Fairy Tamer: types of the day, contract patterns, gems, the picker |
 | `js/swuse.js`, `js/views/swuse.js` | Using items up: what each does, taking it out of the gear and back, Mako Stones paying for spells |
 | `js/swdeclare.js` | Declared combat feats as numbers: which fit an attack or spell, what they add up to |
-| `js/swbag.js`, `js/views/swbag.js` | Inventory: party bag, purse, moving things between characters, everything by type |
+| `js/swbag.js`, `js/views/swbag.js`, `js/views/swgear.js` | Party bag and purse, moving things between characters, everything by type; the Gear screen (items and equipment) |
 | `js/swloot.js`, `js/views/swloot.js` | Loot from fights: what waits, who took what, into the gear |
 | `js/views/swfavs.js` | Favorites of a Sword World character |
 | `js/apobooks.js`, `js/views/apobooks.js` | Which Apothecaria expansions a campaign uses: `reagents()` and `ailments()` for everything on offer, the switches |
@@ -1137,6 +1137,15 @@ Second of the three releases for the character sheet. Rolls and Sheet showed muc
 - **Readings of the book:** untrained means 2d only (Core I p. 91). The best class counts. Rangers do Search, Notice, Spot Trap, Cartography, Disable Device and Set Trap only in nature: a switch in the list, on from the start for a Ranger who is no Scout (`ui.swNature`, not saved). Metal armor gives −4 to Tumble, Hide, Acrobatics, Follow, Jump and Climb. A Scout without Scout's Tools takes −4 to Disable Device and Set Trap. Not added for you: distance and weather for Jump and Climb.
 - **Data from your books** moved from Rolls to Settings, Sword World. With nothing imported yet, Rolls offers it too.
 - **Data (per campaign):** a favorite can be `{ k: 'skill', id: name }`. An older version skips it.
+
+## v0.8.74 — Gear like a console RPG
+Last of the three releases for the character sheet. It replaces the Inventory screen and the old Gear part.
+- **Items:** windows for who (each character, Bag, Everyone), category, the list and the item under the cursor, with Use, Equip or Take off, Give, Sell and Details. A name here also changes the character on top. **Equip:** every place on the body, what fits it (own things first, then what the bag and the others can spare), and Evasion and Defense before and after. Any other number shows only when it changes.
+- **Code:** screen in `js/views/swgear.js`, cursor in `ui.gear` (not saved). `outfit`, `markFor` and `equip` in `js/swbuilder.js`; `fitting`, `trying` (a copy, nothing saved) and `putOn` in `js/swbag.js`. `js/views/swbag.js` keeps the purse, carrier and "Add found item" pop-ups. A list that scrolls by itself keeps its place with `data-keep` (`js/app.js`).
+- **Rules used:** two hands, one suit of armor, one shield, one item for each accessory place. What is in the way comes off, and the screen says so first. "Right Hand" and "Left Hand" are accessory places; weapons and shields have lines of their own. Carrying, hand-overs in fights, the purse and who paid for what are unchanged.
+- **Details** has price, number and extras of an item (implement, rent, Denudation, Abyss Enhancement). The Gear step of the builder is unchanged for new characters.
+- **Colors:** always dark, tinted with the accent of the theme, so the light text reads on all of them.
+- **Data:** nothing new. Items are per campaign as before.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

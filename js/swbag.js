@@ -135,17 +135,18 @@ export function takeOff(place, id) {
   keep(place);
 }
 
-/** Put something found straight in the bag. */
-export function add(g) {
+/** Put something found straight in the bag, or with a character. It cost nobody anything. */
+export function add(g, place = 'bag') {
   const it = { uid: uid(), qty: 1, found: true, paid: 0, ...g };
-  open().gear.push(it);
-  B.restack(open(), it);
-  save('swPlay');
+  const to = holder(place);
+  to.gear.push(it);
+  B.restack(to, it);
+  keep(place);
 }
 /** Something with a name of its own. worth: what it sells for. */
-export function addOwn(name, qty, worth) {
+export function addOwn(name, qty, worth, place = 'bag') {
   const id = `own-${uid()}`;
-  add({ id, qty, custom: { id, name, kind: 'item', group: 'Other', ...(worth ? { sell: worth } : {}), src: 'Your own' } });
+  add({ id, qty, custom: { id, name, kind: 'item', group: 'Other', ...(worth ? { sell: worth } : {}), src: 'Your own' } }, place);
 }
 /** Take up to n of an item out of the bag. Returns how many there were. */
 export function takeOut(itemId, n) {
@@ -177,6 +178,38 @@ export function sell(place, id, n = 1) {
 }
 export const lootInBag = () => bag().gear.filter((g) => typeOf(B.itemOf(g)) === 'loot');
 export const sellLoot = () => lootInBag().reduce((n, g) => n + sell('bag', g.uid, g.qty || 1), 0);
+
+/** Take a purchase back: the money returns in full. */
+export function unbuy(place, id, n = 1) { const g = find(place, id); if (!g || place === 'bag') return; P.part(pcOf(place).build, g, n, 'undo'); keep(place); }
+
+// ---------- wearing ----------
+/**
+ * What a character could put in one line of B.outfit(): [{ place, g }], what is there now first,
+ * then their own, then what the bag and the others can spare.
+ */
+export function fitting(c, id) {
+  const b = c.build; const at = B.outfit(b).find((r) => r.id === id)?.g || null;
+  const own = b.gear.filter((g) => B.markFor(b, g, id) && (!g.eq || g === at));
+  const rest = places().filter((p) => p !== c.id).flatMap((p) => (p === 'bag' ? bag() : pcOf(p).build).gear.filter((g) => !g.eq && !blocked(p, g) && B.markFor(b, g, id)).map((g) => ({ place: p, g })));
+  return [...own.sort((x, y) => (y === at) - (x === at)).map((g) => ({ place: c.id, g })), ...rest];
+}
+/** The character with this on (or off, when it is on there now), to compare. Nothing is saved. */
+export function trying(c, id, { place, g }) {
+  const b = structuredClone(c.build);
+  if (place !== c.id) b.gear.push({ ...structuredClone(g), eq: null });
+  const it = b.gear.find((x) => x.uid === g.uid);
+  if (it.eq && B.outfit(b).find((r) => r.id === id)?.g === it) { it.eq = null; B.tidySlots(b); } else B.equip(b, it, id);
+  return b;
+}
+/** Put it on. Something from the bag or someone else changes hands first, one of it. */
+export function putOn(c, id, { place, g }) {
+  let at = g.uid;
+  if (place !== c.id) at = move(place, c.id, g.uid, 1);
+  const it = at && find(c.id, at);
+  if (!it) return;
+  B.equip(c.build, it, id);
+  keep(c.id);
+}
 
 // ---------- the purse ----------
 function note(what, g) {

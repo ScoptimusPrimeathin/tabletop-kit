@@ -22,7 +22,7 @@ import { openFolder } from './tables.js';
 import { openRow, openPage } from './swlibrary.js';
 import { actions as mythicActions } from './mythic.js';
 import { actions as monsterActions } from './swmonsters.js';
-import { actions as bagActions } from './swbag.js';
+import { goTo as goToGear } from './swgear.js';
 
 const FEW = 5;    // results of each group while you look at everything
 const MOST = 100; // results of one group
@@ -153,7 +153,7 @@ const GO = {
   place: (id) => openPlace(id),
   cast: (id) => openLook({ who: `cast:${id}` }),
   pc: (id) => { SW.play().active = id; save('swPlay'); ui.results.swordworld = null; sword('sheet'); },
-  gear: (place, id, many) => { ui.bagView = 'all'; sword('bag'); bagActions.bagItem(el({ place, id, many })); },
+  gear: (place, id, many) => { goToGear(place, id, many); sword('gear'); },
   campaign: () => openCampaigns({ details: true }),
   job: (id) => { ui.drafts.jobOpen = id; show('jobs'); },
   notice: (id) => { ui.drafts.jobOpen = ''; openFold(`job:${id}`); show('jobs'); light(has('fold', `job:${id}`), 'details'); },

@@ -102,8 +102,10 @@ function render() {
   const side = document.getElementById('side-log');
   const panel = wide.matches && ui.tab !== 'log'; // the log beside another tab
   const logBefore = logPlace(panel ? side : main);
+  const lists = [...main.querySelectorAll('[data-keep]')].map((x) => [x.dataset.keep, x.scrollTop]); // lists that scroll by themselves
   main.innerHTML = draw(tab.view);
   main.scrollTop = scroll;
+  for (const [key, top] of lists) { const list = [...main.querySelectorAll('[data-keep]')].find((x) => x.dataset.keep === key); if (list) list.scrollTop = top; }
   main.classList.toggle('log-main', ui.tab === 'log');
 
   document.getElementById('app').classList.toggle('full', !panel);

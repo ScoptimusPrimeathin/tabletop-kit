@@ -28,8 +28,6 @@ const count = (key, label, n, max = Infinity, min = -Infinity) => `<span class="
 
 /** Is there anything to use? For the button next to HP and MP. */
 export const canUse = (c) => U.usable(U.atHand(c.build)).length > 0;
-/** The button on an item in the gear, or nothing. */
-export const useChip = (g) => { const use = U.useOf(g); return use ? `<button class="chip primary" data-act="swuUse" data-id="${g.uid}">${use.stone ? '🔮 Use its points' : '🧪 Use'}</button> ` : ''; };
 /** What the gear list says about a stone. */
 export const stoneNote = (g) => { const s = U.stones({ gear: [g] }).length && U.stoneOf(g); return s ? (s.left == null ? 'points not set' : `${s.left === s.full ? s.full : `${s.left} of ${s.full}`} points`) : ''; };
 
@@ -248,6 +246,5 @@ export const stoneChip = (c, id, mp) => (mp && U.stones(U.atHand(c.build)).lengt
 
 export const actions = {
   swuItems: () => openItems(),
-  swuUse: (el) => { const c = SW.pc(); const g = c.build.gear.find((x) => x.uid === el.dataset.id); if (g) openUse(c, g); },
   swuPlus: () => { const c = SW.pc(); P.lower(c.build); done(c); },
 };
