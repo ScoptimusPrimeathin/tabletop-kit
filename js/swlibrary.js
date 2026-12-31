@@ -23,7 +23,7 @@
 //       banish, noRefund = what a spell does to a banishment
 //     note  = { cls, title, text, src }
 //   Races, classes, feats, items, schools and Secrets are read from state.sw.builder,
-//   and work skills, townsfolk and traps from state.sw.extras (see swextras.js and swtraps.js).
+//   and work skills, townsfolk, traps and the world from state.sw.extras (see swextras.js, swtraps.js, swworld.js).
 // =============================================================
 
 import { state, save } from './state.js';
@@ -32,6 +32,7 @@ import * as F from './swforms.js';
 import * as S from './swschools.js';
 import * as AR from './swarcane.js';
 import * as Y from './swfairy.js';
+import * as W from './swworld.js';
 import { shown, on, bookOf } from './swbooks.js';
 
 export const library = () => state.sw.library || null;
@@ -39,7 +40,7 @@ export const library = () => state.sw.library || null;
 /** The sections of the library, in menu order. */
 export const SECTIONS = [
   ['classes', 'Classes'], ['races', 'Races'], ['spells', 'Spells'], ['arcane', 'Arcane Magic'], ['techniques', 'Techniques'], ['songs', 'Songs'],
-  ['evocations', 'Evocations'], ['stunts', 'Stunts'], ['infusions', 'Infusions'], ['aspects', 'Aspects'], ['tactics', 'Stratagems'], ['weavings', 'Essence Weaving'], ['daemons', 'Daemons'], ['uniques', 'Unique skills'], ['mounts', 'Mounts'], ['feats', 'Combat feats'], ['schools', 'Schools'], ['secrets', 'Secrets'], ['items', 'Items'], ['abyss', 'Abyss gear'], ['traps', 'Traps'], ['work', 'Work skills'], ['people', 'Townsfolk'],
+  ['evocations', 'Evocations'], ['stunts', 'Stunts'], ['infusions', 'Infusions'], ['aspects', 'Aspects'], ['tactics', 'Stratagems'], ['weavings', 'Essence Weaving'], ['daemons', 'Daemons'], ['uniques', 'Unique skills'], ['mounts', 'Mounts'], ['feats', 'Combat feats'], ['schools', 'Schools'], ['secrets', 'Secrets'], ['items', 'Items'], ['abyss', 'Abyss gear'], ['gods', 'Gods'], ['lore', 'History and peoples'], ['places', 'Regions and places'], ['figures', 'Famous people'], ['traps', 'Traps'], ['work', 'Work skills'], ['people', 'Townsfolk'],
 ];
 /** The same sections in groups, for the buttons at the top. */
 export const GROUPS = [
@@ -47,7 +48,7 @@ export const GROUPS = [
   ['magic', 'Magic', ['spells', 'arcane', 'weavings', 'daemons']],
   ['skills', 'Skills', ['techniques', 'songs', 'evocations', 'stunts', 'infusions', 'aspects', 'tactics']],
   ['gear', 'Gear', ['items', 'abyss', 'mounts']],
-  ['world', 'World', ['traps', 'work', 'people']],
+  ['world', 'World', ['gods', 'lore', 'places', 'figures', 'traps', 'work', 'people']],
 ];
 const KINDS = { spells: ['spell'], arcane: ['arcane'], techniques: ['technique'], songs: ['spellsong', 'finale'], evocations: ['evocation'], stunts: ['stunt'], infusions: ['infusion'], aspects: ['aspect'], tactics: ['stratagem', 'maneuver'], weavings: ['weaving'], daemons: ['daemon'], uniques: ['unique'], mounts: ['mount'] };
 export const KIND_NAMES = { spell: 'Spell', arcane: 'Arcane Magic', technique: 'Technique', spellsong: 'Spellsong', finale: 'Finale', evocation: 'Evocation', stunt: 'Stunt', infusion: 'Infusion', aspect: 'Aspect', stratagem: 'Stratagem', maneuver: 'Maneuver', weaving: 'Essence Weaving', daemon: 'Daemon', unique: 'Unique skill', mount: 'Mount' };
@@ -71,8 +72,8 @@ export function importLibrary(lib) {
 /** One searchable row per thing: { id, sec, name, cls, group, lvl, sum, src, of }. All of them: see listed() for what this campaign offers. */
 let cache = null;
 export function rows() {
-  const lib = library(); const book = B.book(); const work = state.sw.extras?.work; const people = state.sw.extras?.people; const traps = state.sw.extras?.traps; const arcane = AR.spells();
-  if (cache && cache.lib === lib && cache.book === book && cache.work === work && cache.people === people && cache.traps === traps && cache.arcane === arcane) return cache.rows;
+  const lib = library(); const book = B.book(); const work = state.sw.extras?.work; const people = state.sw.extras?.people; const traps = state.sw.extras?.traps; const arcane = AR.spells(); const world = W.list();
+  if (cache && cache.lib === lib && cache.book === book && cache.work === work && cache.people === people && cache.traps === traps && cache.arcane === arcane && cache.world === world) return cache.rows;
   const out = [];
   for (const [sec, kinds] of Object.entries(KINDS)) {
     for (const e of [...(lib?.entries || []), ...arcane]) if (kinds.includes(e.kind)) out.push({ ...pick(e), id: e.id, sec, of: e });
@@ -96,8 +97,9 @@ export function rows() {
   for (const w of work?.skills || []) out.push({ id: `work-${w.name}`, sec: 'work', name: w.name, group: w.more?.cat, sum: w.job === w.name ? '' : w.job, src: w.src, text: [w.text, ...(w.more?.checks || []).map((k) => k.name)].join('\n'), of: w });
   for (const p of people || []) out.push({ id: `person-${p.id}`, sec: 'people', name: p.name, group: p.race, sum: `${p.role}, "${p.nick}"`, src: p.src, text: [...p.look, ...p.work.map(([n]) => n), ...p.text].join('\n'), of: p });
   for (const t of traps?.list || []) out.push({ id: `trap-${t.id}`, sec: 'traps', name: t.name, group: t.place, sum: t.sum, src: t.src, text: [t.effect, t.deal].join('\n'), of: t });
+  for (const e of world) out.push({ id: e.id, sec: e.sec, name: e.name, group: e.group, sum: e.epithet || e.sum, src: e.src, text: [e.epithet && e.sum, ...e.parts.map((p) => p.text.replace(/^(## |> )/gm, ''))].filter(Boolean).join('\n'), of: e });
   for (const r of out) r.find = fold([r.name, r.cls, r.group, r.sum, r.text, r.of.type].filter(Boolean).join(' '));
-  cache = { lib, book, work, people, traps, arcane, rows: out };
+  cache = { lib, book, work, people, traps, arcane, world, rows: out };
   return out;
 }
 const pick = ({ name, cls, group, lvl, sum, src, text }) => ({ name, cls, group, lvl, sum, src, text });
@@ -161,7 +163,7 @@ export const groups = (sec, cls = '') => groupsOf(listed(), sec, cls);
 export const classesIn = (sec) => [...new Set(listed().filter((r) => r.sec === sec && r.cls).map((r) => r.cls))];
 
 /** The sections this campaign has something for. */
-export const sections = () => { const has = new Set(listed().map((r) => r.sec)); return SECTIONS.filter(([id]) => !['arcane', 'mounts', 'work', 'people', 'traps', 'infusions', 'aspects', 'tactics', 'weavings', 'daemons', 'uniques', 'schools', 'secrets', 'abyss'].includes(id) || has.has(id)); };
+export const sections = () => { const has = new Set(listed().map((r) => r.sec)); return SECTIONS.filter(([id]) => !['arcane', 'mounts', 'work', 'people', 'traps', 'infusions', 'aspects', 'tactics', 'weavings', 'daemons', 'uniques', 'schools', 'secrets', 'abyss', ...W.SECS].includes(id) || has.has(id)); };
 
 /** Everything for a class, by section: [[sec, rows], …]. */
 export const learnedBy = (cls) => Object.keys(KINDS).map((sec) => [sec, search({ sec, cls })]).filter(([, r]) => r.length);

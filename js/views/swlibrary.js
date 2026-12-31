@@ -15,6 +15,8 @@ import { doCheck, rollDmg, rollTable, rollGain } from './swrolls.js';
 import { itemBody, priceOf, itemLine } from './swbuilder.js';
 import { personBody, bookText } from './swextras.js';
 import { extras } from '../swextras.js';
+import { worldBody } from './swworld.js';
+import * as W from '../swworld.js';
 import { kindText, speciesText, speechNote } from './swforms.js';
 import { castHere } from './swmade.js';
 import { data as barbarous } from '../swforms.js';
@@ -109,8 +111,14 @@ function classPage(name) {
   ${L.notesFor(name).map((n) => `<section class="card"><details class="ref"><summary><b>${esc(n.title)}</b></summary><p class="small">${para(n.text)}</p><p class="muted small">${esc(n.src)}</p></details></section>`).join('')}
   ${feats.auto.length ? `<section class="card"><h3>Feats learned automatically</h3>${feats.auto.map((f) => featRow(f, `Level ${f.auto.level}`)).join('')}</section>` : ''}
   ${feats.only.length ? `<section class="card"><h3>Combat feats for this class</h3>${feats.only.map((f) => featRow(f)).join('')}</section>` : ''}
+  ${inWorld('cls', name)}
   <section class="card"><details class="ref"><summary><b>XP for each level</b></summary>
     <table class="swl-table"><tr><th>Level</th><th>XP</th><th>In total</th></tr>${xp.map((x) => `<tr><td>${x.level}</td><td>${N(x.cost)}</td><td>${N(x.total)}</td></tr>`).join('')}</table></details></section>`;
+}
+/** What the books tell about this race or class, as rows to open. */
+function inWorld(key, name) {
+  const ids = new Set(W.about(key, name).map((e) => e.id));
+  return ids.size ? `<section class="card"><h3>In the world</h3>${L.rows().filter((r) => ids.has(r.id)).map((r) => row(r)).join('')}</section>` : '';
 }
 const featRow = (f, tag) => row(L.rows().find((r) => r.id === `feat-${f.id}`), tag);
 
@@ -140,6 +148,7 @@ function racePage(id) {
   <section class="card"><h3>Abilities</h3>${r.abilities.map((a) => `<p class="small"><b>${esc(a.name)}</b><br>${para(a.text)}</p>`).join('')}
     ${(r.enhanced || []).map((a) => `<p class="small"><b>From level ${a.level}: ${esc(a.name)}</b><br>${para(a.text)}</p>`).join('')}${kindText(r)}</section>
   ${B.speciesList(r).length ? `<section class="card"><h3>Rare species</h3>${B.speciesList(r).map((n) => `<details class="ref"><summary><b>${esc(n)}</b></summary>${speciesText(r, n)}</details>`).join('')}</section>` : ''}
+  ${inWorld('race', r.name)}
   <section class="card"><h3>Backgrounds</h3><table class="swl-table"><tr><th>Name</th><th>Classes</th><th>Base</th><th>XP</th></tr>
     ${r.backgrounds.filter(shown).map((b) => `<tr><td>${esc(b.name)}${b.species ? ' <span class="muted small">rare species</span>' : ''}</td><td>${esc(b.missing ? `${b.missing} (book not added)` : (B.bgOptions(b).length ? B.bgOptions(b).map((i) => b.classes[i]) : b.classes).map((x) => x.join(' + ') || 'none').join(' or '))}</td><td>${esc(b.base.join(' / '))}</td><td>${N(b.xp)}</td></tr>`).join('')}</table>
     <p class="muted small">Base is Skill, Body and Mind.</p></section>`;
@@ -170,7 +179,7 @@ function list(s, q) {
     ...B.raceList().filter((r) => L.fold(r.name).includes(words)).map((r) => card('race', r.id, r.name, 'Race'))];
   const select = (key, label, options, all, first = '') => `<label>${label}<select data-draft="${key}" data-rerender><option value="">${all}</option>${first}${options.map((o) => `<option ${ui.drafts[key] === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
   const level = (key, label) => `<label>${label}<input type="number" inputmode="numeric" min="1" max="15" data-draft="${key}" data-rerender value="${esc(ui.drafts[key] || '')}"></label>`;
-  const filters = [cls.length > 1 && select('libCls', sec === 'uniques' ? 'Race' : 'Class', cls, 'All'), groups.length > 1 && select('libGroup', { spells: 'God or element', arcane: 'Rank', items: 'Category', mounts: 'Type', people: 'Race', work: 'Where', traps: 'Where', infusions: 'Who can learn it', tactics: 'Type', schools: 'Where', abyss: 'Type', secrets: 'School' }[sec] || 'Kind', groups, 'All', (god || tamer) && `<option value="${L.MINE}" ${f.god || f.can ? 'selected' : ''}>What ${esc(SW.pc().name)} can ${tamer ? 'cast today' : 'use'}</option>`),
+  const filters = [cls.length > 1 && select('libCls', sec === 'uniques' ? 'Race' : 'Class', cls, 'All'), groups.length > 1 && select('libGroup', { spells: 'God or element', arcane: 'Rank', items: 'Category', mounts: 'Type', people: 'Race', work: 'Where', traps: 'Where', infusions: 'Who can learn it', tactics: 'Type', schools: 'Where', abyss: 'Type', secrets: 'School', gods: 'Sword', lore: 'Topic', places: 'Region', figures: 'Region' }[sec] || 'Kind', groups, 'All', (god || tamer) && `<option value="${L.MINE}" ${f.god || f.can ? 'selected' : ''}>What ${esc(SW.pc().name)} can ${tamer ? 'cast today' : 'use'}</option>`),
     leveled && level('libMin', 'Level from'), leveled && level('libMax', 'Level to')].filter(Boolean);
   return `${filters.length ? `<section class="card"><div class="sw-fields">${filters.join('')}</div>${DRAFTS.some((k) => ui.drafts[k]) ? '<button class="chip" data-act="libClear">Clear</button>' : ''}</section>` : ''}
   ${sec === 'spells' && speechNote(SW.pc()) ? `<section class="card">${speechNote(SW.pc())}</section>` : ''}
@@ -206,6 +215,7 @@ function body(r) {
   if (r.sec === 'work') return workBody(r.of);
   if (r.sec === 'people') return personBody(r.of);
   if (r.sec === 'traps') return trapBody(r.of);
+  if (W.SECS.includes(r.sec)) return worldBody(r.of);
   return entryBody(r.of);
 }
 

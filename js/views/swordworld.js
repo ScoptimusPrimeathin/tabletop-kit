@@ -45,7 +45,9 @@ import * as alongView from './swalong.js';
 import { actions as useActions } from './swuse.js';
 import { fairyCard, actions as fairyActions } from './swfairy.js';
 import { madeCard, actions as madeActions } from './swmade.js';
+import { openPlace } from './places.js';
 import * as arenaView from './swarena.js';
+import * as worldView from './swworld.js';
 
 export const title = 'Sword World';
 export const visible = () => gameOn('swordworld');
@@ -177,6 +179,7 @@ export const actions = {
   ...fairyActions,
   ...madeActions,
   ...arenaView.actions,
+  ...worldView.actions,
   ...dataActions,
   ...checksView.actions, ...gmView.actions,
   swTab: (el) => { ui.swTab = el.dataset.id; ui.monId = ui.monFrom = null; ui.swbEdit = false; document.getElementById('main').scrollTop = 0; emit(); },
@@ -279,5 +282,9 @@ function openCheck(k) {
 
 /** The Characters tab (v0.8.72) and the Fight tab (v0.8.62). homeOf() says which screen is where. */
 gearView.wire(actions);
+worldView.wire({
+  go: (sec, filters) => { actions.libSec({ dataset: { id: sec } }); Object.assign(ui.drafts, filters); document.getElementById('main').scrollTop = 0; emit(); },
+  openCard: (sec, id) => { if (sec === 'places') openPlace(id); else { ui.tab = 'npcs'; Object.assign(ui.drafts, { npcSub: 'people', npcOpen: id, npcTalk: false }); document.getElementById('main').scrollTop = 0; emit(); } },
+});
 export const charsTab = { title: 'Characters', visible, render: renderChars, actions, onChange };
 export const fightTab = { title: 'Fight', visible, render: fightView.render, actions, onChange };

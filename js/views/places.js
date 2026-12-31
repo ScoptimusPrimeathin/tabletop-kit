@@ -18,6 +18,7 @@ import { openPerson } from './looks.js';
 import { openMaker, table } from './people.js';
 import { makePerson } from './npcs.js';
 import { meetPerson } from './swextras.js';
+import { godChip, sourceChip, peekActions } from './swworld.js';
 import { PLACE_KIT, details, hasDetails, insideKind, ideas, bossOf, isBoss } from '../placemaker.js';
 import { esc, richText, fold, toast, sheet, closeSheet, askConfirm } from '../ui.js';
 
@@ -125,7 +126,8 @@ function renderCard(p) {
 /** What the generator made: the main lines, the rest folded, the secret last. */
 function renderDetails(p) {
   const { rows, parts, secret } = details(p), key = `place:${p.id}`;
-  return `${rows.length ? table(rows) : ''}
+  const books = sourceChip(p) + godChip(p.about?.god);
+  return `${rows.length ? table(rows) : ''}${books ? `<div class="chip-row">${books}</div>` : ''}
     ${parts.map(([name, list]) => fold(`${key}:${name}`, `${esc(name)} <span class="muted small">${list.length}</span>`, table(list), 'about-fold')).join('')}
     ${secret ? fold(`${key}:secret`, 'Secret <span class="muted small">tap to see it</span>', `<p>${esc(secret)}</p>`, 'about-fold') : ''}
     <button class="wide" data-act="placeDetails">${hasDetails(p) ? '✎ Edit or reroll details' : '🎲 Add details'}</button>`;
@@ -268,6 +270,7 @@ export function onChange(el) {
 }
 
 export const actions = {
+  ...peekActions,
   openAt: recallActions.openAt,
   historyAll: recallActions.historyAll,
   openPerson: (el) => openPerson(el.dataset.key),
