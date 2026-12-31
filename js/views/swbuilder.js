@@ -1,7 +1,7 @@
 // =============================================================
 // views/swbuilder.js — Sword World character builder and sheet
 // -------------------------------------------------------------
-// The "Characters" part of the Sword World tab. Seven steps you can
+// The Sheet part of the Characters tab. Seven steps you can
 // visit in any order, then a finished sheet. Every tap is saved at
 // once. All the sums live in ../swbuilder.js.
 //
@@ -15,8 +15,7 @@ import { esc, toast, sheet, closeSheet, askConfirm, askText } from '../ui.js';
 import * as SW from '../swordworld.js';
 import * as B from '../swbuilder.js';
 import * as OB from '../obsidian.js';
-import { pcMenuChip } from './swpc.js';
-import { resultCard, doCheck, rollHit, rollDmg } from './swrolls.js';
+import { doCheck, rollHit, rollDmg } from './swrolls.js';
 import * as L from '../swlibrary.js';
 import { entryBody } from './swlibrary.js';
 import { vitals, progress, openPart } from './swplay.js';
@@ -72,11 +71,7 @@ function changed(c = SW.pc()) { B.touch(c); emit(); }
 // =============================================================
 export function render() {
   const c = SW.pc();
-  return `<section class="card"><div class="chip-row">
-      ${SW.party().map((x) => `<button class="chip ${x.id === c.id ? 'primary' : ''}" data-act="pickPc" data-id="${x.id}">${esc(x.name)}</button>`).join('')}
-      ${B.book() ? '<button class="chip ghost" data-act="swbNew">＋ New character</button>' : ''}
-      ${pcMenuChip(c)}
-    </div>${bagButton()}</section>
+  return `${bagButton()}
   ${!B.book() ? noBook() : !c.build ? noSheet(c) : c.build.done && !ui.swbEdit ? sheetPage(c) : c.build.done && ui.swbEdit === 'plan' ? planPage(c) : builder(c)}`;
 }
 
@@ -507,7 +502,6 @@ function sheetPage(c) {
   const feats = d.known.map((k) => ({ k, f: B.featById(k.id) }));
   const listed = d.magic.filter((m) => m.cls !== ARCANIST); // Arcane Magic has its own card
   return `
-  ${ui.results.swordworld ? resultCard(ui.results.swordworld) : ''}
   ${favCard(c)}
   ${vitals(c)}
   ${graceCard(c)}

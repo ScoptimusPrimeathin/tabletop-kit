@@ -2,7 +2,7 @@
 // app.js — starts the app and wires the screens together
 // -------------------------------------------------------------
 // Layout:
-//   phone  → one screen at a time, four groups in the bottom bar
+//   phone  → one screen at a time, five groups in the bottom bar
 //   (⚙ and 🔍 are in the top bar on both)
 //   iPad   → sidebar tabs, the screen in the middle, and the log
 //            on the right (wide screens only). The Play tab is the
@@ -40,6 +40,7 @@ import { closeSheet, esc, toast } from './ui.js';
 // Tabs and their icons. The log is 'Play' on screen.
 const TABS = [
   { id: 'log', icon: '📖', view: logView },
+  { id: 'chars', icon: '🧙', view: swView.charsTab }, // your characters, for a game with sheets in the app
   { id: 'jobs', icon: '📌', view: jobsView }, // when the campaign uses the job board
   { id: 'fight', icon: '🛡️', view: swView.fightTab }, // the fight screen of the campaign's game, when it has one
   { id: 'foes', icon: '👹', view: foesView }, // enemies without a game's rules, when switched on
@@ -58,14 +59,17 @@ const TABS = [
 /**
  * Groups (v0.8.28). A phone shows one button per group, and the tabs of a
  * group with more than one above the screen. The iPad's sidebar has room
- * for every tab, under the group's name.
+ * for every tab, under the group's name. Characters (v0.8.72) is its own
+ * button on a phone, and comes right after Play in the sidebar.
  */
 const GROUPS = [
   { name: 'Play', icon: '📖', tabs: ['log', 'jobs', 'fight', 'foes'] },
+  { name: 'Characters', icon: '🧙', tabs: ['chars'] },
   { name: 'People', icon: '👥', tabs: ['npcs', 'places'] },
   { name: 'Game', tabs: ['apothecaria', 'swordworld'] },
   { name: 'Tools', icon: '🧰', tabs: ['dice', 'cards', 'tables', 'mythic', 'track'] },
 ];
+const SIDEBAR = [{ name: 'Play', tabs: ['log', 'chars', 'jobs', 'fight', 'foes'] }, ...GROUPS.slice(2)];
 const lastIn = {}; // the tab you used last in each group
 const tabById = (id) => TABS.find((t) => t.id === id);
 /** Tabs for the current campaign (game tabs hide unless they apply). */
@@ -77,9 +81,8 @@ const wide = window.matchMedia('(min-width: 900px)');
 // Drawing
 // ---------------------------------------------------------------
 function render() {
-  // Sword World's fight has a tab of its own. ui.swTab says which of the two you are on.
-  if (ui.tab === 'swordworld' && ui.swTab === 'fight') ui.tab = 'fight';
-  else if (ui.tab === 'fight' && ui.swTab !== 'fight') ui.tab = 'swordworld';
+  // Sword World has three tabs: Characters, Fight and Sword World. ui.swTab says which screen you are on.
+  if (swView.HOMES.includes(ui.tab)) ui.tab = swView.homeOf(ui.swTab);
   // Switched off the game of this tab? Go to Play.
   if (!shownTabs().some((t) => t.id === ui.tab)) ui.tab = 'log';
   const tab = tabById(ui.tab);
@@ -139,7 +142,7 @@ function drawNav() {
   const button = (t, on, icon, label) => `<button class="${on ? 'on' : ''}" data-tab="${t.id}" ${on ? 'aria-current="page"' : ''}>
       <span class="ico">${icon}</span><span class="lbl">${label}</span></button>`;
   const shown = shownTabs();
-  const groups = GROUPS.map((g) => ({ ...g, tabs: g.tabs.map((id) => shown.find((t) => t.id === id)).filter(Boolean) })).filter((g) => g.tabs.length);
+  const groups = (wide.matches ? SIDEBAR : GROUPS).map((g) => ({ ...g, tabs: g.tabs.map((id) => shown.find((t) => t.id === id)).filter(Boolean) })).filter((g) => g.tabs.length);
   const now = groups.find((g) => g.tabs.some((t) => t.id === ui.tab));
   if (now) lastIn[now.name] = ui.tab;
   const full = (list) => list.map((t) => button(t, t.id === ui.tab, t.icon, t.view.title)).join('');
@@ -195,8 +198,7 @@ document.addEventListener('click', (e) => {
   const tabBtn = e.target.closest('[data-tab]');
   if (tabBtn) {
     ui.tab = tabBtn.dataset.tab;
-    if (ui.tab === 'fight') ui.swTab = 'fight';
-    else if (ui.tab === 'swordworld' && ui.swTab === 'fight') ui.swTab = 'rolls';
+    if (swView.HOMES.includes(ui.tab)) ui.swTab = swView.enter(ui.tab);
     closeSheet();
     document.getElementById('main').scrollTop = 0;
     emit();

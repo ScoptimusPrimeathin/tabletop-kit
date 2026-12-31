@@ -1,7 +1,7 @@
 // =============================================================
 // views/swplay.js — a built character in play
 // -------------------------------------------------------------
-// The HP and MP card (on the sheet and the Rolls screen), rest,
+// HP and MP on top of the Characters tab with their number pad, rest,
 // Death Checks, the end of a session and the list of what was
 // earned. Rules live in ../swplay.js.
 // =============================================================
@@ -34,54 +34,77 @@ const done = (c) => { B.touch(c); emit(); };
 const bar = (n, max) => `<span class="swp-bar"><span style="width:${Math.max(0, Math.min(100, max ? 100 * n / max : 0))}%"></span></span>`;
 
 // ---------- HP and MP ----------
+const btn = (act, label, cls = '') => `<button class="chip ${cls}" data-act="${act}">${label}</button>`;
+
+/** What stays on top of the Characters tab: HP, MP, Evasion and Defense of the body or the section you picked (v0.8.72). */
+export function pinned(c) {
+  const d = B.derive(c.build);
+  const at = partOf(d);
+  const v = at || P.vitals(c.build, d);
+  const pool = (id, label, n, max) => `<button class="sw-pool" data-act="swpPad" data-id="${id}" aria-label="${label} ${n} of ${max}: change"><span><span class="muted small">${label}</span> <b class="${id === 'hp' && n <= 0 ? 'warn' : ''}">${n}</b> <span class="muted small">/ ${max}</span></span>${bar(n, max)}</button>`;
+  const stat = (id, label, n) => `<${at ? 'span' : `button data-act="swbStat" data-id="${id}"`} class="sw-stat"><span class="muted small">${label}</span><b>${n ?? '—'}</b></${at ? 'span' : 'button'}>`;
+  const state = v.dead ? 'Dead' : at?.off ? 'Disabled' : v.out ? 'Unconscious' : '';
+  const ways = v.dead ? btn('swpRevive', 'Bring back') + btn('swpAlive', "They didn't die") : at?.off ? btn('swpWake', 'Restore it') : (v.hp <= 0 ? btn('swpDeath', '🎲 Death Check', 'primary') : '') + btn('swpWake', 'Wake up');
+  return `${at ? `<div class="small muted">${esc(at.name)}</div>` : ''}<div class="sw-nums">${pool('hp', 'HP', v.hp, v.maxHp)}${v.mp == null ? '' : pool('mp', 'MP', v.mp, v.maxMp)}
+    ${stat('eva', 'Evasion', at ? at.eva : d.stats.eva.value)}${stat('def', 'Defense', at ? at.def : d.stats.def.value)}</div>
+    ${state ? `<div class="sw-state"><b class="warn">${state}</b>${ways}</div>` : ''}`;
+}
+
+/** The rest of a day in play. HP and MP themselves are pinned above. */
 export function vitals(c) {
   const b = c.build;
   const d = B.derive(b);
   const v = P.vitals(b, d);
-  const race = B.raceOf(b);
   const at = partOf(d);
   const tabs = d.sections.length ? `<div class="chip-row">${[{ name: '', hp: v.hp, maxHp: v.maxHp }, ...d.sections].map((s) => `<button class="chip ${s.name === (at?.name || '') ? 'primary' : ''}" data-act="swpPart" data-id="${esc(s.name)}">${esc(s.name || F.formOf(b).main.name)} ${s.hp}/${s.maxHp}</button>`).join('')}</div>` : '';
-  if (at) return partVitals(at, tabs);
-  const state = v.dead ? 'Dead' : v.out ? 'Unconscious' : '';
-  const btn = (act, label, cls = '') => `<button class="chip ${cls}" data-act="${act}">${label}</button>`;
-  return `<section class="card swp-vitals">${tabs}
-    <div class="swp-line"><b>HP</b><span class="swp-num ${v.hp <= 0 ? 'warn' : ''}">${v.hp} / ${v.maxHp}</span>${bar(v.hp, v.maxHp)}</div>
-    ${v.mp == null ? '' : `<div class="swp-line"><b>MP</b><span class="swp-num">${v.mp} / ${v.maxMp}</span>${bar(v.mp, v.maxMp)}</div>`}
-    ${state ? `<p class="warn"><b>${state}</b></p>` : ''}
-    ${fatigueLine(c)}
-    ${v.dead ? `<div class="chip-row">${btn('swpRevive', 'Bring back')}${btn('swpAlive', "They didn't die")}</div>` : `
-    ${v.out ? `<div class="chip-row">${v.hp <= 0 ? btn('swpDeath', '🎲 Death Check', 'primary') : ''}${btn('swpWake', 'Wake up')}</div>
-      <p class="muted small">${v.hp <= 0 ? 'Roll on falling to 0 or below, each time HP drops further, and every 10 minutes. After an hour you wake with 1 HP.' : 'Healing alone does not wake someone. Use a spell, a potion or First Aid, then tap Wake up.'}</p>` : ''}
-    <div class="row"><input type="number" inputmode="numeric" min="0" data-draft="swpAmt" value="${esc(ui.drafts.swpAmt ?? '')}" placeholder="Amount" aria-label="Amount"></div>
-    <div class="chip-row">${btn('swpHit', 'Physical hit')}${btn('swpHitM', 'Magic hit')}${btn('swpHeal', 'Heal')}
-      ${v.mp == null ? '' : btn('swpSpend', 'Spend MP') + btn('swpGain', 'Regain MP')}
-      ${race?.convert ? btn('swpConvert', `${esc(race.convert)}`) : ''}${canUse(c) ? btn('swuItems', '🧪 Use an item') : ''}${btn('swpRest', '😴 Rest')}</div>
+  const help = at ? (at.off ? 'Only effects that revive someone or restore body parts bring this section back.' : at.out ? "If its Death Check fails, the section is disabled. You don't die from it." : '')
+    : v.out && !v.dead ? (v.hp <= 0 ? 'Roll on falling to 0 or below, each time HP drops further, and every 10 minutes. After an hour you wake with 1 HP.' : 'Healing alone does not wake someone. Use a spell, a potion or First Aid, then tap Wake up.') : '';
+  if (v.dead && !tabs && !fatigueLine(c)) return '';
+  return `<section class="card swp-vitals"><h3>Today</h3>${tabs}
+    ${help ? `<p class="muted small">${help}</p>` : ''}
+    ${at ? '' : `${fatigueLine(c)}
+    ${v.dead ? '' : `<div class="chip-row">${canUse(c) ? btn('swuItems', '🧪 Use an item') : ''}${btn('swpRest', '😴 Rest')}</div>
     ${b.now?.plus ? `<div class="row spread"><span class="small">Maximum HP +${b.now.plus} for 1 minute</span>${btn('swuPlus', 'It ended')}</div>` : ''}
-    ${fateLine(c)}
-    <p class="muted small">A physical hit subtracts Defense (${d.stats.def.value}) for you.</p>`}
+    ${fateLine(c)}`}`}
   </section>`;
 }
 
-/** The section picked above the bars, or null for the Main Section. */
+/** The section picked above, or null for the Main Section. */
 const partOf = (d) => d.sections.find((s) => s.name === ui.swpPart) || null;
 const picked = () => partOf(B.derive(SW.pc().build));
 
-/** The same card for another section of the body (Barbarous Rage p. 55). */
-function partVitals(s, tabs) {
-  const btn = (act, label, cls = '') => `<button class="chip ${cls}" data-act="${act}">${label}</button>`;
-  return `<section class="card swp-vitals">${tabs}
-    <div class="swp-line"><b>HP</b><span class="swp-num ${s.hp <= 0 ? 'warn' : ''}">${s.hp} / ${s.maxHp}</span>${bar(s.hp, s.maxHp)}</div>
-    <div class="swp-line"><b>MP</b><span class="swp-num">${s.mp} / ${s.maxMp}</span>${bar(s.mp, s.maxMp)}</div>
-    ${s.off ? `<p class="warn"><b>Disabled</b></p><p class="muted small">Only effects that revive someone or restore body parts bring this section back.</p><div class="chip-row">${btn('swpWake', 'Restore it')}</div>` : `
-    ${s.out ? `<p class="warn"><b>Unconscious</b></p><div class="chip-row">${s.hp <= 0 ? btn('swpDeath', '🎲 Death Check', 'primary') : ''}${btn('swpWake', 'Wake up')}</div>
-      <p class="muted small">If its Death Check fails, the section is disabled. You don't die from it.</p>` : ''}
-    <div class="row"><input type="number" inputmode="numeric" min="0" data-draft="swpAmt" value="${esc(ui.drafts.swpAmt ?? '')}" placeholder="Amount" aria-label="Amount"></div>
-    <div class="chip-row">${btn('swpHit', 'Physical hit')}${btn('swpHitM', 'Magic hit')}${btn('swpHeal', 'Heal')}${btn('swpSpend', 'Spend MP')}${btn('swpGain', 'Regain MP')}</div>
-    <p class="muted small">A physical hit subtracts this section's Defense (${s.def}) for you.</p>`}
-  </section>`;
+/** The number pad behind HP and MP. A real keyboard works too. */
+function openPad(kind) {
+  const c = SW.pc();
+  const d = B.derive(c.build);
+  const at = partOf(d);
+  const v = at || P.vitals(c.build, d);
+  if (v.dead || at?.off) { toast(v.dead ? `${c.name} is dead. Bring them back first.` : `The ${at.name} is disabled. Restore it first.`); return; }
+  const hp = kind === 'hp';
+  const convert = hp && !at && B.raceOf(c.build)?.convert;
+  const acts = hp ? [['swpHit', 'Physical hit'], ['swpHitM', 'Magic hit'], ['swpHeal', 'Heal']] : [['swpSpend', 'Spend'], ['swpGain', 'Regain']];
+  const el = sheet(`${c.name}${at ? `, ${at.name}` : ''}: ${hp ? `HP ${v.hp} / ${v.maxHp}` : `MP ${v.mp} / ${v.maxMp}`}`, `
+    <input class="pad-n" type="text" inputmode="none" maxlength="4" autocomplete="off" aria-label="Amount" placeholder="0">
+    <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-n="${n}">${n}</button>`).join('')}<button data-n="c" aria-label="Clear">C</button><button data-n="0">0</button><button data-n="b" aria-label="Delete the last digit">⌫</button></div>
+    <div class="row pad-acts">${acts.map(([act, label]) => `<button class="primary grow" data-pad="${act}">${label}</button>`).join('')}</div>
+    ${convert ? `<button class="wide" data-pad="swpConvert">${esc(convert)}</button>` : ''}
+    ${hp ? `<p class="muted small">A physical hit subtracts ${at ? "this section's " : ''}Defense (${at ? at.def : d.stats.def.value}) for you.</p>` : ''}`);
+  const box = el.querySelector('.pad-n');
+  box.focus();
+  box.addEventListener('input', () => { box.value = box.value.replace(/\D/g, ''); });
+  el.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-n], [data-pad]');
+    if (!t) return;
+    const { n, pad } = t.dataset;
+    if (n) { box.value = n === 'c' ? '' : n === 'b' ? box.value.slice(0, -1) : (box.value + n).slice(0, 4); return; }
+    if (!(num(box.value) > 0)) { toast('Type an amount first'); return; }
+    ui.drafts.swpAmt = box.value;
+    closeSheet();
+    actions[pad]();
+  });
 }
 
-/** Read the amount box, or complain. */
+/** The amount from the number pad. */
 function amount() {
   const n = num(ui.drafts.swpAmt, NaN);
   if (!(n > 0)) { toast('Type an amount first'); return 0; }
@@ -265,6 +288,7 @@ export function openPart(g) {
 
 // ---------- taps ----------
 export const actions = {
+  swpPad: (el) => openPad(el.dataset.id),
   swpHit: () => hit(true),
   swpHitM: () => hit(false),
   swpPart: (el) => { ui.swpPart = el.dataset.id; emit(); },

@@ -11,7 +11,7 @@ import * as SW from '../swordworld.js';
 import * as B from '../swbuilder.js';
 import * as P from '../swplay.js';
 import * as L from '../swlibrary.js';
-import { resultCard, doCheck, rollDmg, rollTable, rollGain } from './swrolls.js';
+import { doCheck, rollDmg, rollTable, rollGain } from './swrolls.js';
 import { itemBody, priceOf, itemLine } from './swbuilder.js';
 import { personBody, bookText } from './swextras.js';
 import { extras } from '../swextras.js';
@@ -54,8 +54,7 @@ export function render() {
   if (!L.sections().some(([id]) => id === s.sec)) s.sec = 'classes'; // its book was switched off
   const q = ui.drafts.libQ || '';
   const isList = q || !['classes', 'races'].includes(s.sec);
-  return `${ui.results.swordworld && isList ? resultCard(ui.results.swordworld) : ''}
-  <section class="card">
+  return `<section class="card">
     <input type="search" placeholder="Search everything" aria-label="Search the library" data-draft="libQ" data-live value="${esc(q)}">
     ${sectionButtons(s.sec)}
     ${L.library() ? '' : '<p class="warn small">Import your private Sword World file again to add spells, techniques, songs, evocations and stunts.</p><button class="wide" data-act="importData">Import file</button>'}
@@ -102,7 +101,7 @@ function classPage(name) {
     c.learn && ['Learns', `${c.learn.perLevel} ${c.learn.what.toLowerCase()} per level`],
     B.raceList().some((r) => r.restricted?.includes(name)) && ['Not for', B.raceList().filter((r) => r.restricted?.includes(name)).map((r) => r.name).join(', ')],
   ].filter(Boolean);
-  return `${ui.results.swordworld ? resultCard(ui.results.swordworld) : ''}<section class="card">${backBar(name)}
+  return `<section class="card">${backBar(name)}
     <p>${para(c.text)}</p>${factList(facts)}<p class="muted small">${esc(c.src)}</p></section>
   ${L.learnedBy(name).map(([sec, rows]) => `<section class="card"><h3>${secName(sec)} (${rows.length})</h3>${byLevel(rows)}</section>`).join('')}
   ${name === 'Heritor' ? sectionTable() : name === ARCANIST ? arcaneTables() : ''}
