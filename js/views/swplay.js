@@ -24,6 +24,7 @@ import { openFairies } from './swfairy.js';
 import { due } from '../swfairy.js';
 import * as Fate from '../swfate.js';
 import { canUse } from './swuse.js';
+import { lossNote } from './swdisgrace.js';
 import * as Along from '../swalong.js';
 import { restTicks, mateTicks, ticked, payMates } from './swalong.js';
 
@@ -281,7 +282,7 @@ export function openPart(g) {
   const el = sheet(item.name, `${many ? field('qty', `How many of ${g.qty}`, 1) : ''}
     <button class="wide" data-how="used">Used up or lost <span class="muted small">(no money back)</span></button>
     <button class="wide" data-how="sold" ${A.stuck(c.build, g) && !c.build.free ? 'disabled' : ''}>${item.sell ? 'Sell' : A.saleFactor(g) < 1 ? 'Sell for a quarter' : 'Sell for half'} <span class="muted small">(${G(Math.floor(worth / 2))}${many ? ' each' : ''})</span></button>
-    ${A.stuck(c.build, g) ? '<p class="warn small">It brought Abyss Corruption, so it can\'t be sold until all of that is removed.</p>' : ''}
+    ${A.stuck(c.build, g) ? '<p class="warn small">It brought Abyss Corruption, so it can\'t be sold until all of that is removed.</p>' : ''}${lossNote(c.build, g)}
     <button class="wide" data-how="undo" ${g.found ? 'hidden' : ''}>Undo the purchase <span class="muted small">(${G(price)}${many ? ' each' : ''} back)</span></button>`);
   el.addEventListener('click', (e) => {
     const how = e.target.closest('[data-how]')?.dataset.how;

@@ -23,6 +23,7 @@ import { gemNote, gemChip } from './swfairy.js';
 import { swordCard } from './swforms.js';
 import { lootCard } from './swloot.js';
 import { star } from './swfavs.js';
+import { lossNote } from './swdisgrace.js';
 import { esc, sheet, closeSheet } from '../ui.js';
 
 const G = (n) => `${Number(n).toLocaleString('en-US')}G`;
@@ -108,7 +109,7 @@ function itemInfo(c, s, row, { place, g }) {
   const back = btn('gearAsk', '‹ Back', 'data-id=""');
   const use = U.useOf(g);
   const acts = !why && s.ask === 'give' ? `${many}<div class="jr-acts">${to.map((p) => btn('gearGive', `To ${esc(p === 'bag' ? 'the bag' : I.placeName(p))}`, `data-id="${esc(p)}"`)).join('')}${back}</div>`
-    : !why && s.ask === 'sell' ? `${many}<div class="jr-acts">${btn('gearSell', `Sell for ${G(I.price(g) * n)}${place === 'bag' ? ', into the purse' : ''}`)}${btn('gearGone', 'Used up or lost')}${place !== 'bag' && !g.found ? btn('gearUnbuy', `Undo the purchase (${G(B.unitPrice(g) * n)} back)`) : ''}${back}</div>`
+    : !why && s.ask === 'sell' ? `${many}<div class="jr-acts">${btn('gearSell', `Sell for ${G(I.price(g) * n)}${place === 'bag' ? ', into the purse' : ''}`)}${btn('gearGone', 'Used up or lost')}${place !== 'bag' && !g.found ? btn('gearUnbuy', `Undo the purchase (${G(B.unitPrice(g) * n)} back)`) : ''}${back}</div>${lossNote(place === 'bag' ? pcBy(g.owner)?.build : pcBy(place).build, g, n)}`
       : `<div class="jr-acts">${use ? btn('gearUse', use.stone ? 'Use its points' : 'Use') : ''}
         ${g.eq ? (g.sword ? '' : btn('gearOff', 'Take off')) : wearable(c, g).length ? btn('gearTry', 'Equip') : ''}
         ${why ? '' : `${to.length ? btn('gearAsk', 'Give', 'data-id="give"') : ''}${btn('gearAsk', 'Sell', 'data-id="sell"')}`}${btn('gearMore', 'Details')}</div>

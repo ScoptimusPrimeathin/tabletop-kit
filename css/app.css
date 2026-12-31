@@ -918,6 +918,7 @@ body:has(.roll-bar) #toast { bottom: calc(150px + env(safe-area-inset-bottom)); 
 .win .mark { color: var(--gold); font-size: 0.84rem; font-weight: 600; }
 .win .up { color: #93f0b2; }
 .win .down { color: #ffb5ad; }
+.win .warn { color: #ffd479; }
 .win button { background: none; color: var(--wt); border: 1px solid var(--wl); border-radius: 7px; min-height: 44px; padding: 4px 10px; line-height: 1.2; }
 .win button[aria-pressed] { border-color: transparent; }
 .win button[aria-pressed="true"] { background: #ffffff24; border-color: var(--gold); }

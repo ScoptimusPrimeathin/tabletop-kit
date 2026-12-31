@@ -28,6 +28,7 @@ import * as P from './swplay.js';
 import { stuck } from './swabyss.js';
 import { fees, reps } from './swupgrade.js';
 import * as A from './swalong.js';
+import * as D from './swdisgrace.js';
 
 const KEEP = 60; // lines of purse history
 
@@ -120,7 +121,8 @@ export function move(from, to, id, n = Infinity) {
   if (g.id === B.GEM && B.gemGrade(g)) it.grade = B.gemGrade(g); // its price may stay behind
   if (from !== 'bag') settle(a, g, k, 1);
   if (k === have) a.gear = a.gear.filter((x) => x !== g); else { g.qty = have - k; it.uid = uid(); }
-  delete it.eq;
+  delete it.eq; delete it.owner;
+  if (to === 'bag' && B.unitRep(g)) it.owner = from; // whose Disgrace it is when it is lost
   z.gear.push(it);
   if (to !== 'bag') settle(z, it, k, -1);
   const now = B.restack(z, it);
@@ -160,9 +162,11 @@ export function takeOut(itemId, n) {
 export function lose(id) { if (!find('bag', id)) return; open().gear = bag().gear.filter((g) => g.uid !== id); save('swPlay'); }
 
 /** Used up, lost or thrown away. */
-export function remove(place, id, n = 1) {
+export function remove(place, id, n = 1, sold = false) {
   const g = find(place, id); if (!g) return;
   if (place !== 'bag') { P.part(pcOf(place).build, g, n, 'used'); keep(place); return; }
+  const who = g.owner && pcOf(g.owner);
+  if (who?.build) { D.lost(who.build, g, Math.min(n, g.qty || 1), sold); B.touch(who); }
   if (n >= (g.qty || 1)) open().gear = bag().gear.filter((x) => x !== g); else g.qty -= n;
   save('swPlay');
 }
@@ -174,7 +178,7 @@ export function sell(place, id, n = 1) {
   const k = Math.min(n, g.qty || 1); const got = price(g) * k;
   if (place !== 'bag') { P.part(pcOf(place).build, g, k, 'sold'); keep(place); return got; }
   note(`Sold ${B.itemOf(g).name}${k > 1 ? ` ×${k}` : ''}`, got);
-  remove('bag', id, k);
+  remove('bag', id, k, true);
   return got;
 }
 export const lootInBag = () => bag().gear.filter((g) => typeOf(B.itemOf(g)) === 'loot');
@@ -220,11 +224,14 @@ function note(what, g) {
 }
 /**
  * Buy something from the shop.
- *   o: { purse: the purse pays, bag: it goes in the bag }
+ *   o: { purse: the purse pays, bag: it goes in the bag, guild: through the Adventurers' Guild }
  * Returns why not, or ''. Reputation is always the character's own.
  */
 export function buy(c, item, o = {}) {
-  const cost = (item.price || 0) + fees({ up: item.up });
+  const no = D.refused(c.build, item, o.guild);
+  if (no) return no;
+  const plain = (item.price || 0) + fees({ up: item.up });
+  const more = D.extra(c.build, item, plain, o.guild); const cost = plain + more; // Disgrace
   if (o.purse && bag().g < cost) return `The purse has only ${bag().g.toLocaleString('en-US')}G`;
   if (o.purse && o.bag && !item.rep && !reps({ up: item.up })) { // nothing to do with the character
     if (cost) note(`Bought ${item.name}`, -cost);
@@ -236,6 +243,7 @@ export function buy(c, item, o = {}) {
     P.post(c.build, { what: `From the party purse, for ${item.name}`, g: cost, purse: -cost });
   }
   const g = B.buy(c.build, item);
+  D.charge(c.build, item, more);
   if (o.bag) { g.eq = null; move(c.id, 'bag', g.uid, 1); }
   return '';
 }
@@ -273,7 +281,7 @@ export function refund(line) {
 }
 
 // ---------- undo ----------
-const PARTS = ['gear', 'used', 'ledger'];
+const PARTS = ['gear', 'used', 'ledger', 'disgrace'];
 const now = () => JSON.stringify([SW.play().bag ?? null, SW.play().pcs.map((c) => [c.id, c.build ? PARTS.map((k) => c.build[k] ?? null) : null]), A.snap()]);
 /** Do something, and return a function that takes it back. That one returns false when more has changed since. */
 export function withUndo(run) {

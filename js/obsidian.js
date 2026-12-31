@@ -26,6 +26,7 @@ import { signed } from './swordworld.js';
 import * as SWB from './swbuilder.js';
 import { mountsOf, tiesOf, STAGES } from './swextras.js';
 import * as SWP from './swplay.js';
+import * as SWD from './swdisgrace.js';
 import * as SWF from './swforms.js';
 import * as SWS from './swschools.js';
 import * as SWA from './swabyss.js';
@@ -245,6 +246,7 @@ export function characterNote(c) {
       `- **Now:** HP ${v.hp}/${v.maxHp}${v.mp == null ? '' : `, MP ${v.mp}/${v.maxMp}`}${v.dead ? ', dead' : v.out ? ', unconscious' : ''}`,
       `- **XP to spend:** ${SWB.xp(b).left}`,
       ...(m.rep ? [`- **Reputation:** ${m.repLeft}${rank === 'None' ? '' : `, rank ${rank}`}`] : []),
+      ...(SWD.trouble(b) || SWD.title(b) ? [`- **Disgrace:** ${[SWD.total(b), SWD.mark(b)?.name, SWD.title(b)?.name].filter(Boolean).join(', ')}`] : []),
       ...(SWP.soulscars(b) ? [`- **Soulscars:** ${SWP.soulscars(b)}`] : []),
       ...(b.ledger || []).filter((l) => l.session).map((l) => `- ${isoDay(l.ts)} ${l.what}: ${l.xp || 0} XP`),
     ]),
