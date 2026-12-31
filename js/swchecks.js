@@ -17,6 +17,7 @@
 // =============================================================
 
 import * as B from './swbuilder.js';
+import * as U from './swupgrade.js';
 
 const SR = ['Scout', 'Ranger'];
 export const SKILLS = {
@@ -88,6 +89,9 @@ export function bestWay(b, d, name, nature = false, only = '') {
   const ways = d.checks.filter((k) => mine(k) || (s.also && k.cls === s.also[0] && k.key.endsWith(`:${s.also[1]}`)))
     .map((k) => ({ sv: k.sv, from: `${label(k)}${s.also4 && k.cls === s.also[0] ? `, ${s.also4}` : ''}`, cls: k.cls }))
     .map((k) => (s.tools && k.cls === 'Scout' && !b.gear.some((g) => /^Scout's Tools/.test(B.itemOf(g).name)) ? { ...k, sv: k.sv - 4, from: `${k.from}, no Scout's Tools −4` } : k));
+  // Tools made for this character (Core Rulebook II p. 112)
+  const [own, more] = s.tools ? U.part(b, d, [], 'tools') : ['', 0];
+  if (more) for (const w of ways) { w.sv += more; w.from += `, ${own.toLowerCase()} +${more}`; }
   if (s.anyone) ways.push({ sv: d.level + d.mods[s.anyone], from: `Adventurer level + ${ABILITY[s.anyone]}` });
   // A rule that names one class leaves the other packages out too.
   if (!only) for (const k of d.checks) if (MORE[k.key]?.does.includes(name)) ways.push({ sv: k.sv, from: label(k), cls: k.cls, beside: MORE[k.key].beside });

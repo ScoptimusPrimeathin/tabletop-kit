@@ -27,6 +27,7 @@ import { sectionCards, skillCard, chooseField, swordCard, infusionPick, historyC
 import { fairyCard, gemNote } from './swfairy.js';
 import { CLS as FAIRY } from '../swfairy.js';
 import { enhanceChip } from './swabyss.js';
+import { upgradeChip, buyUpgraded } from './swupgrade.js';
 import { planPage } from './swplan.js';
 import * as A from '../swabyss.js';
 import { arcaneCard } from './swarcane.js';
@@ -353,7 +354,7 @@ export function itemOptions(b, d, g) {
       ${item.rent ? `<label class="toggle"><input type="checkbox" data-act="swbRent" data-id="${g.uid}" ${g.rented ? 'checked' : ''}> Rented for ${G(item.rent)}</label>` : ''}
       ${implement ? `<label class="toggle"><input type="checkbox" data-act="swbImplement" data-id="${g.uid}" ${g.implement ? 'checked' : ''}> Also a magical implement (+100G)</label>` : ''}
       ${blade ? `<label class="toggle"><input type="checkbox" data-act="swbKnife" data-id="${g.uid}" ${g.knife ? 'checked' : ''}> Processed into an ${B.KNIFE} (+100G) <span class="muted small">needs a blade and a handle</span></label>` : ''}
-      ${enhanceChip(g)}
+      ${upgradeChip(g)}${enhanceChip(g)}
       ${item.kind === 'armor' && F.formOf(b)?.strip ? `<label class="toggle"><input type="checkbox" data-act="swbDenude" data-id="${g.uid}" ${g.denuded ? 'checked' : ''}> Denudation (+${G(F.denudePrice(item))}): comes off safely when you transform</label>` : ''}
       ${F.swapsGear(b) && battle ? `<label class="toggle"><input type="checkbox" data-act="swbGiant" data-id="${g.uid}" ${g.giant ? 'checked' : ''}> Prepared for ${esc(F.formOf(b).name)}</label>` : ''}
       ${flexToggle(b, g)}
@@ -412,7 +413,7 @@ export function openShop(o = {}) {
       .map((x) => ({ ...x, why: x.no ? [x.no, ...x.why] : x.why }))
       .filter(({ g, no, why }) => !f.fits || (!(how.bag ? no : why.length) && (g.price || 0) <= left && (g.rep || 0) <= m.repLeft));
     $('#swb-list').innerHTML = found.slice(0, limit).map(({ g, no, why }) => `<details class="ref"><summary><span class="row spread swb-buy"><span><b>${esc(g.name)}</b> <span class="small">${esc(priceOf(g))}</span></span><button class="chip primary" data-buy="${esc(B.stockKey(g))}" aria-label="Buy ${esc(g.name)}" ${no ? 'disabled' : ''}>Buy</button></span>
-        <span class="muted small">${esc(itemLine(g) || g.note || '')}${g.grade && b.classes[FAIRY] && g.grade === B.gradeFor(b.classes[FAIRY]) ? ` · <b>right for ${esc(c.name)} now</b>` : ''}</span>${why.length ? `<br><span class="warn small">${esc(why.join('; '))}</span>` : ''}</summary>${itemBody(g)}</details>`).join('')
+        <span class="muted small">${esc(itemLine(g) || g.note || '')}${g.grade && b.classes[FAIRY] && g.grade === B.gradeFor(b.classes[FAIRY]) ? ` · <b>right for ${esc(c.name)} now</b>` : ''}</span>${why.length ? `<br><span class="warn small">${esc(why.join('; '))}</span>` : ''}</summary>${itemBody(g)}${['weapon', 'armor', 'shield'].includes(g.kind) && !no ? `<button class="chip" data-upbuy="${esc(B.stockKey(g))}">⚒️ Buy with upgrades…</button>` : ''}</details>`).join('')
       + (found.length > limit ? `<button class="wide" data-more>Show more (${found.length - limit})</button>` : '') || '<p class="muted">Nothing matches. Turn off "Only what I can use and afford" to see everything.</p>';
     if (found.length <= limit) $('#swb-list').innerHTML += offHint(true);
   };
@@ -422,6 +423,8 @@ export function openShop(o = {}) {
   el.addEventListener('change', (e) => { if (e.target.id !== 'swb-q') refilter(); });
   el.addEventListener('click', (e) => {
     if (e.target.closest('[data-more]')) { limit += SHOP_PAGE; draw(); return; }
+    const up = e.target.closest('[data-upbuy]');
+    if (up) { closeSheet(); buyUpgraded(c, B.fromStock(up.dataset.upbuy), { ...how }, () => openShop({ c, ...how })); return; }
     const t = e.target.closest('[data-buy]');
     if (!t) return;
     e.preventDefault(); // the button sits inside a <summary>

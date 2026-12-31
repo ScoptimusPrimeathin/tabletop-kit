@@ -70,6 +70,7 @@ import * as M from './swmonsters.js';
 import * as L from './swlibrary.js';
 import * as D from './swdaemon.js';
 import { payMajor } from './swabyss.js';
+import * as UP from './swupgrade.js';
 import { collect, takeBack, label } from './swloot.js';
 import { endCombat } from './swfield.js';
 import * as Fate from './swfate.js';
@@ -256,7 +257,7 @@ function step() {
   const { hist, ...rest } = f;
   hist.push(structuredClone({
     f: rest, log: logPlace(f),
-    pcs: sideOf('pc').map(pcOf).filter(Boolean).map((c) => ({ id: c.id, now: c.build?.now || null, fails: c.fails, tired: c.tired, won: c.won || null })),
+    pcs: sideOf('pc').map(pcOf).filter(Boolean).map((c) => ({ id: c.id, now: c.build?.now || null, fails: c.fails, tired: c.tired, won: c.won || null, up: UP.state(c.build) })),
   }));
   if (hist.length > MAX_UNDO) hist.shift();
 }
@@ -273,6 +274,7 @@ export function undo() {
     const c = SW.play().pcs.find((y) => y.id === x.id);
     if (!c?.build) continue;
     if (x.now) c.build.now = x.now; else delete c.build.now;
+    UP.setState(c.build, x.up);
     c.fails = x.fails;
     if (x.tired === undefined) delete c.tired; else c.tired = x.tired;
     if (x.won) c.won = x.won; else delete c.won;
@@ -1485,8 +1487,8 @@ export function useItem(t, gearId, target, o = {}) {
 export function write(text) { change(() => note(text)); }
 
 // ---------- by hand ----------
-/** Change HP or MP. d < 0 takes away; physical: Defense counts. */
-export function adjust(id, what, d, physical = false) {
+/** Change HP or MP. d < 0 takes away; physical: Defense counts. gun: Bulletproof armor lowers it and loses a use. */
+export function adjust(id, what, d, physical = false, gun = false) {
   change(() => {
     const t = byId(id);
     if (what === 'mp') {
@@ -1495,13 +1497,25 @@ export function adjust(id, what, d, physical = false) {
       const v = vit(t);
       note(`${t.name}: ${signed(d)} MP, MP ${v.mp}/${v.maxMp}`);
     } else if (d < 0) {
-      const l = lose(t, Math.max(0, -d - against(t, !physical)));
-      note(`${t.name}: ${l.text}`, l.hi);
+      const vest = gun && UP.vest(pcOf(t)?.build);
+      const stop = vest ? B.itemOf(vest).def || 0 : 0;
+      if (vest) { UP.wear(vest); B.touch(pcOf(t)); }
+      const l = lose(t, Math.max(0, -d - against(t, !physical) - stop));
+      note(`${t.name}: ${l.text}${vest ? `. Bulletproof armor stopped up to ${stop}, ${UP.left(vest)} uses left` : ''}`, l.hi);
       burst();
     } else {
       note(`${t.name}: ${gain(t, d)}`, `${t.name} +${d} HP`);
       if (t.out && !t.main && groupOk(t)) t.out = false;
     }
+  });
+}
+/** Say the password of a Fairy Weapon ('' ends the type). */
+export function password(id, gear, type) {
+  change(() => {
+    const t = byId(id); const c = pcOf(t); const g = c.build.gear.find((x) => x.uid === gear);
+    if (UP.typeNow(g) === type) return;
+    UP.wake(g, type); B.touch(c);
+    note(`${t.name}: password for ${B.itemOf(g).name}, ${type ? `${type.toLowerCase()} damage` : 'no type'} (Minor Action)`);
   });
 }
 const groupOk = (t) => !fight().tokens.some((x) => x.group === t.group && x.main && x.hp <= 0);

@@ -618,6 +618,10 @@ input[type=color].on { border-color: var(--text); }
 .swb-tile b { font-size: 1.25rem; }
 .swb-item { padding: 10px 0; border-top: 1px solid var(--line); }
 .swb-item p { margin: 4px 0; }
+.swu-row { padding: 8px 0; border-top: 1px solid var(--line); }
+.swu-row p { margin: 0 0 6px; }
+.swu-row .chip-row { margin: 0; }
+.swu-sum { border-top: 2px solid var(--line); margin-top: 8px; }
 .swb-more summary { color: var(--text); margin: 0; font-size: 1rem; }
 .swb-on { background: var(--panel-2); }
 .mon-row.swb-on { border-left: 3px solid var(--accent); padding-left: 8px; }
