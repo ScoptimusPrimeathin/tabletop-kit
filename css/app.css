@@ -961,3 +961,16 @@ button.win.jr-money { background: linear-gradient(var(--w1), var(--w2)); border:
   .jr-info { padding: 14px; }
   .jr-fits { max-height: 34dvh; }
 }
+
+/* Be your own GM (v0.8.78) */
+.gm-hard { display: grid; gap: 4px; }
+.gm-hard button { display: flex; gap: 12px; align-items: baseline; text-align: left; min-height: 40px; padding: 6px 12px; font-weight: 400; }
+.gm-hard button b { min-width: 1.6em; }
+.gm-hard button[aria-pressed=true] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+@media (min-width: 700px) { .gm-hard { grid-template-columns: 1fr 1fr; } }
+.gm-foot { position: sticky; bottom: -18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 12px -14px -18px; padding: 10px 14px 18px; background: var(--panel); border-top: 1px solid var(--line); }
+.gm-foot > span:last-child { display: flex; gap: 6px; }
+.gm-way { text-align: left; font-weight: 400; margin-bottom: 8px; }
+.gm-time { float: right; font-weight: 700; }
+.gm-rush { cursor: default; }
+.cond-row.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }

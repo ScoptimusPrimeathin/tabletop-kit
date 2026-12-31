@@ -15,6 +15,7 @@ import * as SW from '../swordworld.js';
 import * as SWB from '../swbuilder.js';
 import { firstImport, actions as dataActions } from './swdata.js';
 import * as checksView from './swchecks.js';
+import * as gmView from './swgm.js';
 import { formCard, actions as formActions } from './swforms.js';
 import { resultBar, doCheck, rollHit, rollDmg, actions as rollActions } from './swrolls.js';
 import * as playView from './swplay.js';
@@ -173,7 +174,7 @@ export const actions = {
   ...bagView.actions, ...gearView.actions,
   ...fairyActions,
   ...dataActions,
-  ...checksView.actions,
+  ...checksView.actions, ...gmView.actions,
   swTab: (el) => { ui.swTab = el.dataset.id; ui.monId = ui.monFrom = null; ui.swbEdit = false; document.getElementById('main').scrollTop = 0; emit(); },
   pickPc: (el) => { SW.play().active = el.dataset.id; ui.results.swordworld = null; ui.swbEdit = false; save('swPlay'); emit(); },
   addPc: async () => {
@@ -203,7 +204,7 @@ export const actions = {
   }),
 
   straight: () => check('Straight roll', 0, 'check'),
-  skill: (el) => { const k = checksView.of(SW.pc(), el.dataset.id); if (k.no) return toast(k.no); check(k.name, k.sv, 'check'); },
+  skill: (el) => { const k = checksView.of(SW.pc(), el.dataset.id); if (k.no) return toast(k.no); gmView.rollSkill(k); },
   check: (el) => { const k = find('checks', el); check(k.name, k.sv, k.kind); },
 
   editWeapon: (el) => openWeapon(find('weapons', el)),

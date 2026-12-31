@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.77 (weapon and armor upgrades, personal equipment)
+**Version:** 0.8.78 (help with being your own GM)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -70,6 +70,8 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/swplan.js` | Planning a character ahead: class levels in order, their XP, feats on the way |
 | `js/views/swplan.js` | The plan page, and up to three classes side by side |
 | `js/swupgrade.js`, `js/views/swupgrade.js` | Weapon and armor upgrades and personal equipment: rules, prices, the window |
+| `js/swgm.js`, `js/views/swgm.js` | Be your own GM: Target Numbers and bonuses in words, time, retries, falls, breaking things |
+| `js/swcond.js`, `js/views/swcond.js` | Invisible, blind, deaf, in water and more, as reminders in a fight |
 | `js/swabyss.js` | Abyss Enhancement and its curses, Abyss Corruption, Essence Weaving, materials for Abyssal Magic |
 | `js/views/swabyss.js` | Essence Weaving and Abyss cards, the enhancement window, choices on a spell |
 | `js/swmonsters.js` | Monster library: import, search, Monster Knowledge, typical numbers by level |
@@ -1184,6 +1186,23 @@ Second stage of the rulebook gaps; Scott approved the plan 2026-12-31. Core Rule
 - **Assumed:** the waiting time is shown, and the item can be used at once. A repair adds to what was spent, not to what the armor is worth.
 - **Left out:** the Barbarous Rage enhancements (Magic Weapon +2 and Soulscar Processing).
 - **Data:** per campaign, with the item. Older versions show the item without its upgrades. The private file now has the whole Power Table, 0 to 100, because forged weapons can have any Power.
+
+## v0.8.78 — Help with being your own GM
+Third stage of the rulebook gaps; Scott approved the plan 2026-12-31. Core Rulebook I p. 95-97, 112-113, 143; II p. 43-47, 68-80; III p. 120-125.
+- **How hard is it?** on the Checks card: difficulty in words, circumstances with their numbers (jumps, climbs and swims have their own), and rushing at −2 a step. It fills in the two
+  fields, or rolls right away. Rushing (`ui.swRush`) counts for one check by name only; the fields stay, as before, until Clear.
+- **Try again** shows on the result of a check by name that failed, or had no Target Number. `check.skill` carries the time and number of tries. Without a cost each try takes a step longer,
+  up to a week; with a cost or risk it takes as long as before; after rushing it takes the usual time. Disable Device has the trap's own rule as a third way. Checks that happen in an instant say so.
+  A character's own checks and straight rolls have no known time, so no button.
+- **A fall:** 3 damage a metre after what the landing changes, minus the Tumble check, minus Defense (it is physical). One tap takes it off the HP. Catching someone is left out.
+- **Break something:** `extras.structures` (private file). Defense, halved and rounded up against magic, and no criticals for some weapon categories and damage types. The button is hidden without that data.
+  The book's "Slashing" for iron isn't checked, because weapons have no such type in the data.
+- **Conditions** (`js/swcond.js`) are reminders with `cond`, for the whole fight, set for one, a side or everyone. Their numbers are in `mod`, so the fight needs nothing special for them.
+  Who can't see whom depends on two sides: `sees()` in `js/swfight.js`. Not seen = no target from another area (an area effect still hits), −4 to hit, −4 to evade, no stray shots, and free to leave the front.
+  Being blind already has the −4, so it never counts twice. Monsters with magic or mechanical senses, Darkvision and those at home in water are spared: the condition is there, crossed out.
+- **Read as:** the older table gives −4 on all Action checks for blindness, the later rules say casting has no penalty. The later one counts, for darkness without light too.
+  Spells that end invisibility aren't known to the app: take the condition off yourself. What helps only one side, such as an item for the blind, goes in a reminder.
+- **Data:** nothing new is saved for good. A condition is part of the campaign's current fight, and an older version shows it as an ordinary reminder.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

@@ -8,6 +8,7 @@ import * as SW from '../swordworld.js';
 import * as B from '../swbuilder.js';
 import * as K from '../swchecks.js';
 import { star } from './swfavs.js';
+import { helpRow, moreRow } from './swgm.js';
 import { esc, sheet, closeSheet } from '../ui.js';
 
 const d = (key) => esc(ui.drafts[key] ?? '');
@@ -26,11 +27,13 @@ export function card(c, der) {
   return `<section class="card">
     <div class="row spread"><h3>Checks</h3><button class="chip" data-act="checksEdit" aria-pressed="${!!edit}">${edit ? 'Done' : 'Edit'}</button></div>
     <div class="sw-fields">${field('swTarget', 'Target Number', 'just roll')}${field('swMod', 'Bonus or penalty', '0')}</div>
+    ${helpRow()}
     ${edit ? `<div class="chip-row">${c.checks.map((k) => `<span class="chip fav"><button data-act="editCheck" data-id="${k.id}">${esc(k.name)} ${SW.signed(k.sv)}</button>${star('check', k.id, k.name, 'x')}<button class="x" data-act="editCheck" data-id="${k.id}" aria-label="Edit ${esc(k.name)}">✎</button></span>`).join('')}
       <button class="chip ghost" data-act="editCheck">＋ Check</button></div>`
     : `<div class="sw-checks">${c.checks.map((k) => tile('check', k.id, k.name, k.sv)).join('')}${tile('straight', '', 'Straight roll', 0)}</div>`}
     ${der ? `<h4>Anyone can try</h4><div class="sw-checks">${K.ANYONE.map((n) => { const k = of(c, n, der); return tile('skill', n, n, k.sv, `title="${esc(k.what)}"`); }).join('')}</div>
     <button class="wide" data-act="checksAll">🔎 All checks by name</button>` : ''}
+    ${moreRow()}
   </section>`;
 }
 

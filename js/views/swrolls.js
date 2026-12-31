@@ -17,6 +17,7 @@ import * as P from '../swplay.js';
 import { payMajor } from '../swabyss.js';
 import * as Fate from '../swfate.js';
 import { fateButton, askFate } from './swfate.js';
+import * as G from '../swgm.js';
 
 const dice = (r) => `[${r.dice[0]}, ${r.dice[1]}]`;
 
@@ -28,7 +29,7 @@ export function resultCard(r) {
     <div class="big-number">${r.big}</div>
     ${r.answer ? `<div class="answer ${r.good ? 'yes' : 'no'}">${esc(r.answer)}</div>` : ''}
     <div class="breakdown">${r.lines.map(esc).join('<br>')}</div>
-    ${graceButtons(r)}${fateButton(fateFor(r), 'swrFate')}${giveButtons(r)}
+    ${graceButtons(r)}${fateButton(fateFor(r), 'swrFate')}${giveButtons(r)}${againButton(r)}
     ${w && (w.power == null || SW.powerRow(w.power)) ? `<button class="primary wide" data-act="dmg" data-id="${w.id}">💥 Roll damage</button>` : ''}
   </section>`;
 }
@@ -40,7 +41,7 @@ export function resultCard(r) {
 export function resultBar(r) {
   if (!r) return '';
   const w = r.weaponId && SW.pc().weapons.find((x) => x.id === r.weaponId);
-  const more = graceButtons(r) + fateButton(fateFor(r), 'swrFate') + giveButtons(r);
+  const more = graceButtons(r) + fateButton(fateFor(r), 'swrFate') + giveButtons(r) + againButton(r);
   return `<section class="roll-bar" aria-live="polite">
     ${ui.rollOpen ? `<div class="breakdown">${r.lines.map(esc).join('<br>')}</div>` : ''}
     ${more ? `<div class="chip-row">${more}</div>` : ''}
@@ -108,6 +109,10 @@ export function changeFate() {
   });
 }
 
+/** A check by name that failed, or that nobody could judge, may be tried again (../swgm.js). */
+const againButton = (r) => (r.check?.skill && r.good !== true && G.takes(r.check.skill.name) != null ? '<button class="chip" data-act="gmAgain">↻ Try again</button>'
+  : r.hurt ? `<button class="chip" data-act="gmHurt" ${r.hurt.done ? 'disabled' : ''}>${r.hurt.done ? '✓ ' : ''}${esc(r.hurt.name)} takes ${r.hurt.n}</button>` : '');
+
 /** Healing goes to a character with one tap, once each. */
 function giveButtons(r) {
   if (!r.give) return '';
@@ -134,7 +139,7 @@ export function show(result) {
   addLog('dice', `${who}${result.label} → ${result.big}${result.answer ? ` (${result.answer})` : ''}`, result.lines.join('\n'));
 }
 
-const pickKept = ({ hpCost = 0, paid = 0, fixed = false }) => ({ hpCost, paid, fixed });
+const pickKept = ({ hpCost = 0, paid = 0, fixed = false, skill = null }) => ({ hpCost, paid, fixed, skill });
 const XP_LINE = `Double 1s: +${SW.XP_PER_FAIL} XP`;
 
 export function showCheck(name, r, { sv, mod = 0, target, kind }, weaponId, grace = 0, death = false, more = '', kept = {}) {
@@ -148,6 +153,7 @@ export function showCheck(name, r, { sv, mod = 0, target, kind }, weaponId, grac
   if (r.tired) lines.push(`Fatigue: −${-r.tired}`);
   if (grace) lines.push(`Sword's Grace: +${grace}`);
   if (more) lines.push(more);
+  lines.push(...G.lines(kept.skill, r.success === false));
   show({
     check: { pc: SW.pc().id, name, dice: r.dice, auto: r.auto, opts: { sv, mod, target, kind }, weapon: weaponId, death, graced: !!grace, asked: grace === ST.GRACE_OWN && r.success == null, ...pickKept(kept) },
     label: name, big: r.value, answer, good: r.success, lines,
@@ -157,9 +163,10 @@ export function showCheck(name, r, { sv, mod = 0, target, kind }, weaponId, grac
 
 /**
  * `hpCost`: the dice also say how much HP this costs, up to that many (Essence Weaving).
+ * `skill`: a check by name, with its time and tries (see ../swgm.js).
  * `fatal`: dice that show exactly this fail, without XP (an emergency casting of Arcane Magic).
  */
-export function doCheck(name, sv, kind, { mod = 0, target = null, hpCost = 0, fatal = null } = {}, weaponId = null) {
+export function doCheck(name, sv, kind, { mod = 0, target = null, hpCost = 0, fatal = null, skill = null } = {}, weaponId = null) {
   const c = SW.pc();
   const grace = takeGrace(c);
   const opts = { sv, kind, mod: mod + grace, target };
@@ -175,7 +182,7 @@ export function doCheck(name, sv, kind, { mod = 0, target = null, hpCost = 0, fa
     more = `Costs ${paid} HP`;
     B.touch(c);
   }
-  showCheck(name, r, opts, weaponId, grace, false, more, { hpCost, paid, fixed: fatal != null });
+  showCheck(name, r, opts, weaponId, grace, false, more, { hpCost, paid, fixed: fatal != null, skill: skill && { ...skill, mod } });
   return r;
 }
 
@@ -204,7 +211,7 @@ export const actions = {
     ST.setGrace(helper, { spent: true, armed: false });
     const c = SW.play().pcs.find((x) => x.id === k.pc);
     if (k.death && r.success && c.build?.now) c.build.now.dead = false;
-    showCheck(k.name, r, opts, k.weapon, ST.GRACE_OTHER);
+    showCheck(k.name, r, opts, k.weapon, ST.GRACE_OTHER, false, '', k);
     save('swPlay'); emit();
   },
   graceKeep: () => {

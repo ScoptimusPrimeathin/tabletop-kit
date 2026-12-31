@@ -13,6 +13,7 @@ import * as SW from '../swordworld.js';
 import * as T from '../swtraps.js';
 import * as M from '../swmonsters.js';
 import { doCheck, show } from './swrolls.js';
+import * as G from '../swgm.js';
 
 const { signed, num } = SW;
 const para = (s) => esc(s).replace(/\n/g, '<br>');
@@ -74,7 +75,8 @@ export const actions = {
     const name = r ? r.name : LOOKS[el.dataset.i];
     const k = T.checkFor(c, r ? r.stat : name, el.dataset.i === 'disable' && t.scout);
     const target = T.target(r ? r.tn : t[el.dataset.i], al);
-    const got = doCheck(`${t.name}: ${name}`, k?.sv || 0, 'check', { target });
+    const own = !r && el.dataset.i !== 'spot' && G.first(name);
+    const got = doCheck(`${t.name}: ${name}`, k?.sv || 0, 'check', { target, skill: own || null });
     if (k) ui.results.swordworld.lines.push(`Uses ${k.from}`);
     if (r?.poison && got.success === false) toast('Poisoned: roll the poison');
     emit();
