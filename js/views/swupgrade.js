@@ -8,6 +8,7 @@ import { esc, toast, sheet, closeSheet } from '../ui.js';
 import * as SW from '../swordworld.js';
 import * as B from '../swbuilder.js';
 import * as I from '../swbag.js';
+import * as D from '../swdisgrace.js';
 import * as U from '../swupgrade.js';
 import { itemLine } from './swbuilder.js';
 
@@ -74,7 +75,8 @@ function open(c, g, buying = null) {
   const draw = () => {
     const add = recs(); const item = B.itemOf(g);
     const next = B.itemOf({ ...g, up: [...U.list(g), ...add] });
-    const fee = U.fees({ up: add }) + (buying ? buying.item.price || 0 : 0);
+    const plain = U.fees({ up: add }) + (buying ? buying.item.price || 0 : 0);
+    const fee = plain + (buying ? D.extra(b, buying.item, plain, buying.how.guild) : 0);
     const rep = U.reps({ up: add }) + (buying ? buying.item.rep || 0 : 0);
     const m = B.money(b); const purse = !!buying?.how.purse;
     const money = purse ? I.bag().g : m.left;
@@ -86,7 +88,7 @@ function open(c, g, buying = null) {
       ${kinds.map(row).join('')}${personal()}
       <div class="swu-sum">${add.length ? `<p><b>${esc(next.name)}</b><br><span class="small">${esc(itemLine(next))}</span></p>` : ''}
         ${why.length ? `<p class="warn small">${esc(why.join('; '))}</p>` : ''}
-        <p>Costs <b>${G(fee)}</b>${rep ? ` and <b>${rep} Reputation</b>` : ''}. <span class="${money < fee ? 'warn' : 'muted'} small">${purse ? 'The purse has' : `${esc(c.name)} has`} ${G(money)}${rep ? `<span class="${m.repLeft < rep ? 'warn' : ''}"> and ${m.repLeft} Reputation</span>` : ''}.</span></p>
+        <p>Costs <b>${G(fee)}</b>${fee > plain ? ` (${G(fee - plain)} for Disgrace)` : ''}${rep ? ` and <b>${rep} Reputation</b>` : ''}. <span class="${money < fee ? 'warn' : 'muted'} small">${purse ? 'The purse has' : `${esc(c.name)} has`} ${G(money)}${rep ? `<span class="${m.repLeft < rep ? 'warn' : ''}"> and ${m.repLeft} Reputation</span>` : ''}.</span></p>
         ${!buying && !free() && add.some((r) => U.KINDS[r.id]?.time) ? '<p class="muted small">The book lets you wait that long for the work. The app doesn\'t: it is ready now.</p>' : ''}
         <button class="wide primary" data-go ${!add.length || (!b.free && (m.repLeft < rep || money < fee)) ? 'disabled' : ''}>${buying ? 'Buy it' : 'Do it'}</button></div>`;
   };

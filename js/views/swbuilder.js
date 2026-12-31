@@ -19,6 +19,8 @@ import * as L from '../swlibrary.js';
 import { entryBody } from './swlibrary.js';
 import { progress, openPart } from './swplay.js';
 import { godChip } from './swworld.js';
+import * as D from '../swdisgrace.js';
+import { shopNote, disgraceCard } from './swdisgrace.js';
 import * as ST from '../swstory.js';
 import { storyPage, storyEntry, graceToggle } from './swstory.js';
 import { extras } from '../swextras.js';
@@ -386,7 +388,8 @@ export function openShop(o = {}) {
   const f = ui.swbShop;
   let limit = SHOP_PAGE;
   const party = b.done && I.isOn();
-  const how = { purse: !!o.purse, bag: !!o.bag };
+  const how = { purse: !!o.purse, bag: !!o.bag, guild: o.guild ?? true };
+  const cost = (g) => (g.price || 0) + D.extra(b, g, g.price || 0, how.guild);
   const groupOf = (g) => (g.kind === 'weapon' ? [...new Set(g.modes.map((m) => m.cat))] : [g.cat || g.group]).filter(Boolean);
   const el = sheet('Buy', `<div class="row spread"><span id="swb-money"></span><button class="chip" data-close>Done</button></div>
     <input type="search" id="swb-q" placeholder="Search all items" aria-label="Search items">
@@ -395,6 +398,7 @@ export function openShop(o = {}) {
     <label class="toggle"><input type="checkbox" id="swb-fits" ${f.fits ? 'checked' : ''}> Only what I can use and afford</label>
     ${party ? `<label class="toggle"><input type="checkbox" id="swb-purse" ${how.purse ? 'checked' : ''}> <span>Pay from the party purse <span class="muted small" id="swb-purse-g"></span></span></label>
     <label class="toggle"><input type="checkbox" id="swb-bag" ${how.bag ? 'checked' : ''}> Put it in the party bag</label>` : ''}
+    ${shopNote(b)}
     <div id="swb-list"></div>`);
   const $ = (id) => el.querySelector(id);
   const draw = () => {
@@ -412,14 +416,14 @@ export function openShop(o = {}) {
     const found = (q ? stock.filter((g) => g.name.toLowerCase().includes(q)) : inKind.filter((g) => !f.group || groupOf(g).includes(f.group)))
       .map((g) => ({ g, no: S.gearBlock(b, g), why: B.equipProblems(b, { id: g.id }, d) }))
       .map((x) => ({ ...x, why: x.no ? [x.no, ...x.why] : x.why }))
-      .filter(({ g, no, why }) => !f.fits || (!(how.bag ? no : why.length) && (g.price || 0) <= left && (g.rep || 0) <= m.repLeft));
-    $('#swb-list').innerHTML = found.slice(0, limit).map(({ g, no, why }) => `<details class="ref"><summary><span class="row spread swb-buy"><span><b>${esc(g.name)}</b> <span class="small">${esc(priceOf(g))}</span></span><button class="chip primary" data-buy="${esc(B.stockKey(g))}" aria-label="Buy ${esc(g.name)}" ${no ? 'disabled' : ''}>Buy</button></span>
+      .filter(({ g, no, why }) => !f.fits || (!(how.bag ? no : why.length) && !D.refused(b, g, how.guild) && cost(g) <= left && (g.rep || 0) <= m.repLeft));
+    $('#swb-list').innerHTML = found.slice(0, limit).map(({ g, no, why }) => `<details class="ref"><summary><span class="row spread swb-buy"><span><b>${esc(g.name)}</b> <span class="small">${esc(priceOf(g))}</span>${cost(g) > (g.price || 0) ? ` <span class="warn small">+ ${G(cost(g) - g.price)}</span>` : ''}</span><button class="chip primary" data-buy="${esc(B.stockKey(g))}" aria-label="Buy ${esc(g.name)}" ${no ? 'disabled' : ''}>Buy</button></span>
         <span class="muted small">${esc(itemLine(g) || g.note || '')}${g.grade && b.classes[FAIRY] && g.grade === B.gradeFor(b.classes[FAIRY]) ? ` · <b>right for ${esc(c.name)} now</b>` : ''}</span>${why.length ? `<br><span class="warn small">${esc(why.join('; '))}</span>` : ''}</summary>${itemBody(g)}${['weapon', 'armor', 'shield'].includes(g.kind) && !no ? `<button class="chip" data-upbuy="${esc(B.stockKey(g))}">⚒️ Buy with upgrades…</button>` : ''}</details>`).join('')
       + (found.length > limit ? `<button class="wide" data-more>Show more (${found.length - limit})</button>` : '') || '<p class="muted">Nothing matches. Turn off "Only what I can use and afford" to see everything.</p>';
     if (found.length <= limit) $('#swb-list').innerHTML += offHint(true);
   };
   draw();
-  const refilter = () => { f.kind = $('#swb-kind').value; f.group = $('#swb-group').value; f.fits = $('#swb-fits').checked; if (party) { how.purse = $('#swb-purse').checked; how.bag = $('#swb-bag').checked; } limit = SHOP_PAGE; draw(); };
+  const refilter = () => { f.kind = $('#swb-kind').value; f.group = $('#swb-group').value; f.fits = $('#swb-fits').checked; if (party) { how.purse = $('#swb-purse').checked; how.bag = $('#swb-bag').checked; } how.guild = $('#swb-guild')?.checked ?? true; limit = SHOP_PAGE; draw(); };
   $('#swb-q').addEventListener('input', refilter);
   el.addEventListener('change', (e) => { if (e.target.id !== 'swb-q') refilter(); });
   el.addEventListener('click', (e) => {
@@ -542,6 +546,7 @@ function profilePart(c) {
     <p class="muted small">Goes to ${esc(OB.characterPath(c))}, a note the app rewrites each time. Your own sheet notes are never touched.</p>` : ''}
     <button class="wide" data-act="swbRefill">↻ Refill Rolls from this sheet</button></section>`, `
   ${progress(c)}
+  ${disgraceCard(c)}
   ${workCard(c)}
   ${tieCard(c)}
   ${graceToggle()}`);
@@ -765,8 +770,11 @@ export const actions = {
   swbSplit: edit((b, el) => { B.splitOff(b, own(el)); }),
   swbRent: edit((b, el) => {
     const g = own(el);
+    const item = B.itemOf(g); const no = el.checked && D.refused(b, item);
+    if (no) { toast(no); return; }
     g.rented = el.checked;
-    if (el.checked) g.paid = B.itemOf(g).rent; else delete g.paid;
+    if (el.checked) g.paid = item.rent; else delete g.paid;
+    D.uncharge(b, g.id); D.charge(b, item, D.extra(b, item, B.unitPrice(g)));
   }),
   swbDenude: edit((b, el) => { own(el).denuded = el.checked; }),
   swbGiant: edit((b, el) => { own(el).giant = el.checked; }),

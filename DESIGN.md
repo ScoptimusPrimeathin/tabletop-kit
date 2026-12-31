@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.82 (the world in the Library)
+**Version:** 0.8.83 (Disgrace)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -74,6 +74,7 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/swcond.js`, `js/views/swcond.js` | Invisible, blind, deaf, in water and more, as reminders in a fight |
 | `js/swarena.js`, `js/views/swarena.js` | The Arena: matches without a GM from tables, ranks, Glory Points and Glory Items |
 | `js/swworld.js`, `js/views/swworld.js` | The world in the Library: gods, history, regions, famous people; links to characters, places and NPCs |
+| `js/swdisgrace.js`, `js/views/swdisgrace.js` | Disgrace, Dishonor Marks and Infamous Jockey titles: what they cost, how they come and go |
 | `js/swmade.js`, `js/views/swmade.js` | Golems with Enhancing Items, undead and familiars: making them, their numbers, bringing them into a fight |
 | `js/swabyss.js` | Abyss Enhancement and its curses, Abyss Corruption, Essence Weaving, materials for Abyssal Magic |
 | `js/views/swabyss.js` | Essence Weaving and Abyss cards, the enhancement window, choices on a spell |
@@ -1256,10 +1257,21 @@ Battle Mastery p. 183-192: the recurring characters and the special battlefields
 What ten rulebooks tell about the world, as four sections of the Library's World group: Gods, History and peoples, Regions and places, Famous people.
 - **Data:** the texts are **shared**, in `extras.world.list`, private data file only. Without it the sections are hidden. `world` on an NPC or place card (the entry it was made from) is **per campaign**.
 - **Books:** an entry holds one part per book and shows the parts of the books that are on. An entry with no such part is hidden.
-- **Long texts** fold by heading. The app's search finds names and first lines of entries, the Library's own search the same.
+- **Long texts** fold by heading. Both searches look through the whole text.
 - **Links:** a god named in a character's faith or a place's details gets a button with the god's page, found by name (`godIn`). A god's page opens that god's spells. Race and class pages list what the world says about them.
 - **Cards:** a famous person becomes an NPC (role, race, gender, age, a short note), a place becomes a place card, inside its region's card when you have one. The text stays in the Library, the card has a button to it. An entry makes one card per campaign.
 - **Not in it:** maps and holy symbols, which are pictures. Books that disagree are shown one after another, not merged.
+
+## v0.8.83 — Disgrace
+Core Rulebook II p. 118-120 and III p. 100-102. Own switch in Settings, Sword World; off until you switch it on.
+- **Data:** the switch, `state.swPlay.disgrace`, is **per campaign**. Disgrace and titles, `build.disgrace`, are on the character, so **per campaign** too. The marks, titles and their numbers are **shared**, in `extras.disgrace`, private data file only. Without it there is no switch. Off hides and stops everything; what was counted is kept.
+- **Comes by itself:** a Renowned Item (it takes Reputation) that is sold, or "used up or lost" when it isn't something made to be used up. From the party bag it counts for whoever put it there. Undo takes it back.
+- **By hand:** a rank lost, a rented mount lost or returned hurt, anything else. Handing an item to a friend is a loan and doesn't count; giving it away for good is added by hand. What a rank gave for free and no longer covers is by hand too.
+- **Shops:** with a mark, the shop asks whether you buy through the Adventurers' Guild, since the rules limit it to the Guild's services. What comes on top is a ledger line of its own (`over`), so selling prices don't change. Rounded up. Mounts are the Riders' Guild's: only the Infamous Jockey fee counts there.
+- **Rank:** `rank()` reads the ledger in order; a line with `rankTo` is a loss. A rank high enough keeps all of a mark's effects away, else none.
+- **Paying:** general Disgrace one for one. A title is paid whole, the worst first, with the Disgrace of that title. A line and the ledger line it goes with disappear together.
+- **Read as:** the numbers in the title table before the brackets are added each time, those in brackets are the sum. After the worst title nothing more is added.
+- **Not in it:** the higher rent every session, prices of services and of work done later, the names a Guild may use instead, and Glory Ranks in Barbarous society.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

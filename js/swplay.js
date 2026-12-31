@@ -28,6 +28,7 @@ import { rollDie, uid, pick } from './rng.js';
 import { num, play, rollCheck, XP_PER_FAIL } from './swordworld.js';
 import * as B from './swbuilder.js';
 import { forgetCrit } from './swarcane.js';
+import * as D from './swdisgrace.js';
 
 export const GOAL_XP = { met: 1000, missed: 500, none: 0 }; // p. 188
 export const XP_PER_MONSTER_LEVEL = 10;                     // p. 384
@@ -204,6 +205,7 @@ export function unpost(b, id) {
   const l = (b.ledger || []).find((x) => x.id === id);
   if (l?.purse && play().bag) play().bag.g -= l.purse; // money that went in or out of the party purse goes back
   b.ledger = (b.ledger || []).filter((x) => x.id !== id);
+  if (l) D.unposted(b, l);
 }
 /** Why a line can't be removed on its own ('' = it can). */
 export const unpostBlock = (l) => (l.workUp ? `Lower ${l.workUp} on the sheet instead` : l.purse > (play().bag?.g || 0) ? 'That money is no longer in the party purse' : '');
@@ -246,8 +248,8 @@ export function endSession(c, o) {
 /** The rank reached, and the next one to pay for (null at the top). */
 export function rank(b) {
   const list = B.book()?.ranks || [];
-  const got = (b.ledger || []).filter((l) => l.rank).map((l) => list.findIndex((r) => r.name === l.rank));
-  const i = Math.max(-1, ...got);
+  const at = (name) => list.findIndex((r) => r.name === name);
+  const i = (b.ledger || []).reduce((n, l) => (l.rankTo != null ? at(l.rankTo) : l.rank ? Math.max(n, at(l.rank)) : n), -1); // rankTo = lost, see swdisgrace.js
   return { name: list[i]?.name || 'None', next: list[i + 1] || null, known: list.length > 0 };
 }
 export function buyRank(b) {
@@ -262,6 +264,7 @@ export function part(b, g, qty, how) {
   const n = Math.min(qty, g.qty || 1);
   const each = B.unitPrice(g);
   const worth = B.saleValue(g);
+  if (how === 'undo') D.uncharge(b, g.id, n); else D.lost(b, g, n, how === 'sold');
   if (how !== 'undo') {
     b.used = { g: (b.used?.g || 0) + each * n, rep: (b.used?.rep || 0) + B.unitRep(g) * n };
     if (how === 'sold') post(b, { what: `Sold ${B.itemOf(g).name}${n > 1 ? ` ×${n}` : ''}`, g: Math.floor(worth / 2) * n });

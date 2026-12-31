@@ -19,6 +19,8 @@ import { bagSwitch } from './swbag.js';
 import { setOn } from '../swbag.js';
 import { tacticsSwitch } from './swtactics.js';
 import { arenaSwitch } from './swarena.js';
+import { disgraceSwitch } from './swdisgrace.js';
+import { setOn as setDisgrace } from '../swdisgrace.js';
 import { setOn as setArena } from '../swarena.js';
 import { rareSwitch, actions as rareActions } from './swrare.js';
 import { setOn as setFellows, on as fellowsOn } from '../swfellow.js';
@@ -140,7 +142,7 @@ function swordWorld() {
     <h3>Extras</h3>
     <p class="muted small">What Sword World adds. All but the party bag are off in a new campaign.</p>
     ${toggle('toggleJobsSw', jobsOn, 'Job board: Sword World jobs', `Enemies for each part, pay, and notices from Raxia Life and the Shallow Abyss when those books are on.${Jobs.on() ? '' : ' Switches on the job board too.'}`)}${jobsOn ? Tune.jobSwTune() : ''}
-    ${data ? `${toggle('togglePlacesSw', PlacesSw.on(), 'Places: Sword World details', `Races and temples for a town, and the books' townsfolk in charge of a building, in the places generator. Only descriptions.${Places.on() ? '' : ' Switches on Places too.'}`)}${tacticsSwitch()}${tacticsOn() ? '<button class="chip" data-act="tuneMoods">Fine-tune personalities ›</button>' : ''}${rareSwitch()}${rareOn() ? Tune.tierTune() : ''}${toggle('toggleFellows', fellowsOn(), 'Fellows', 'A Fellow sheet on NPC cards: the table of actions from the core rules, made from a character or typed in. Guardian Fellows from Daemon’s Line come with that book instead.')}${bagSwitch()}${arenaSwitch()}` : '<p class="muted small">Import your data file below to see the switches for books, enemies, Fellows and the party bag.</p>'}
+    ${data ? `${toggle('togglePlacesSw', PlacesSw.on(), 'Places: Sword World details', `Races and temples for a town, and the books' townsfolk in charge of a building, in the places generator. Only descriptions.${Places.on() ? '' : ' Switches on Places too.'}`)}${tacticsSwitch()}${tacticsOn() ? '<button class="chip" data-act="tuneMoods">Fine-tune personalities ›</button>' : ''}${rareSwitch()}${rareOn() ? Tune.tierTune() : ''}${toggle('toggleFellows', fellowsOn(), 'Fellows', 'A Fellow sheet on NPC cards: the table of actions from the core rules, made from a character or typed in. Guardian Fellows from Daemon’s Line come with that book instead.')}${bagSwitch()}${arenaSwitch()}${disgraceSwitch()}` : '<p class="muted small">Import your data file below to see the switches for books, enemies, Fellows and the party bag.</p>'}
   </section>
   ${everywhere}${powersCard()}`;
 }
@@ -243,6 +245,7 @@ export const actions = {
   toggleFellows: (el) => setFellows(el.checked),
   tacticsSwitch: (el) => setTactics(el.checked),
   arenaSwitch: (el) => setArena(el.checked),
+  dgSwitch: (el) => setDisgrace(el.checked),
   rareSwitch: rareActions.rareSwitch,
   bagSwitch: (el) => setOn(el.checked),
   toggleJobs: (el) => { Jobs.setOn(el.checked); installGeneralTables(); /* its lists */ },

@@ -48,6 +48,7 @@ import { madeCard, actions as madeActions } from './swmade.js';
 import { openPlace } from './places.js';
 import * as arenaView from './swarena.js';
 import * as worldView from './swworld.js';
+import * as disgraceView from './swdisgrace.js';
 
 export const title = 'Sword World';
 export const visible = () => gameOn('swordworld');
@@ -180,6 +181,7 @@ export const actions = {
   ...madeActions,
   ...arenaView.actions,
   ...worldView.actions,
+  ...disgraceView.actions,
   ...dataActions,
   ...checksView.actions, ...gmView.actions,
   swTab: (el) => { ui.swTab = el.dataset.id; ui.monId = ui.monFrom = null; ui.swbEdit = false; document.getElementById('main').scrollTop = 0; emit(); },
