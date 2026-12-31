@@ -92,6 +92,15 @@ function page(m) {
   ${stats ? details(m) : ''}`;
 }
 
+const PLURAL = { Undead: 'undead', Construct: 'constructs', Magitech: 'magitech', Fairy: 'fairies' };
+/** What all monsters of its type share, which the books leave off the single monster. */
+export function sharedHTML(m) {
+  const t = M.traits(m);
+  return t ? `${t.list.map(([name, x]) => `<p class="small"><b>${esc(name)}</b><br>${esc(x)}</p>`).join('')}<p class="muted small">${esc(t.src)}. Its own skills count first where they say something else.</p>` : '';
+}
+/** 'All undead' */
+export const sharedTitle = (m) => `All ${PLURAL[m.type]}`;
+
 function description(m) {
   if (m.desc) return `<section class="card"><h3>Description</h3>${descHTML(m)}</section>`;
   return m.custom || m.swarm ? '' : '<p class="muted small">No description yet. Import your newest private Sword World file (Settings, Sword World), or write one with Edit.</p>';
@@ -106,6 +115,7 @@ function knowledge(m, stats) {
     </div>
     <label class="toggle"><input type="checkbox" data-know="sage" ${c.know?.sage ? 'checked' : ''}> Has Sage levels (needed to find a Weak Point)</label>
     ${M.triedNow(m) ? '<p class="muted small">You already rolled for this monster this session.</p>' : ''}
+    ${m.type === 'Fairy' && c.build?.classes?.['Fairy Tamer'] && !stats && !M.isOlden(m) ? `<p class="small">A Fairy Tamer knows this one without a roll, so use Reveal without rolling (Core Rulebook II, p. 398).</p>` : ''}
     ${m.rep == null ? '<p class="muted small">No Reputation value is given, so reveal it by hand.</p>' : `<button class="primary wide" data-act="knowledge" data-id="${esc(m.id)}">🎲 Monster Knowledge${stats ? ' for its Weak Point' : ''}</button>`}
     <button class="wide" data-act="revealMonster" data-id="${esc(m.id)}">Reveal without rolling</button>`;
 }
@@ -136,6 +146,7 @@ function details(m) {
     ${m.note ? `<p class="notice-text small">${esc(m.note)}</p>` : ''}
   </section>
   ${m.skills ? `<section class="card"><h3>Unique Skills</h3>${skills(m.skills)}</section>` : ''}
+  ${M.traits(m) ? `<section class="card"><h3>${sharedTitle(m)}</h3>${sharedHTML(m)}</section>` : ''}
   ${m.loot.length ? `<section class="card mon-lines"><h3>Loot</h3>${m.loot.map(([r, item]) => `<div><span class="muted">${esc(r)}</span> ${esc(item)}</div>`).join('')}</section>` : ''}
   ${m.about?.length ? `<section class="card"><h3>About it</h3>${m.about.map(([t, text]) => `<details class="ref"><summary><b>${esc(t)}</b></summary><p class="small">${esc(text).replace(/\n/g, '<br>')}</p></details>`).join('')}</section>` : ''}
   <button class="danger wide" data-act="rmMonster" data-id="${esc(m.id)}">Delete from library</button>`;

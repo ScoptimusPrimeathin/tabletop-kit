@@ -81,7 +81,7 @@ export function rows() {
     out.push({ id: `feat-${f.id}`, sec: 'feats', name: f.name, group: f.auto ? 'Learned automatically' : FEAT_KINDS[f.kind], sum: f.sum, src: f.src, text: f.text, of: f });
   }
   for (const g of book?.gear || []) {
-    out.push({ id: `item-${g.id}`, sec: 'items', name: g.name, group: g.cat || g.group || g.modes?.[0]?.cat || ITEM_KINDS[g.kind], sum: '', src: g.src, text: [g.note, ...(g.notes || []), g.detail].filter(Boolean).join('\n'), of: g });
+    out.push({ id: `item-${g.id}`, sec: 'items', name: g.name, group: g.cat || g.group || g.modes?.[0]?.cat || ITEM_KINDS[g.kind], sum: '', src: g.src, text: [g.desc, g.note, ...(g.notes || []), g.detail].filter(Boolean).join('\n'), of: g });
   }
   const school = new Map((book?.schools || []).map((x) => [x.id, x]));
   for (const x of school.values()) out.push({ id: `school-${x.id}`, sec: 'schools', name: x.name, group: x.from ? `From ${x.from}` : 'Schools', sum: `${x.join[0].rep} reputation to join`, src: x.src, text: x.text, of: x });

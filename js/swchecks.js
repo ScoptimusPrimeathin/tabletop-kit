@@ -1,5 +1,5 @@
 // =============================================================
-// swchecks.js — every Sword World skill check by name (v0.8.73)
+// swchecks.js — every Sword World skill check by name (v0.8.76)
 // -------------------------------------------------------------
 // Which class and package a named check uses (Core Rulebook I
 // p. 102-113), and what a character adds to it. The short hints are
@@ -12,6 +12,8 @@
 //   metal  -4 in metal armor
 //   anyone everyone adds their adventurer level and this ability
 //   also4  what the `also` class gets out of it, when that is less
+//   swim   not possible in metal armor, -2 in nonmetallic armor
+// Classes outside the core three are in MORE below.
 // =============================================================
 
 import * as B from './swbuilder.js';
@@ -45,13 +47,32 @@ export const SKILLS = {
   Pathology: { pack: 'Knowledge', cls: ['Sage'], also: ['Ranger', 'Observation'], what: 'Recognize a disease and how to treat it' },
   Detect: { cls: [], anyone: 'int', what: 'See through a lie, a fake, a disguise or an illusion' },
   Jump: { cls: [], anyone: 'agi', metal: true, what: 'Leap far or high. The Target Number is usually 10' },
+  Swim: { cls: [], anyone: 'agi', swim: true, what: 'Swim for a minute. The Target Number is usually 10. +2 with a free hand, −2 with a pack on your back or in a current' },
+  Investigation: { cls: [], anyone: 'int', what: 'Ask around for clues. Takes an hour, and your class has to suit the people you talk to' },
   Climb: { pack: 'Movement', cls: SR, metal: true, anyone: 'str', what: 'Go up or down a wall, cliff or rope. The Target Number is usually 10' },
   Strength: { cls: [], anyone: 'str', what: 'Lift, push, break or bend something heavy, such as a stuck door' },
 };
+/**
+ * What the packages of the other classes cover, by the key of the check on
+ * the sheet: Rider and Alchemist (Core Rulebook III p. 82-83), Geomancer
+ * (Magus Arts p. 18), Bibliomancer. `beside`: the mount does it.
+ */
+const MORE = {
+  'check:Rider:Rider Movement': { does: ['Tumble'] },
+  'check:Rider:Rider Knowledge': { does: ['Cartography'] },
+  'check:Rider:Rider Observation': { does: ['Track', 'Notice', 'Danger Sense', 'Search', 'Spot Trap'], beside: true },
+  'check:Alchemist:Alchemist Knowledge': { does: ['Insight', 'Literature', 'Herbology'] },
+  'check:Geomancer:Geomancer Observation': { does: ['Search', 'Meteorology'] },
+  'check:Bibliomancer:Literature': { does: ['Literature'] },
+};
+const NO_WEAK = ', which can\'t find a Weak Point';
 export const ANYONE = Object.keys(SKILLS).filter((n) => SKILLS[n].anyone);
 const ABILITY = { int: 'Intelligence', agi: 'Agility', str: 'Strength' };
 export const inUse = (b, test) => b.gear.some((g) => g.eq && test(B.itemOf(g)));
 const METAL = -4;
+/** Why this check can't work at all right now, or ''. */
+export const barred = (b, name) => (SKILLS[name]?.swim && inUse(b, (i) => i.cat === 'Metal Armor') ? 'You can\'t swim in metal armor (Core Rulebook II, p. 75)' : '');
+const wet = (b, name) => (SKILLS[name]?.swim && inUse(b, (i) => i.cat === 'Nonmetallic Armor') ? -2 : 0);
 export const metalPenalty = (b, name) => (SKILLS[name]?.metal && inUse(b, (i) => i.cat === 'Metal Armor') ? METAL : 0);
 
 /**
@@ -62,20 +83,35 @@ export const metalPenalty = (b, name) => (SKILLS[name]?.metal && inUse(b, (i) =>
 export function bestWay(b, d, name, nature = false, only = '') {
   const s = SKILLS[name];
   const cls = only ? [only] : s.cls;
-  const mine = (k) => (s.key ? k[s.key] : cls.includes(k.cls) && k.key.endsWith(`:${s.pack}`) && !(s.nature && k.cls === 'Ranger' && !nature));
+  if (s.key) return knowledge(d) || { sv: 0, none: true, from: `straight roll, no ${cls.join(' or ')}` };
+  const mine = (k) => cls.includes(k.cls) && k.key.endsWith(`:${s.pack}`) && !(s.nature && k.cls === 'Ranger' && !nature);
   const ways = d.checks.filter((k) => mine(k) || (s.also && k.cls === s.also[0] && k.key.endsWith(`:${s.also[1]}`)))
-    .map((k) => ({ sv: k.sv, from: `${k.name.includes('(') ? k.name : `${k.name} (${k.cls})`}${s.also4 && k.cls === s.also[0] ? `, ${s.also4}` : ''}`, cls: k.cls }))
+    .map((k) => ({ sv: k.sv, from: `${label(k)}${s.also4 && k.cls === s.also[0] ? `, ${s.also4}` : ''}`, cls: k.cls }))
     .map((k) => (s.tools && k.cls === 'Scout' && !b.gear.some((g) => /^Scout's Tools/.test(B.itemOf(g).name)) ? { ...k, sv: k.sv - 4, from: `${k.from}, no Scout's Tools −4` } : k));
   if (s.anyone) ways.push({ sv: d.level + d.mods[s.anyone], from: `Adventurer level + ${ABILITY[s.anyone]}` });
-  return ways.sort((x, y) => y.sv - x.sv)[0] || { sv: 0, none: true, from: `straight roll, no ${[...cls, ...(s.also && !only ? [s.also[0]] : [])].join(' or ')}${s.nature && !nature && !only && b.classes.Ranger ? ' (Rangers need natural surroundings)' : ''}` };
+  // A rule that names one class leaves the other packages out too.
+  if (!only) for (const k of d.checks) if (MORE[k.key]?.does.includes(name)) ways.push({ sv: k.sv, from: label(k), cls: k.cls, beside: MORE[k.key].beside });
+  ways.sort((x, y) => y.sv - x.sv || !!x.beside - !!y.beside);
+  const [best] = ways;
+  if (!best) return { sv: 0, none: true, from: `straight roll, no ${[...cls, ...(s.also && !only ? [s.also[0]] : [])].join(' or ')}${s.nature && !nature && !only && b.classes.Ranger ? ' (Rangers need natural surroundings)' : ''}` };
+  if (!best.beside) return best;
+  const next = ways.find((x) => !x.beside)?.sv || 0;
+  return { ...best, from: `${best.from}, with your mount beside you. Without it ${next < 0 ? '−' : '+'}${Math.abs(next)}` };
+}
+const label = (k) => (k.name.includes('(') ? k.name : `${k.name} (${k.cls})`);
+/** Monster Knowledge: a Sage's, or a Rider's, or a Dark Hunter's for some types. The same order as on the sheet. */
+function knowledge(d) {
+  const k = d.checks.find((x) => x.monsters) || d.checks.find((x) => x.identify) || d.checks.find((x) => /^Monster Knowledge \(/.test(x.name));
+  return k && { sv: k.sv, from: `${label(k)}${k.identify ? NO_WEAK : ''}`, cls: k.cls };
 }
 
-/** One check for a character: { name, what, sv, from, none }. Null without a finished sheet or such a check. */
+/** One check for a character: { name, what, sv, from, none, no }. `no` = why it can't work now. Null without a finished sheet or such a check. */
 export function named(b, d, name, nature = false) {
   if (!SKILLS[name] || !b?.done) return null;
   const x = bestWay(b, d, name, nature);
-  const n = metalPenalty(b, name);
-  return { name, what: SKILLS[name].what, sv: x.sv + n, from: `${x.from}${n ? ', metal armor −4' : ''}`, none: !!x.none };
+  const n = metalPenalty(b, name) + wet(b, name);
+  const no = barred(b, name);
+  return { name, what: SKILLS[name].what, sv: x.sv + n, from: no || `${x.from}${n ? `, ${SKILLS[name].swim ? 'nonmetallic armor −2' : 'metal armor −4'}` : ''}`, none: !!x.none, no };
 }
 /** Does it matter where the character is? Only for a Ranger. */
 export const outdoors = (b) => !!b.classes.Ranger;

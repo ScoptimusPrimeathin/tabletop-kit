@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.73 (the sheet in four parts, checks by name)
+**Version:** 0.8.76 (checks for every class, shared monster traits, item descriptions)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -1153,6 +1153,20 @@ Last of the three releases for the character sheet. It replaces the Inventory sc
 - **Bosses with a story** (`about`): what they are, look like and how they live is now the description. How they fight and past incidents stay under "About it", after identifying.
 - **Data (shared):** `desc` on a monster in `state.sw.monsters`, plain text from the private file, or typed in the editor. Importing also adds it to a book monster you changed, if that has none; your numbers stay. Combat Events have none.
 - **Search** finds words in descriptions. Daemon's Line monsters you haven't met stay out, as before.
+
+## v0.8.76 — Checks for every class, shared monster traits, item descriptions
+Scott asked for a look through the rulebooks for anything missed, and wants the gaps closed in stages. This is the first stage.
+- **Checks by name** (`js/swchecks.js`): `MORE` says what the packages of Rider, Alchemist (Core Rulebook III p. 82-83), Geomancer (Magus Arts p. 18) and Bibliomancer
+  cover. Before, those characters showed as untrained in the list. A rule that names one class (`only`) still leaves them out.
+- **Monster Knowledge** takes a Sage first, then a Rider (who can't find a Weak Point), then a Dark Hunter (some types only): the order the sheet already used.
+- **Rider Observation** needs the stunt Search Command. It is a `learnedChecks` of the class in the private data. The mount does it, so the hint also tells what the character has without it.
+- **Swim and Investigation** (Core Rulebook II p. 40, 74-76) are two more that anyone can try. Swim takes −2 in nonmetallic armor and doesn't roll in metal armor (`no` in `named()`);
+  the other bonuses depend on the water, so they go in the bonus box. Investigation is "any class", so it uses the adventurer level.
+- **Shared traits:** `traits(m)` in `js/swmonsters.js` has, in our own words, what the books print once for all undead, constructs, magitech and fairies. Shown after the monster is identified,
+  on its page and in its pop-up in a fight. A monster's own skills win. An unidentified ordinary fairy tells a Fairy Tamer that no roll is needed; an Olden Fairy doesn't.
+  Nothing is worked out from these in a fight: they are there to read.
+- **Item descriptions:** gear may have `desc` and `descSrc`, shown wherever the item is and found by the search in the Library.
+- **Data:** shared (the private file: `desc`, Rider Observation, one spell that was missing). Nothing new is saved per campaign. An older version ignores the new fields, and an older file only lacks the texts.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.
