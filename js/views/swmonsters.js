@@ -66,6 +66,13 @@ function list() {
 }
 
 // ---------- one monster ----------
+/** A monster's description. It needs no knowledge check. */
+const descHTML = (m) => `<p>${richText(m.desc)}</p>`;
+/** The same as a pop-up, for the fight screen. */
+export const openDesc = (m) => sheet(m.name, `${descHTML(m)}${m.src ? `<p class="muted small">${esc(m.src)}</p>` : ''}`);
+/** A button for it, or nothing when there is no description. */
+export const descButton = (m) => (m?.desc ? `<button class="chip small" data-act="monDesc" data-id="${esc(m.id)}" aria-label="Description of ${esc(m.name)}">📖 Description</button>` : '');
+
 function page(m) {
   const stats = M.statsKnown(m);
   const last = ui.monRoll?.id === m.id ? ui.monRoll : null;
@@ -80,8 +87,14 @@ function page(m) {
     ${last ? `<div class="potion-check"><b>${esc(last.text)}</b><br><span class="muted small">${esc(last.detail)}</span></div>` : ''}
     ${stats && M.weakKnown(m) ? '' : knowledge(m, stats)}
   </section>
+  ${description(m)}
   ${moodCard(m)}
   ${stats ? details(m) : ''}`;
+}
+
+function description(m) {
+  if (m.desc) return `<section class="card"><h3>Description</h3>${descHTML(m)}</section>`;
+  return m.custom || m.swarm ? '' : '<p class="muted small">No description yet. Import your newest private Sword World file (Settings, Sword World), or write one with Edit.</p>';
 }
 
 function knowledge(m, stats) {
@@ -137,6 +150,7 @@ const get = (el) => M.byId(el.dataset.id);
 
 export const actions = {
   openMonster: (el) => { ui.monFrom = null; ui.monId = el.dataset.id; ui.monScroll = document.getElementById('main').scrollTop; ui.monRoll = null; top(); emit(); },
+  monDesc: (el) => { openDesc(get(el)); },
   closeMonster: () => {
     ui.monId = null;
     if (ui.monFrom === 'job') { ui.tab = 'jobs'; ui.swTab = 'rolls'; ui.monFrom = null; }
@@ -230,6 +244,7 @@ function openEditor(m) {
         ${box('perception', 'Perception', m?.perception, 'text')}${box('move', 'Movement', m?.move, 'text')}
         ${box('language', 'Language', m?.language, 'text')}${box('habitat', 'Habitat', m?.habitat, 'text')}
       </div>
+      <label>Description<textarea rows="4" data-f="desc">${esc(m?.desc)}</textarea></label>
       <label>Unique Skills<textarea rows="6" data-f="skills">${esc(m?.skills)}</textarea></label>
       <label>Loot <span class="small">(one per line, like 2-7: Nothing)</span><textarea rows="4" data-f="loot">${esc(M.lootToText(m?.loot || []))}</textarea></label>
       ${box('note', 'Note', m?.note, 'text')}
@@ -264,7 +279,7 @@ function openEditor(m) {
       const name = own('name').value.trim();
       if (!name) return toast('Give it a name');
       const data = { ...(m || {}), id: m?.id || '', name };
-      for (const k of ['type', 'main', 'weakPoint', 'intellect', 'disposition', 'perception', 'move', 'language', 'habitat', 'skills', 'note']) data[k] = own(k).value;
+      for (const k of ['type', 'main', 'weakPoint', 'intellect', 'disposition', 'perception', 'move', 'language', 'habitat', 'skills', 'note', 'desc']) data[k] = own(k).value;
       for (const k of ['level', 'init', 'fort', 'will', 'rep', 'weak', 'soulscars']) data[k] = whole(own(k));
       data.loot = M.textToLoot(own('loot').value);
       data.parts = parts().map((p) => {

@@ -8,9 +8,11 @@
 //                intellect, perception, disposition, soulscars, language,
 //                habitat, rep, weak, weakPoint, init, move, fort, will,
 //                main, parts: [{ name, attack, qty, acc, dmg, eva, def, hp, mp }],
-//                skills, loot: [[range, item]], note, about, custom, edited }]
+//                skills, loot: [[range, item]], note, desc, about, custom, edited }]
 //              null = not given (blank for you to fill in).
 //              acc/eva/fort/will are Standard Values; +7 = Fixed Value.
+//              desc = what it looks like and how it lives. Never hidden,
+//              also not before a knowledge check.
 //   Campaign : state.swPlay.known = { monsterId: { stats, weak, tried } }
 //              weak and tried hold the log session they belong to.
 //
@@ -28,7 +30,7 @@ export const INTELLECTS = ['None', 'Animal', 'Low', 'Average', 'High', 'Servant'
 export const DISPOSITIONS = ['Friendly', 'Neutral', 'Hostile', 'Hungry', 'Instructed'];
 export const PART_NUMBERS = ['acc', 'dmg', 'eva', 'def', 'hp', 'mp'];
 const NUMBERS = ['level', 'soulscars', 'rep', 'weak', 'init', 'fort', 'will'];
-const TEXTS = ['name', 'type', 'src', 'intellect', 'perception', 'disposition', 'language', 'habitat', 'weakPoint', 'move', 'main', 'skills', 'note'];
+const TEXTS = ['name', 'type', 'src', 'intellect', 'perception', 'disposition', 'language', 'habitat', 'weakPoint', 'move', 'main', 'skills', 'note', 'desc'];
 
 /** Fixed Value = Standard Value + 7 (p. 383). */
 export const fixed = (n) => (n == null ? null : n + 7);
@@ -73,7 +75,12 @@ export function importMonsters(list) {
     const m = clean(raw);
     if (!m) continue;
     const old = lib.get(m.id);
-    if (old?.edited || old?.custom) { kept++; continue; }
+    if (old?.edited || old?.custom) {
+      // Your numbers stay, but a description it never had is added.
+      if (!old.custom && !old.desc && m.desc) lib.set(m.id, { ...old, desc: m.desc });
+      kept++;
+      continue;
+    }
     lib.set(m.id, m);
     added++;
   }

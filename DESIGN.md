@@ -1147,6 +1147,13 @@ Last of the three releases for the character sheet. It replaces the Inventory sc
 - **Colors:** always dark, tinted with the accent of the theme, so the light text reads on all of them.
 - **Data:** nothing new. Items are per campaign as before.
 
+## v0.8.75 — Monster descriptions
+- **Where:** a Description card on every monster's page, a 📖 button in a fight (setup, knowledge step, an enemy's turn), and in the pop-up of an enemy on the field.
+- **Never hidden** (Scott, 2026-12-31): no Monster Knowledge check, and the "hide all numbers" switch doesn't touch it. A few texts hint at a weakness; they show as printed. The Weak Point itself works as before.
+- **Bosses with a story** (`about`): what they are, look like and how they live is now the description. How they fight and past incidents stay under "About it", after identifying.
+- **Data (shared):** `desc` on a monster in `state.sw.monsters`, plain text from the private file, or typed in the editor. Importing also adds it to a book monster you changed, if that has none; your numbers stay. Combat Events have none.
+- **Search** finds words in descriptions. Daemon's Line monsters you haven't met stay out, as before.
+
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.
   Exceptional thresholds default to the 1/5 rule (50% → 1–10 / 91–100) unless the pasted chart gives explicit triplets.
