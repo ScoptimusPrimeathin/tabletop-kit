@@ -31,6 +31,7 @@ import { openPlace } from './places.js';
 import { on as jobsOn } from '../jobs.js';
 import { askAboutWork } from './jobs.js';
 import * as Fellow from './swfellow.js';
+import { sourceChip, peekActions } from './swworld.js';
 import { syncGuards } from '../swfellow.js';
 import { esc, fold, toast, sheet, closeSheet, askConfirm } from '../ui.js';
 
@@ -132,7 +133,7 @@ function renderCard(n) {
   <div class="row"><button data-act="back">← All NPCs</button></div>
   <section class="card">
     <h2 class="npc-title">${n.icon ? `${esc(n.icon)} ` : ''}${esc(n.name)}</h2>
-    ${n.role || u.modifier || u.noun ? `<p class="muted npc-role">${esc(n.role || [u.modifier, u.noun].filter(Boolean).join(' '))}</p>` : ''}
+    ${n.role || u.modifier || u.noun ? `<p class="muted npc-role">${esc(n.role || [u.modifier, u.noun].filter(Boolean).join(' '))}</p>` : ''}${sourceChip(n) && `<div class="chip-row">${sourceChip(n)}</div>`}
     ${big('npcSpeak', '💬', 'Speak in the log', 'Write what they say, as them', 'primary')}
     ${big('npcSay', '🎲', 'What do they say?', 'An idea for one line that fits their attitude')}
     ${big('talk', '🃏', talking ? 'Continue the conversation' : 'Have a conversation', 'Pick your tone and see how they react')}
@@ -720,6 +721,7 @@ export function makePerson(fields, done, note = '') {
 }
 
 export const actions = {
+  ...peekActions,
   ...Fellow.actions,
   openAt: recallActions.openAt,
   askWork: () => { const n = getNpc(ui.drafts.npcOpen); if (n) askAboutWork(n); },

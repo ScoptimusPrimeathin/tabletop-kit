@@ -18,6 +18,7 @@ import * as OB from '../obsidian.js';
 import * as L from '../swlibrary.js';
 import { entryBody } from './swlibrary.js';
 import { progress, openPart } from './swplay.js';
+import { godChip } from './swworld.js';
 import * as ST from '../swstory.js';
 import { storyPage, storyEntry, graceToggle } from './swstory.js';
 import { extras } from '../swextras.js';
@@ -533,7 +534,7 @@ function profilePart(c) {
       ${d.magic.map((x) => tile(x.key, x.magic, x.power, 'Magic Power')).join('')}</div>
     <p class="muted small">Tap a number to see where it comes from or change it by hand.</p></section>
   <section class="card"><div class="row spread"><h3>About</h3>${editChip('finish')}</div>
-    <p class="small">${b.bg ? `Background: ${esc(b.bg.name)}<br>` : ''}${[...INFO, ...PERSONALITY].filter(([k]) => b.info[k]).map(([k, l]) => `${l}: ${esc(k === 'creed' ? ST.creedText(b.info.creed) : b.info[k])}<br>`).join('')}</p>
+    <p class="small">${b.bg ? `Background: ${esc(b.bg.name)}<br>` : ''}${[...INFO, ...PERSONALITY].filter(([k]) => b.info[k]).map(([k, l]) => `${l}: ${esc(k === 'creed' ? ST.creedText(b.info.creed) : b.info[k])}<br>`).join('')}</p>${godChip(b.info.god) && `<div class="chip-row">${godChip(b.info.god)}</div>`}
     ${aboutLines(who(c))}
     <button class="wide" data-act="swbPerson">${hasAbout(who(c)) ? '✎ Looks and personality' : '🎲 Generate looks and personality'}</button>
     ${b.info.looks ? `<p>${para(b.info.looks)}</p>` : ''}${b.info.story ? `<p>${para(b.info.story)}</p>` : ''}

@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.81 (the Arena's characters and battlefields)
+**Version:** 0.8.82 (the world in the Library)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -73,6 +73,7 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/swgm.js`, `js/views/swgm.js` | Be your own GM: Target Numbers and bonuses in words, time, retries, falls, breaking things |
 | `js/swcond.js`, `js/views/swcond.js` | Invisible, blind, deaf, in water and more, as reminders in a fight |
 | `js/swarena.js`, `js/views/swarena.js` | The Arena: matches without a GM from tables, ranks, Glory Points and Glory Items |
+| `js/swworld.js`, `js/views/swworld.js` | The world in the Library: gods, history, regions, famous people; links to characters, places and NPCs |
 | `js/swmade.js`, `js/views/swmade.js` | Golems with Enhancing Items, undead and familiars: making them, their numbers, bringing them into a fight |
 | `js/swabyss.js` | Abyss Enhancement and its curses, Abyss Corruption, Essence Weaving, materials for Abyssal Magic |
 | `js/views/swabyss.js` | Essence Weaving and Abyss cards, the enhancement window, choices on a spell |
@@ -1250,6 +1251,15 @@ Battle Mastery p. 183-192: the recurring characters and the special battlefields
 - **Read as:** lent implements blow up on a casting roll of 4 or less (the book prints "4 or more", but the weapons' rule says less). Several reasons for double Dishonor Points still make it twice. The money for things blown up is paid for a win only.
   An ally in the fight attacks the enemy you picked, else the one with the least HP. Monsters open the drain when the water is worse for their side. An invitation you decline can come again.
 - **By hand:** cheaper processing from a friend.
+
+## v0.8.82 — The world in the Library
+What ten rulebooks tell about the world, as four sections of the Library's World group: Gods, History and peoples, Regions and places, Famous people.
+- **Data:** the texts are **shared**, in `extras.world.list`, private data file only. Without it the sections are hidden. `world` on an NPC or place card (the entry it was made from) is **per campaign**.
+- **Books:** an entry holds one part per book and shows the parts of the books that are on. An entry with no such part is hidden.
+- **Long texts** fold by heading. The app's search finds names and first lines of entries, the Library's own search the same.
+- **Links:** a god named in a character's faith or a place's details gets a button with the god's page, found by name (`godIn`). A god's page opens that god's spells. Race and class pages list what the world says about them.
+- **Cards:** a famous person becomes an NPC (role, race, gender, age, a short note), a place becomes a place card, inside its region's card when you have one. The text stays in the Library, the card has a button to it. An entry makes one card per campaign.
+- **Not in it:** maps and holy symbols, which are pictures. Books that disagree are shown one after another, not merged.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.
