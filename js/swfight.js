@@ -1364,7 +1364,7 @@ export function strike(t, act, r, list, o = {}) {
   if (act.damage && !parsed) throw new Error('Write the damage like 2d+3 or Power 10+4');
   return play(() => strike(byId(t.id), act, r, list.map((x) => byId(x.id)), o), () => {
     pay(t, act.mp); tally(t, act.does);
-    if (t.side === 'foe' && !t.pc && T.on()) { delete t.plan; (t.used ??= {})[act.name] = fight().round; if (list.length === 1) fight().focus = list[0].id; }
+    if (t.side === 'foe' && !t.pc && (T.on() || AR.guided())) { delete t.plan; (t.used ??= {})[act.name] = fight().round; if (list.length === 1) fight().focus = list[0].id; }
     const own = parsed?.power != null ? 'Magic Power' : act.name;
     const a = act.kind ? check(t, 'acc', [[own, act.sv || 0], ...(act.kind === 'eva' ? R.accParts(t, act.does === 'attack') : []), ...fxParts(t, act.kind === 'eva' ? 'acc' : 'cast'), [BY_HAND, o.acc || 0]], o.dice ?? t.dice) : null;
     const hitBy = [];
