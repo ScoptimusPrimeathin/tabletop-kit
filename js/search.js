@@ -184,7 +184,7 @@ function rules(add) {
       if (!met(m)) continue;
       add('rules', '👹', m.name, ['monster', m.id], {
         sub: inline(`Monster${m.level == null ? '' : `, level ${m.level}`}`, m.type, m.habitat),
-        text: M.statsKnown(m) ? join(m.skills, m.note, m.loot.map(([, x]) => x), M.weakKnown(m) && m.weakPoint && `Weak Point: ${m.weakPoint}`) : '',
+        text: join(m.desc, ...(M.statsKnown(m) ? [m.skills, m.note, m.loot.map(([, x]) => x), M.weakKnown(m) && m.weakPoint && `Weak Point: ${m.weakPoint}`] : [])),
       });
     }
   }

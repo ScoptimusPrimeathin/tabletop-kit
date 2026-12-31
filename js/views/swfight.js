@@ -18,6 +18,7 @@ import * as B from '../swbuilder.js';
 import * as M from '../swmonsters.js';
 import * as L from '../swlibrary.js';
 import * as F from '../swfight.js';
+import { descButton } from './swmonsters.js';
 import { backToJob, fightEnded } from './jobsw.js';
 import { fieldCards } from './swfield.js';
 import { favorites } from './swfavs.js';
@@ -89,7 +90,7 @@ function setup() {
     <p class="muted small">Characters with a finished sheet. HP and MP are the ones on the sheet.</p>${inIt.some((t) => !t.pc) ? `<p class="small">With you: ${inIt.filter((t) => !t.pc).map((t) => `<b>${esc(t.name)}</b> ${t.hp}/${t.maxHp} HP`).join(', ')}</p>` : ''}${bagRow(inIt.filter((t) => t.pc))}</section>
   ${fellowSetup()}${guardSetup()}
   ${event ? `<section class="card"><h3>${esc(event.name)} <span class="muted small">Combat Event, level ${event.level}</span></h3>${swarmFacts(event)}</section>` : `<section class="card"><h3>Enemies <span class="muted small">${count} of ${F.MAX_SIDE}</span></h3>
-    ${foes.map((g) => { const m = M.byId(g.mon); const s = g.tokens.reduce((n, t) => n + t.shards, 0); return `<div class="sf-foe"><span><b>${esc(g.tokens[0].name.split(':')[0])}</b> <span class="muted small">level ${m?.level ?? '—'}${g.tokens.length > 1 ? ` · ${g.tokens.length} sections` : ''}</span> ${moodChip(g)} ${rareChip(g)}</span>
+    ${foes.map((g) => { const m = M.byId(g.mon); const s = g.tokens.reduce((n, t) => n + t.shards, 0); return `<div class="sf-foe"><span><b>${esc(g.tokens[0].name.split(':')[0])}</b> <span class="muted small">level ${m?.level ?? '—'}${g.tokens.length > 1 ? ` · ${g.tokens.length} sections` : ''}</span> ${moodChip(g)} ${rareChip(g)} ${descButton(m)}</span>
       <span class="sf-step"><span class="muted small">Shards</span>${step('sfShard', s, `data-id="${g.id}"`)}<button class="icon-btn" data-act="sfDrop" data-id="${g.id}" aria-label="Remove">✕</button></span></div>`; }).join('') || '<p class="muted small">Tap a monster below to add it. Tap it again for another one.</p>'}
     <label class="toggle small"><input type="checkbox" data-act="tacticsSwitch" ${TAC.on() ? 'checked' : ''}> <span>Enemies act by personality <span class="muted">(this campaign, a house rule)</span></span></label>
     ${rareToggle()}
@@ -116,7 +117,7 @@ function before() {
   ${rareCard()}
   ${F.swarmed() ? '<section class="card"><p class="small">A Combat Event needs no Monster Knowledge check and no placement: everyone is in the same place (p. 22).</p></section>' : `<section class="card"><h3>Monster Knowledge</h3>
     ${F.kinds().map((m) => { const k = M.known()[m.id]; const weak = k?.weak === M.sessionId(); return `<div class="sf-know"><div class="row spread"><b>${esc(m.name)}</b><span class="small ${weak ? 'sf-good' : 'muted'}">${weak ? `Weak Point: ${esc(m.weakPoint || 'none')}` : M.statsKnown(m) ? 'identified, Weak Point not found' : 'not identified'}</span></div>
-      <div class="chip-row">${weak ? '' : pcs.map((t) => { const c = F.pcOf(t); const did = f.asked?.includes(`${t.id}:${m.id}`); return btn('sfKnow', `🎲 ${esc(t.name)} ${signed(c.know?.sv || 0)}`, `data-id="${t.id}" data-mon="${esc(m.id)}" ${did ? 'disabled' : ''}`); }).join('') + btn('sfReveal', 'I know it', `data-mon="${esc(m.id)}"`)}</div></div>`; }).join('')}
+      <div class="chip-row">${weak ? '' : pcs.map((t) => { const c = F.pcOf(t); const did = f.asked?.includes(`${t.id}:${m.id}`); return btn('sfKnow', `🎲 ${esc(t.name)} ${signed(c.know?.sv || 0)}`, `data-id="${t.id}" data-mon="${esc(m.id)}" ${did ? 'disabled' : ''}`); }).join('') + btn('sfReveal', 'I know it', `data-mon="${esc(m.id)}"`)}${descButton(m)}</div></div>`; }).join('')}
     <label class="toggle"><input type="checkbox" data-act="sfHide" ${state.settings.swHideStats ? 'checked' : ''}> The book's rule: hide all numbers of a monster you haven't identified</label>
     <p class="muted small">Off is a house rule: a failed check only hides the Weak Point. This setting is for all campaigns.</p></section>`}
   <section class="card"><h3>Initiative <span class="muted small">enemies ${target ?? 'have no number'}</span></h3>
@@ -306,6 +307,7 @@ function turnPanel(t) {
   return `<section class="card sf-turn"><div class="row spread"><h3>${esc(faceOf(t))} ${esc(t.name)}'s turn</h3><button class="chip primary" data-act="sfDone">End turn</button></div>
     ${offered.map((h) => `<div class="sf-note row spread"><span>🤝 ${esc(F.byId(h.by).name)} hands you <b>${esc(h.name)}</b></span>${btn('sfTake', 'Take it <span class="small">(minor action)</span>', `data-id="${h.id}"`, 'primary')}</div>`).join('')}
     ${fxLine(t)}${t.moved && !t.full ? `<p class="sf-note muted">${F.fight().round === 1 && !s.went ? 'Placed in front, which counts as a normal move' : 'Moved'}: no shooting or spells this turn unless a feat allows it.</p>` : ''}${t.full ? '<p class="sf-note muted">Full move: no major action this turn.</p>' : ''}
+    ${t.pc ? '' : descButton(F.monOf(t))}
     ${planBox(t)}
     <div class="chip-row">${tab('attack', '⚔️ Attack')}${(t.pc ? B.derive(c.build).magic.some((m) => m.cls) : skills.some((x) => x.magic)) ? tab('spell', '✨ Spell') : ''}${t.pc ? '' : tab('skill', '🔥 Skill')}${F.itemsOf(t).length || F.beyond(t).length ? tab('item', '🧪 Item') : ''}${tab('move', '👣 Move')}${tab('effect', '⏳ Reminder')}${feats.length ? tab('feat', '🎖️ Feat') : ''}${tab('other', '✎ Other')}</div>
     ${s.act ? { attack: attackPanel, spell: spellPanel, skill: skillPanel, move: movePanel, effect: effectPanel, feat: featPanel, item: itemPanel, other: otherPanel }[s.act](t, s) : ''}
@@ -555,6 +557,7 @@ function openToken(id) {
       <p class="muted small">A physical hit subtracts Defense${see ? ` (${F.defense(t)})` : ''} for you.</p>
       ${t.pc && !t.fled && down && !v.dead ? `<div class="chip-row">${v.hp <= 0 ? '<button class="chip primary" data-do="death">🎲 Death Check</button>' : ''}<button class="chip" data-do="wake">Wake up</button></div>` : ''}
       ${see ? `<p class="small">Evasion ${fixed(F.guard(t, 'eva'))} · Fortitude ${fixed(F.guard(t, 'fort'))} · Willpower ${fixed(F.guard(t, 'will'))} · Defense ${F.defense(t)}${m ? `<br>Accuracy ${fixed(F.partOf(t)?.acc)} · Damage ${F.partOf(t)?.dmg == null ? '—' : `2d${F.partOf(t).dmg ? signed(F.partOf(t).dmg) : ''}`}` : ''}</p>` : ''}
+      ${m?.desc ? `<details class="help"><summary>Description</summary><p class="small">${richText(m.desc)}</p></details>` : ''}
       ${rareFacts(t)}
       ${TAC.moodOf(t) ? `<div class="row spread"><span>Personality: ${moodIcon(t)}<b>${TAC.moodOf(t).name}</b>${t.run ? ', running' : ''}</span><button class="chip" data-do="mood">Change</button></div>` : ''}
       ${m && F.weakness(m) ? `<p class="small sf-good">Weak Point: ${esc(F.weakness(m).text)}</p>` : ''}
