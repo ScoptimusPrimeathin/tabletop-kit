@@ -26,6 +26,7 @@ import * as SW from './swordworld.js';
 import * as B from './swbuilder.js';
 import * as P from './swplay.js';
 import { stuck } from './swabyss.js';
+import { fees, reps } from './swupgrade.js';
 import * as A from './swalong.js';
 
 const KEEP = 60; // lines of purse history
@@ -106,7 +107,7 @@ export function blocked(place, g) {
 }
 /** Add to (sign 1) or take off (−1) what a character has spent on things they no longer have. */
 function settle(b, g, n, sign) {
-  b.used = { ...b.used, g: (b.used?.g || 0) + sign * B.unitPrice(g) * n, rep: (b.used?.rep || 0) + sign * (B.itemOf(g).rep || 0) * n };
+  b.used = { ...b.used, g: (b.used?.g || 0) + sign * B.unitPrice(g) * n, rep: (b.used?.rep || 0) + sign * B.unitRep(g) * n };
 }
 const keep = (place) => { if (place === 'bag') save('swPlay'); else B.touch(pcOf(place)); };
 
@@ -223,11 +224,11 @@ function note(what, g) {
  * Returns why not, or ''. Reputation is always the character's own.
  */
 export function buy(c, item, o = {}) {
-  const cost = item.price || 0;
+  const cost = (item.price || 0) + fees({ up: item.up });
   if (o.purse && bag().g < cost) return `The purse has only ${bag().g.toLocaleString('en-US')}G`;
-  if (o.purse && o.bag && !item.rep) { // nothing to do with the character
+  if (o.purse && o.bag && !item.rep && !reps({ up: item.up })) { // nothing to do with the character
     if (cost) note(`Bought ${item.name}`, -cost);
-    add({ id: item.id, ...(item.grade ? { grade: item.grade } : {}) }); // like something found: no character paid for it
+    add({ id: item.id, ...(item.grade ? { grade: item.grade } : {}), ...(item.up?.length ? { up: item.up } : {}) }); // like something found: no character paid for it
     return '';
   }
   if (o.purse && cost) {

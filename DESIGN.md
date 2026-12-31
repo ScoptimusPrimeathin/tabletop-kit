@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.76 (checks for every class, shared monster traits, item descriptions)
+**Version:** 0.8.77 (weapon and armor upgrades, personal equipment)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -69,6 +69,7 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/views/swarcane.js` | Arcane Magic card, the window to get a spell, the form to type one in |
 | `js/swplan.js` | Planning a character ahead: class levels in order, their XP, feats on the way |
 | `js/views/swplan.js` | The plan page, and up to three classes side by side |
+| `js/swupgrade.js`, `js/views/swupgrade.js` | Weapon and armor upgrades and personal equipment: rules, prices, the window |
 | `js/swabyss.js` | Abyss Enhancement and its curses, Abyss Corruption, Essence Weaving, materials for Abyssal Magic |
 | `js/views/swabyss.js` | Essence Weaving and Abyss cards, the enhancement window, choices on a spell |
 | `js/swmonsters.js` | Monster library: import, search, Monster Knowledge, typical numbers by level |
@@ -1167,6 +1168,22 @@ Scott asked for a look through the rulebooks for anything missed, and wants the 
   Nothing is worked out from these in a fight: they are there to read.
 - **Item descriptions:** gear may have `desc` and `descSrc`, shown wherever the item is and found by the search in the Library.
 - **Data:** shared (the private file: `desc`, Rider Observation, one spell that was missing). Nothing new is saved per campaign. An older version ignores the new fields, and an older file only lacks the texts.
+
+## v0.8.77 — Weapon and armor upgrades, personal equipment
+Second stage of the rulebook gaps; Scott approved the plan 2026-12-31. Core Rulebook II p. 112 and 242-245, III p. 245-246.
+- **Where:** ⚒️ Upgrade in an item's details, and "Buy with upgrades" on weapons, armor and shields in the shop. One window for both: pick the work, see the new name, numbers and cost, confirm.
+- **How it counts:** `gear.up` is a list of what was done, each with what it cost. `itemOf()` works it into the item (name, Minimum Strength, Power, Accuracy, Defense), then Abyss Enhancements come on top,
+  so the sheet, the Gear screen and fights need nothing special. The money is part of `unitPrice()`, Reputation of `unitRep()`: moving, selling and undoing a purchase stay right.
+- **Order:** Magic Weapon or Armor +1 can't follow anything that makes the item magic (Fairy, Ignidite, Abyss, rank SS). Picked together, the +1 is done first.
+- **Silvered** only when buying, or during character creation. "It came like this" adds any work for free, for things that were found.
+- **Ignidite** needs an Acquaintance with a Dark Dwarf Blacksmith (Core Rulebook III p. 127), 100 Reputation once per character. The one in Epic Treasury counts. Not for guns, which have no Power of their own.
+- **Fairy Weapon** in a fight: the password row in the attack panel sets the type, and the Weak Point bonus counts it. The Minor Action is noted, not enforced.
+- **Bulletproof** in a fight: "Gun hit" in a character's pop-up lowers the damage by the armor's Defense and uses one of six. An enemy's own attack roll doesn't do it by itself.
+- **Personal equipment:** `build.me` is a tag for the owner, so a thing works only for them and says so for others. +2 in an ability only counts for its one check, so it adds 0 or 1 there.
+  One kind of personal equipment per item. A weapon that is also an implement has to be in use.
+- **Assumed:** the waiting time is shown, and the item can be used at once. A repair adds to what was spent, not to what the armor is worth.
+- **Left out:** the Barbarous Rage enhancements (Magic Weapon +2 and Soulscar Processing).
+- **Data:** per campaign, with the item. Older versions show the item without its upgrades. The private file now has the whole Power Table, 0 to 100, because forged weapons can have any Power.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

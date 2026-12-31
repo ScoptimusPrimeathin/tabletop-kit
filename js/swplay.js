@@ -250,7 +250,7 @@ export function part(b, g, qty, how) {
   const each = B.unitPrice(g);
   const worth = B.saleValue(g);
   if (how !== 'undo') {
-    b.used = { g: (b.used?.g || 0) + each * n, rep: (b.used?.rep || 0) + (B.itemOf(g).rep || 0) * n };
+    b.used = { g: (b.used?.g || 0) + each * n, rep: (b.used?.rep || 0) + B.unitRep(g) * n };
     if (how === 'sold') post(b, { what: `Sold ${B.itemOf(g).name}${n > 1 ? ` ×${n}` : ''}`, g: Math.floor(worth / 2) * n });
   }
   if (n >= (g.qty || 1)) b.gear = b.gear.filter((x) => x !== g); else g.qty -= n;

@@ -35,6 +35,7 @@ import * as T from '../swline.js';
 import * as PRO from '../swprologue.js';
 import * as TAC from '../swtactics.js';
 import * as R from '../swrare.js';
+import * as UP from '../swupgrade.js';
 import { rareCard, rareChip, rareFacts, rareIcon, rareToggle, actions as rareActions } from './swrare.js';
 import { planBox, moodChip, moodIcon, openMood } from './swtactics.js';
 import { fellowSetup, fightActions } from './swfellow.js';
@@ -268,7 +269,7 @@ function plain(t, s) {
     const list = w.power == null ? bullets(c) : [];
     const bullet = list.find((e) => e.id === s.bullet) || list[0] || null;
     const power = w.power ?? bullet?.rolls[0].power ?? w.lastPower;
-    return { name: w.name, w, r: weaponReach(c, w), max: 1, bullet, list, power, mp: bullet ? L.mpCost(bullet) || 0 : 0, magic: w.magic, heals: bullet && F.heals(bullet, bullet.rolls[0]), type: bullet?.type || '' };
+    return { name: w.name, w, r: weaponReach(c, w), max: 1, bullet, list, power, mp: bullet ? L.mpCost(bullet) || 0 : 0, magic: w.magic, heals: bullet && F.heals(bullet, bullet.rolls[0]), type: bullet?.type || w.type || '' };
   }
   if (s.act === 'attack') { const p = F.partOf(t) || {}; return { name: p.attack || 'Attack', r: { n: farOf(t, s) }, max: 1, act: { name: p.attack || 'Attack', does: 'attack', sv: p.acc ?? 0, kind: 'eva', damage: p.dmg == null ? '2d' : `2d${p.dmg ? signed(p.dmg) : ''}` } }; }
   if (s.act === 'spell' && t.pc) { const e = spellById(s.key); return e && !L.castBlock(F.pcOf(t).build, e) ? { name: e.name, e, r: F.reach(e.range), ...F.spread(e), mp: L.mpCost(e), magic: !e.table, type: e.type || '' } : null; }
@@ -357,7 +358,13 @@ function attackPanel(t, s) {
   const c = F.pcOf(t);
   return `<div class="chip-row">${weapons(t).map((w) => btn('sfKey', `${esc(w.name)} <span class="muted small">${signed(w.acc)}</span>`, `data-id="${esc(w.id)}" aria-pressed="${s.key === w.id}"`, s.key === w.id ? 'primary' : '')).join('') || `<span class="muted small">${esc(c.name)} has no weapon ready.</span>`}</div>
     ${x?.w.power == null && x ? `<div class="chip-row">${x.list.map((e) => btn('sfBullet', `${esc(e.name)} <span class="muted small">Power ${e.rolls[0].power}</span>`, `data-id="${esc(e.id)}"`, x.bullet === e ? 'primary' : '')).join('') || (speechNote(c) || '<span class="warn small">No bullet spell known for this gun.</span>')}</div>` : ''}
-    ${x ? aim(t, s, x) : ''}`;
+    ${x ? fairyTypes(c, x.w) : ''}${x ? aim(t, s, x) : ''}`;
+}
+/** A Fairy Weapon: which password is spoken now. */
+function fairyTypes(c, w) {
+  const g = c.build.gear.find((y) => y.uid === F.attackOf(c, w)?.uid);
+  const types = g ? UP.typesOf(g) : [];
+  return types.length ? `<p class="small">Password, a Minor Action:</p><div class="chip-row">${['', ...types].map((n) => btn('sfPassword', n || 'No type', `data-id="${esc(n)}" data-uid="${esc(g.uid)}" aria-pressed="${UP.typeNow(g) === n}"`, UP.typeNow(g) === n ? 'primary' : '')).join('')}</div>` : '';
 }
 
 const factsOf = (e) => [e.cost, e.tar, e.range, e.dur, e.res && `resist: ${e.res}`, e.type].filter(Boolean).join(' · ');
@@ -553,7 +560,7 @@ function openToken(id) {
       ${see ? `<div class="swp-line"><b>HP</b><span class="swp-num">${v.hp ?? '—'} / ${v.maxHp ?? '—'}</span>${bar(v.hp, v.maxHp)}</div>${v.mp == null ? '' : `<div class="swp-line"><b>MP</b><span class="swp-num">${v.mp} / ${v.maxMp}</span>${bar(v.mp, v.maxMp)}</div>`}` : '<p class="muted">Not identified, so its numbers are hidden.</p>'}
       ${down ? `<p class="warn"><b>${t.fled ? 'Left the fight' : v.dead ? 'Dead' : t.pc ? 'Unconscious' : 'Defeated'}</b></p>` : ''}
       <div class="row"><input type="number" inputmode="numeric" min="0" id="sf-amt" placeholder="Amount" aria-label="Amount"></div>
-      <div class="chip-row"><button class="chip" data-do="hit">Physical hit</button><button class="chip" data-do="magic">Magic hit</button><button class="chip" data-do="heal">Heal</button>${v.mp == null ? '' : '<button class="chip" data-do="spend">Spend MP</button><button class="chip" data-do="gain">Regain MP</button>'}</div>
+      <div class="chip-row"><button class="chip" data-do="hit">Physical hit</button><button class="chip" data-do="magic">Magic hit</button>${t.pc && UP.vest(F.pcOf(t)?.build) ? `<button class="chip" data-do="gun">Gun hit <span class="muted small">Bulletproof ${UP.left(UP.vest(F.pcOf(t).build))}</span></button>` : ''}<button class="chip" data-do="heal">Heal</button>${v.mp == null ? '' : '<button class="chip" data-do="spend">Spend MP</button><button class="chip" data-do="gain">Regain MP</button>'}</div>
       <p class="muted small">A physical hit subtracts Defense${see ? ` (${F.defense(t)})` : ''} for you.</p>
       ${t.pc && !t.fled && down && !v.dead ? `<div class="chip-row">${v.hp <= 0 ? '<button class="chip primary" data-do="death">🎲 Death Check</button>' : ''}<button class="chip" data-do="wake">Wake up</button></div>` : ''}
       ${see ? `<p class="small">Evasion ${fixed(F.guard(t, 'eva'))} · Fortitude ${fixed(F.guard(t, 'fort'))} · Willpower ${fixed(F.guard(t, 'will'))} · Defense ${F.defense(t)}${m ? `<br>Accuracy ${fixed(F.partOf(t)?.acc)} · Damage ${F.partOf(t)?.dmg == null ? '—' : `2d${F.partOf(t).dmg ? signed(F.partOf(t).dmg) : ''}`}` : ''}</p>` : ''}
@@ -586,10 +593,10 @@ function openToken(id) {
     if (act === 'flee') F.flee(id, !!t.fled);
     if (act === 'wake') F.wake(id);
     if (act === 'death') show(F.deathCheck(id));
-    if (['hit', 'magic', 'heal', 'spend', 'gain'].includes(act)) {
+    if (['hit', 'magic', 'gun', 'heal', 'spend', 'gain'].includes(act)) {
       const n = num(el.querySelector('#sf-amt').value, 0);
       if (!(n > 0)) { toast('Type an amount first'); return; }
-      F.adjust(id, act === 'spend' || act === 'gain' ? 'mp' : 'hp', act === 'heal' || act === 'gain' ? n : -n, act === 'hit');
+      F.adjust(id, act === 'spend' || act === 'gain' ? 'mp' : 'hp', act === 'heal' || act === 'gain' ? n : -n, act === 'hit', act === 'gun');
     }
     draw();
   });
@@ -760,6 +767,7 @@ export const actions = {
 
   sfAct: (el) => { const t = now(); const s = pickState(t); if (s.act === el.dataset.id && !s.form) { s.act = ''; emit(); } else choose(t, el.dataset.id); },
   sfKey: (el) => { const t = now(); const s = pickState(t); Object.assign(s, { key: el.dataset.id, bullet: null, mp: null, roll: 0, stones: [], stoneMp: null }); suggest(t, s); emit(); },
+  sfPassword: (el) => { const t = now(); F.password(t.id, el.dataset.uid, el.dataset.id); },
   sfBullet: (el) => { const t = now(); const s = pickState(t); s.bullet = el.dataset.id; s.mp = null; suggest(t, s); emit(); },
   sfAnyFar: () => { pickState(now()).anyFar = true; emit(); },
   sfFar: (el) => { const t = now(); const s = pickState(t); s.far = +el.dataset.id; suggest(t, s); emit(); },

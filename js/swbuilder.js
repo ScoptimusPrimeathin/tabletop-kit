@@ -47,6 +47,7 @@ import { play } from './swordworld.js';
 import * as F from './swforms.js';
 import * as S from './swschools.js';
 import * as A from './swabyss.js';
+import * as U from './swupgrade.js';
 import * as AR from './swarcane.js';
 import { shown } from './swbooks.js';
 
@@ -155,7 +156,7 @@ export const fromStock = (key) => { const [id, grade] = key.split('#'); const g 
 
 /** The data for something a character owns (typed-in items carry their own). */
 export const gearById = (id) => lookup().gear.get(id) || null;
-export const itemOf = (g) => A.enhanced(plainItem(g), g);
+export const itemOf = (g) => A.enhanced(U.upgraded(plainItem(g), g), g);
 const plainItem = (g) => {
   const item = g.custom || gearById(g.id) || { id: g.id, name: g.id, kind: 'item', missing: true };
   if (g.flex && flexRule()) return { ...item, name: `${item.name} with Flex Grip`, min: (item.min || 0) + flexRule().min };
@@ -487,19 +488,21 @@ export function languages(b) {
 }
 
 // ---------- gear ----------
-export const unitPrice = (g) => (g.sword ? 0 : (g.paid ?? itemOf(g).price ?? 0) + (g.implement ? IMPLEMENT_COST : 0) + (g.knife ? IMPLEMENT_COST : 0) + A.fees(g) + (g.denuded ? F.denudePrice(itemOf(g)) : 0) + (g.flex ? flexPrice(g) : 0));
+export const unitPrice = (g) => (g.sword ? 0 : (g.paid ?? itemOf(g).price ?? 0) + (g.implement ? IMPLEMENT_COST : 0) + (g.knife ? IMPLEMENT_COST : 0) + A.fees(g) + U.fees(g) + (g.denuded ? F.denudePrice(itemOf(g)) : 0) + (g.flex ? flexPrice(g) : 0));
+/** Reputation it took: the item's own, and what made it personal. */
+export const unitRep = (g) => (itemOf(g).rep || 0) + U.reps(g);
 /** What selling is based on: treasure cost nothing, but it is worth its price. Loot (`sell`) brings its full price. */
 export function saleValue(g) {
   const item = itemOf(g);
   const part = g.left != null && g.pts && !/charge crystal/i.test(item.name) ? g.left / g.pts : 1; // a Mako Stone with points used up
   if (item.sell) return Math.floor(item.sell * part) * 2;
-  return part * (g.found ? (item.price || 0) + A.fees(g) : unitPrice(g)) * A.saleFactor(g);
+  return part * (g.found ? (item.price || 0) + A.fees(g) + U.fees(g) : unitPrice(g)) * A.saleFactor(g);
 }
 export function money(b) {
   const start = (highRow(b)?.money ?? book()?.startMoney ?? 0) + earned(b, 'g') + (b.adj.money || 0);
   const spent = b.gear.reduce((n, g) => n + unitPrice(g) * (g.qty || 1), b.used?.g || 0) + (b.arcane?.known || []).reduce((n, k) => n + (k.paid || 0), 0);
   const rep = (highRow(b)?.reputation || 0) + earned(b, 'rep') + (b.adj.reputation || 0);
-  const repSpent = b.gear.reduce((n, g) => n + (itemOf(g).rep || 0) * (g.qty || 1), b.used?.rep || 0)
+  const repSpent = b.gear.reduce((n, g) => n + unitRep(g) * (g.qty || 1), b.used?.rep || 0)
     + [...(b.schools || []), ...(b.secrets || [])].reduce((n, x) => n + (x.paid || 0), 0);
   return { start, spent, left: start - spent, rep, repLeft: rep - repSpent, repSpent };
 }
@@ -508,7 +511,8 @@ export function buy(b, item, d = derive(b)) {
   const g = { uid: uid(), id: item.id, qty: 1 };
   if (item.custom) g.custom = item;
   if (item.grade) g.grade = item.grade;
-  const stack = !item.custom && ['item', 'ammo'].includes(item.kind) && b.gear.find((x) => x.id === item.id && !x.eq && x.paid == null && x.pts == null && !x.fairy && (!item.grade || gemGrade(x) === item.grade));
+  if (item.up?.length) g.up = item.up; // bought with the work done, see swupgrade.js
+  const stack = !item.custom && ['item', 'ammo'].includes(item.kind) && b.gear.find((x) => x.id === item.id && !x.eq && x.paid == null && x.pts == null && !x.fairy && !x.up && (!item.grade || gemGrade(x) === item.grade));
   if (stack) { stack.qty = (stack.qty || 1) + 1; return stack; }
   b.gear.push(g);
   // Put weapons, armor and shields straight on when nothing is in the way.
@@ -721,8 +725,8 @@ function effects(b, known) {
   for (const x of race?.fxAt || []) if (x.level <= adventurerLevel(b)) add(x.fx, 'race', race.name);
   // The same feat for two categories counts for both, so the pick is part of its name.
   for (const k of known) add(featById(k.id)?.fx, `${k.id}:${k.pick || ''}`, featName(featById(k.id), k.pick), k.pick);
-  for (const [label, list, key = label] of [...F.extraFx(b), ...A.extraFx(b)]) add(list, key, label);
   const used = F.worn(b, inUse(b));
+  for (const [label, list, key = label] of [...F.extraFx(b), ...A.extraFx(b), ...U.extraFx(b, used)]) add(list, key, label);
   for (const g of used) add(itemOf(g).fx, itemOf(g).id, itemOf(g).name, g.pick);
   // Brands that reward wearing several different kinds of accessory.
   for (const [id, s] of Object.entries(book()?.sets || {})) {
@@ -853,13 +857,13 @@ export function derive(b) {
   });
   const fit = evadeOptions.filter((o) => !o.why).sort((x, y) => y.value - x.value);
   const dodge = fit.find((o) => o.cls === b.evadeWith) || fit[0] || null;
-  const worn = [...(a ? [[a.name, a.eva || 0]] : []), ...(s ? [[s.name, s.eva || 0]] : [])];
+  const worn = [...(a ? [[a.name, a.eva || 0]] : []), ...(s ? [[s.name, s.eva || 0], U.part(b, d, used, 'shield')] : [])];
   stat('eva', 'Evasion', [...(dodge?.parts || total(fx, 'eva', (e) => !e.class)), ...worn],
     { cls: dodge?.cls || '', options: evadeOptions, note: dodge ? '' : 'No class to dodge with: roll 2d plus this' });
 
   // Magic: one Magic Power per wizard class.
   d.magic = wizards.map((c) => {
-    const p = stat(`magic:${c.name}`, c.magic, [[`${c.name} level`, c.level], ['Intelligence modifier', mods.int], ...total(fx, 'magic', forClass(c.name))], { cls: c.name });
+    const p = stat(`magic:${c.name}`, c.magic, [[`${c.name} level`, c.level], ['Intelligence modifier', mods.int], U.magicPart(b, d, used, c.name), ...total(fx, 'magic', forClass(c.name))], { cls: c.name });
     if (b.adj.magic) { p.parts.push(['Your change', b.adj.magic]); p.value += b.adj.magic; }
     return magicLine(p, c.name, c.magic, c.level, total(fx, 'cast', forClass(c.name)));
   });
@@ -889,7 +893,7 @@ export function derive(b) {
     const pack = /^Monster Knowledge/.test(k.name) ? 'Knowledge' : PACKAGES.find((x) => k.name.endsWith(x));
     if (pack) bonus.push(...total(fx, 'package', (e) => !e.only || e.only === pack));
     const st = stat(`check:${k.cls}:${k.name}`, same ? `${k.name} (${k.cls})` : k.name,
-      [[`${k.cls} level`, k.level], [`${ABILITIES.find(([x]) => x === k.stat)[1]} modifier`, mods[k.stat]], [k.learned, k.plus || 0], ...bonus]);
+      [[`${k.cls} level`, k.level], [`${ABILITIES.find(([x]) => x === k.stat)[1]} modifier`, mods[k.stat]], [k.learned, k.plus || 0], k.name === 'Performance' ? U.part(b, d, used, 'music') : ['', 0], ...bonus]);
     return { key: st.key, name: st.name, sv: st.value, kind: k.kind || 'check', monsters: !!k.monsters, identify: !!k.identify, cls: k.cls };
   });
 
@@ -940,7 +944,7 @@ function attacks(b, d) {
       const blocked = fx.some((e) => e.stat === 'noFamily' && e.family === item.family) ? "can't be used with something you wear" : item.natural ? '' : modeProblems(b, d, item, m);
       const forCat = (e) => (!e.cat || e.cat === m.cat) && (!e.pick || e.choice === m.cat)
         && (!e.melee || cat.use === 'melee') && (!e.thrown || cat.use === 'throw') && (e.hands !== 2 || /^2H(?!#)/.test(m.stance)) && (!e.phys || !cat.magicFrom);
-      const acc = [[c ? `${c.name} level` : '', c?.level || 0], ['Dexterity modifier', c ? mods.dex : 0], [item.name, m.acc || 0], [g.plus?.name, g.plus?.acc || 0], ...total(fx, 'acc', forCat), ...total(fx, 'accFamily', (e) => e.family === item.family)];
+      const acc = [[c ? `${c.name} level` : '', c?.level || 0], ['Dexterity modifier', c ? mods.dex : 0], [item.name, m.acc || 0], [g.plus?.name, g.plus?.acc || 0], c ? U.weaponPart(b, d, g) : ['', 0], ...total(fx, 'acc', forCat), ...total(fx, 'accFamily', (e) => e.family === item.family)];
       const shooter = cat.magicFrom && cls.find((x) => x.name === cat.magicFrom);
       const dmg = cat.magicFrom
         ? [[`${cat.magicFrom} Magic Power`, shooter ? d.magic.find((x) => x.cls === shooter.name).power : 0]]
@@ -958,7 +962,7 @@ function attacks(b, d) {
         name: item.name + (tags.length ? ` (${tags.join(', ')})` : ''),
         acc: sum(acc), accParts: acc.filter(([, n]) => n), extra: sum(dmg), dmgParts: dmg.filter(([, n]) => n),
         power: m.power == null ? null : m.power + sum(total(fx, 'power', (e) => !e.family || e.family === item.family)),
-        crit: m.crit, critDown: c?.crit === -1, magic: !!cat.magicFrom, range: m.range || '',
+        crit: m.crit, critDown: c?.crit === -1, magic: !!cat.magicFrom, type: U.typeNow(g), range: m.range || '',
         why: blocked || (c ? (cat.magicFrom && !shooter ? `needs ${cat.magicFrom} levels to fire` : '') : 'no class you have can attack with this'),
       });
     });
@@ -977,7 +981,7 @@ function attacks(b, d) {
 // ---------- the Rolls screen ----------
 /** An attack in the shape swordworld.js rolls with. */
 export const asWeapon = (a) => ({
-  id: `s-${a.key}`, name: a.name, power: a.power, crit: a.crit, extra: a.extra, acc: a.acc, fencer: a.critDown, magic: a.magic, ...(a.item?.lowCrit ? { lowCrit: true } : {}), ...(a.hpCost ? { hpCost: a.hpCost } : {}),
+  id: `s-${a.key}`, name: a.name, power: a.power, crit: a.crit, extra: a.extra, acc: a.acc, fencer: a.critDown, magic: a.magic, ...(a.type ? { type: a.type } : {}), ...(a.item?.lowCrit ? { lowCrit: true } : {}), ...(a.hpCost ? { hpCost: a.hpCost } : {}),
 });
 
 /**

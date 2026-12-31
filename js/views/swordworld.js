@@ -27,6 +27,7 @@ import * as extraView from './swextras.js';
 import { actions as fieldActions, fieldCards } from './swfield.js';
 import * as daemonView from './swdaemon.js';
 import * as abyssView from './swabyss.js';
+import * as upgradeView from './swupgrade.js';
 import { actions as trapActions } from './swtraps.js';
 import * as planView from './swplan.js';
 import { pcMenuChip, openPcMenu, rename } from './swpc.js';
@@ -158,6 +159,7 @@ export const actions = {
   ...fieldActions,
   ...daemonView.actions,
   ...abyssView.actions,
+  ...upgradeView.actions,
   ...trapActions,
   ...arcaneActions,
   ...planView.actions,
