@@ -53,6 +53,7 @@
 //   made on such a token: a golem or undead, { by (character), id, items, cmd, type }; fam and form: a
 //   familiar outside its master's reach, whose damage its master takes; under = fell below 0 HP.
 //   goods in a snapshot: the gear before an Instant Golem (v0.8.79, swmade.js)
+//   arena       a match in the Arena (v0.8.80), see swarena.js. On a token: init = more Initiative
 //   state.swPlay.pcs[].won = { levels, shards }, for "End of session"
 //   Global   : settings.swHideStats = true: a failed knowledge check hides the
 //              monster's numbers (the book's rule, p. 382)
@@ -85,6 +86,7 @@ import * as S from './swswarm.js';
 import { tire } from './swline.js';
 import * as T from './swtactics.js';
 import * as R from './swrare.js';
+import * as AR from './swarena.js';
 import * as C from './swcond.js';
 import * as MK from './swmade.js';
 
@@ -614,7 +616,7 @@ export function knowledge(tokenId, m) {
   });
 }
 export const initiativeOf = (c) => Math.max(0, ...B.derive(c.build).checks.filter((k) => k.kind === 'initiative').map((k) => k.sv));
-export const foeInitiative = () => { const all = kinds().map((m) => m.init).filter((n) => n != null); return all.length ? Math.max(...all) : null; };
+export const foeInitiative = () => { const all = sideOf('foe').map((t) => { const n = monOf(t)?.init; return n == null ? null : n + (t.init || 0); }).filter((n) => n != null); return all.length ? Math.max(...all) : null; };
 
 export function rollInitiative() {
   return play(rollInitiative, () => {
@@ -640,6 +642,8 @@ export function place(t, area) {
 export function placeProblem() {
   const { first } = fight();
   const second = other(first);
+  const crowd = AR.crowd();
+  if (crowd) return crowd;
   const front = (s) => alive(s).filter((t) => t.area === 'front').length;
   const need = Math.min(alive(second).length, Math.max(1, Math.ceil(front(first) / 2)));
   return front(second) >= need ? '' : `${second === 'pc' ? 'Your side' : 'The enemy side'} goes second, so it needs at least ${need} in front`;
@@ -728,7 +732,7 @@ function passSide() {
   if (f.side === 'pc') for (const g of f.guards || []) { g.die = null; if (g.did !== f.round) { g.did = f.round; ended.push(...tick(actor(g))); } }
   sideOf(f.side).forEach((t) => { t.acted = false; t.moved = false; });
   f.turn = null;
-  if (f.side !== f.first) { ended.push(...countDown(f)); f.round += 1; f.who = null; }
+  if (f.side !== f.first) { ended.push(...countDown(f), ...thrown(f)); f.round += 1; f.who = null; }
   f.side = other(f.side);
   return ended;
 }
@@ -755,6 +759,23 @@ function countDown(f) {
   note(line, c.lost || c.last.hit ? line.split(': ').pop() : '');
   delete f.actor;
   return [line];
+}
+/** Bad Customers in the Arena: things fly at the end of each round (Battle Mastery p. 189). */
+function thrown(f) {
+  const e = AR.throwing();
+  if (!e || winner()) return [];
+  const all = f.tokens.filter((t) => !down(t) && !t.fled);
+  const out = [];
+  f.actor = e.name;
+  for (let i = 0; i < e.n && all.length; i++) {
+    const t = pickOne(`throw:${f.round}:${i}`, all); all.splice(all.indexOf(t), 1);
+    const d = two6(`threw:${f.round}:${i}`); const n = Math.max(0, sum2(d) + e.plus - against(t, false));
+    const l = lose(t, n);
+    out.push(`${e.name}: ${t.name}, ${two({ dice: d })} + ${e.plus}, ${l.text}`);
+    note(`hits ${t.name}, ${two({ dice: d })} + ${e.plus}: ${l.text}`, l.hi);
+  }
+  delete f.actor;
+  return out;
 }
 /** Who could go next, in the order of the field. A monster finishes all its sections first. */
 export function waiting() {
@@ -1098,7 +1119,8 @@ function pay(t, mp, stones = []) {
   const recs = U.pay(c.build, mp || 0, stones);
   recs.forEach((rec) => took(c, rec));
   if (mp || recs.length) B.touch(c);
-  return U.stoneWords(stones, recs);
+  const frown = recs.length ? AR.frown(c, 'stone') : '';
+  return U.stoneWords(stones, recs) + (frown && `. ${frown}`);
 }
 /** Remember what was taken out of the gear, for Undo. */
 function took(c, rec) { const h = fight().hist.at(-1); (h.took ??= []).push({ pc: c.id, rec }); }
@@ -1369,7 +1391,7 @@ export function strike(t, act, r, list, o = {}) {
       return { on: x.name, text: `${how}${l.text}${venom.text}${drunk}`, hi: l.hi, more: [...d.more, ...damageText({ ...roll, half: !d.hit, bonus, def, magic: !!act.magic }), ...(fire ? [`**Burning:** [${fire}], ${burnt} more magic damage`] : []), ...venom.more] };
     });
     if (act.left !== undefined && hitBy.length) hitBy.forEach((x) => addFx(x, { name: act.name, text: act.effect || '', left: act.left, by: t.id }));
-    if (act.does === 'attack' && t.side === 'foe' && T.on() && !tooMuch(t, 'attack')) T.again(t);
+    if (act.does === 'attack' && t.side === 'foe' && (T.on() || AR.guided()) && !tooMuch(t, 'attack')) T.again(t);
     return out;
   });
 }
@@ -1536,7 +1558,9 @@ export const reachesBag = (t) => I.isOn() && !!t.pc && (I.forAll() || carrier() 
 /** How many are left that nobody was handed. */
 export const spare = (g) => (g.qty || 1) - (fight().handed || []).filter((h) => h.uid === g.uid).length;
 const left = (list) => list.filter((x) => spare(x.g || x) > 0);
-export const itemsOf = (t) => (t.pc && pcOf(t)?.build ? left(U.things(U.atHand(pcOf(t).build, reachesBag(t)))) : []);
+export const itemsOf = (t) => (t.pc && pcOf(t)?.build ? left([...U.things(U.atHand(pcOf(t).build, reachesBag(t))), ...AR.usable(pcOf(t))]) : []);
+/** One of them by its id: { g, use }, or null. The Arena's own things are not in the gear. */
+export const itemAt = (t, id) => { const own = AR.usable(pcOf(t)).find((x) => x.g.uid === id); if (own) return own; const g = U.findAt(pcOf(t).build, id); const use = g && U.useOf(g); return use ? { g, use } : null; };
 export const stonesOf = (t) => (t.pc && pcOf(t)?.build ? U.stones(U.atHand(pcOf(t).build, reachesBag(t))) : []);
 /** What is in the bag while someone else carries it. */
 export const beyond = (t) => (I.isOn() && t.pc && !reachesBag(t) ? left(U.things(I.bag())) : []);
@@ -1578,13 +1602,13 @@ export const itemTargets = (t, use) => (use.to === 'touch' ? [t, ...sideOf('pc')
 export const quickPotion = (t, use, target) => use.take === 'potion' && target === t && !t.did?.potion && has(t, 'potion-master', /^$/);
 /** Use an item (p. 294). o: { more: added by you } */
 export function useItem(t, gearId, target, o = {}) {
-  const c = pcOf(t); const g = U.findAt(c.build, gearId);
-  const use = U.useOf(g);
+  const c = pcOf(t); const { g, use } = itemAt(t, gearId);
   if (use.power != null && !SW.powerRow(use.power)) throw new Error(`Add the numbers for Power ${use.power} first (Rolls, at the bottom).`);
   return play(() => useItem(byId(t.id), gearId, byId(target.id), o), () => {
-    if (quickPotion(t, use, target)) (t.did ??= {}).potion = true; else tally(t, 'other');
-    took(c, U.take(c.build, U.findAt(c.build, gearId)));
-    B.touch(c);
+    if (quickPotion(t, use, target)) (t.did ??= {}).potion = true; else if (!use.minor) tally(t, 'other');
+    if (g.arena) AR.spend(c, g.arena); else { took(c, U.take(c.build, U.findAt(c.build, gearId))); B.touch(c); }
+    const frown = use.take === 'potion' && AR.frown(c, 'potion');
+    if (frown) note(frown);
     return resolve(t, use.item.name, [target], (x) => {
       const y = pcOf(x);
       const said = []; let more = []; let hi = '';
@@ -1700,15 +1724,16 @@ export function skillsOf(t) {
   const own = (s) => !s.where || /^all/i.test(s.where) || !t.label || s.where.toLowerCase().split(/[,/&]| and /).some((x) => { const a = x.replace(/\(.*\)/, '').trim().replace(/s$/, ''); return a && t.label.toLowerCase().includes(a); });
   const extra = t.rare && R.borrowed(t);
   return [...out.filter((s) => s.head && own(s)).map((s) => {
+    const quick = /^[^\p{L}\d]*⏩/u.test(s.head) ? { quick: true } : {}; // a minor action
     const name = s.head.replace(/^(?:[●◯〇○►▶⏩🗨△\uFE0E\uFE0F]|\s)+/u, '');
     const h = name.match(/^(.*?)\s*\/\s*(\d+)\s*(?:\(\d+\))?\s*\/\s*(evasion|fortitude|willpower)\s*\/\s*(half|neg)/i);
     const spells = name.match(/^(.*?magi.*?)(\d+)\s*level?\s*[/,]\s*magic power\s*(\d+)/i);
     if (spells) return { name, text: s.text, magic: { cls: castersOf(spells[1]), level: +spells[2], power: +spells[3] } };
-    if (!h) return { name, text: s.text, major: /^[^\p{L}\d]*►/u.test(s.head) };
+    if (!h) return { name, text: s.text, major: /^[^\p{L}\d]*►/u.test(s.head), ...quick };
     const dmg = s.text.replace(/−|–/g, '-').match(/(\d+d(?:6)?\s*(?:[+-]\s*\d+)?)[^.]{0,40}?\bdamage/i);
     const left = s.text.match(/\((\d+) ?rounds?\)/i);
     return {
-      name: h[1], text: s.text,
+      name: h[1], text: s.text, ...quick,
       act: {
         name: h[1], does: /^[^\p{L}\d]*►/u.test(s.head) ? 'other' : '', sv: +h[2], kind: { e: 'eva', f: 'fort', w: 'will' }[h[3][0].toLowerCase()], half: /half/i.test(h[4]),
         damage: dmg ? dmg[1].replace(/\s/g, '') : '', magic: !/physical damage/i.test(s.text), ...(left ? { left: +left[1], effect: '' } : {}),

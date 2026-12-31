@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.79 (golems, undead and familiars)
+**Version:** 0.8.80 (the Arena)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -72,6 +72,7 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/swupgrade.js`, `js/views/swupgrade.js` | Weapon and armor upgrades and personal equipment: rules, prices, the window |
 | `js/swgm.js`, `js/views/swgm.js` | Be your own GM: Target Numbers and bonuses in words, time, retries, falls, breaking things |
 | `js/swcond.js`, `js/views/swcond.js` | Invisible, blind, deaf, in water and more, as reminders in a fight |
+| `js/swarena.js`, `js/views/swarena.js` | The Arena: matches without a GM from tables, ranks, Glory Points and Glory Items |
 | `js/swmade.js`, `js/views/swmade.js` | Golems with Enhancing Items, undead and familiars: making them, their numbers, bringing them into a fight |
 | `js/swabyss.js` | Abyss Enhancement and its curses, Abyss Corruption, Essence Weaving, materials for Abyssal Magic |
 | `js/views/swabyss.js` | Essence Weaving and Abyss cards, the enhancement window, choices on a spell |
@@ -1222,6 +1223,21 @@ Fourth stage of the rulebook gaps; Scott approved the plan 2026-12-31. Core Rule
   Enemies don't know your creatures' Weak Points. The app doesn't end a creature by itself: after a new day it only says that its 24 hours may be over.
 - **By hand:** halving from a Quartz Disruptor, Sunstone Brilliance, and which single creature blocks enemies. The Skills of the creature say so.
 - Fellows can't make any, as the book says. Named golem materials are Core gear, so they show without Epic Treasury.
+
+## v0.8.80 — The Arena, first half
+Fifth stage of the rulebook gaps; Scott approved the plan 2026-12-31, in two releases. Battle Mastery p. 178-192. The second half: the four recurring characters, and the special battlefields worked into the fight.
+- **Switch:** Settings, Sword World, Extras. Per campaign, off by default. It needs Battle Mastery and Monstrous Lore and switches them on. Hidden without `extras.arena` in the private file, so an older data file changes nothing.
+- **Data:** the match, `state.swPlay.arena`, and points, items and trophies, `pcs[].arena`, are **per campaign**. The tables are **shared**, in `extras.arena`. An older version ignores all of it. Shapes: top of `js/swarena.js`.
+- **A match:** event (nothing happens until you go on, so that a Lucky Charm can still roll it again), opponents, battlefield, in or out, fight, rewards. Quests, Travel and Arena are tabs of one screen, shown when there is more than one.
+- **The fight** has `arena`. What is used up or earns Dishonor Points there is kept in it, and only counted in `fought()` when the fight is closed, so Undo works. Changes by an event are ordinary reminders with numbers.
+  Glory Items are offered as if they were gear (`usable()`, uid `arena:…`). Leaving a fight without counting goes back to the match before it.
+- **Enemies by the book's table** (p. 182): `byTable()` rolls, `guide()` in `js/swtactics.js` says what is possible. It is a suggestion in the same box as personalities, which rest during such a fight. A switch in the match turns it off.
+  The app can't read every skill: one without numbers is suggested by name to play by its text, and "strengthens allies" is recognised by words.
+- **Rewards** go through End of session, filled in, with the XP for monsters and automatic failures.
+- **Read as:** no backing out from 50 Dishonor Points on (one page says 50, another more than 50). The Feverish Battlefield pays on top of the rank's reward. An event's ×1.5 counts for the battlefield's points too, but not for a guest ticket.
+  Fractions are rounded up. A match you back out of doesn't count towards the growth every second match. A boss's extra HP go to its main section. Without minions, the boss stands in front when it goes second, because somebody has to.
+  Dishonor Points can always be paid off with Glory Points you have. The Dragon trophy needs the Eagle Lion's (the book names itself there). Potions are what the shop lists as such, plus the two drinks.
+- **By hand:** the Warm-up Massage, the Dedicated Training Ground, coupons and tickets, characters' stories, and in this version what the Puddle, Magic Circles and Feverish battlefields do in the fight.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

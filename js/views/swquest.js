@@ -25,21 +25,22 @@ import { on } from '../swbooks.js';
 import * as line from './swline.js';
 import { active as lineOn } from '../swline.js';
 import { offHint } from './swbooks.js';
+import * as arena from './swarena.js';
 
 const { num } = SW;
 const G = (n) => `${Number(n).toLocaleString('en-US')}G`;
 const offered = () => !!Q.data() && on('raxia');
 const others = () => !!(offered() || Q.quest() || shallow.available());
-export const available = () => lineOn() || others();
+export const available = () => lineOn() || others() || arena.available();
 const levels = (r) => (r.al[1] > 20 ? `${r.al[0]} and up` : r.al.join(' or '));
 const btn = (act, label, data = '', cls = '') => `<button class="chip ${cls}" data-act="${act}" ${data}>${label}</button>`;
 
 /** Travel for Daemon's Line comes first when that book is on; the rest is one tap away. */
 export function render() {
-  if (!lineOn()) return quests();
-  if (!others()) return line.render();
-  const tab = ui.questTab || 'line';
-  return `<div class="segmented">${[['line', 'Travel'], ['quests', 'Other quests']].map(([id, label]) => `<button class="${tab === id ? 'on' : ''}" data-act="questTab" data-id="${id}">${label}</button>`).join('')}</div>${tab === 'line' ? line.render() : quests()}`;
+  const tabs = [lineOn() && ['line', 'Travel', line.render], others() && ['quests', lineOn() ? 'Other quests' : 'Quests', quests], arena.available() && ['arena', 'Arena', arena.render]].filter(Boolean);
+  if (tabs.length < 2) return tabs[0] ? tabs[0][2]() : quests();
+  const tab = tabs.some(([id]) => id === ui.questTab) ? ui.questTab : tabs[0][0];
+  return `<div class="segmented">${tabs.map(([id, label]) => `<button class="${tab === id ? 'on' : ''}" data-act="questTab" data-id="${id}">${label}</button>`).join('')}</div>${tabs.find(([id]) => id === tab)[2]()}`;
 }
 
 function quests() {

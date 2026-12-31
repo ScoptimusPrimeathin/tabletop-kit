@@ -32,6 +32,8 @@ import * as Y from '../swfairy.js';
 import { fairyLine } from './swfairy.js';
 import { speechNote } from './swforms.js';
 import * as T from '../swline.js';
+import * as AR from '../swarena.js';
+import { fieldText } from './swarena.js';
 import * as COND from '../swcond.js';
 import { openCond, condWord } from './swcond.js';
 import { companionRow, turnRow, waitNote } from './swmade.js';
@@ -185,6 +187,12 @@ function countLine(f) {
     <span class="sf-count small">${c.lost ? esc(c.fell) : c.last ? `Last round: ${c.last.die} + ${c.last.total - c.last.die} = ${c.last.total}, ${c.last.hit ? `${esc(c.one)} ${c.last.hit} fell` : 'nobody fell'}` : 'The app rolls at the end of each round.'}</span></section>`;
 }
 
+/** The event and the battlefield of a match in the Arena, with the rules to keep in mind. */
+function arenaLine(f) {
+  const e = f.arena && AR.data()?.events.find((x) => x.r === f.arena.ev); const b = f.arena && AR.data()?.fields.find((x) => x.id === f.arena.field);
+  return e ? `<details class="help sf-arena"><summary>🏟️ ${esc(e.name)} · ${esc(b.name)}</summary><p class="small">${esc(e.effect || e.text)}</p>${fieldText(b)}</details>` : '';
+}
+
 function lastResult() {
   const r = ui.sfLast;
   if (!r || r.fight !== F.fight().id) return '';
@@ -201,7 +209,7 @@ function battle() {
   const acting = turn && (!turn.pc || F.pcOf(turn)?.build) ? turn : null; // the character may be deleted by now
   return `<div class="sf-head side-${f.side}"><span><b>Round ${f.round}</b> · ${f.side === 'pc' ? 'Your side' : 'Enemies'}</span>
       <span class="row"><button class="chip" data-act="sfUndo" ${F.canUndo() ? '' : 'disabled'}>↶ Undo</button>${beside() ? '' : `<button class="chip ${ui.sfWrite ? 'primary' : ''}" data-act="sfWrite" aria-label="Write in the log" aria-pressed="${!!ui.sfWrite}">💬</button>`}<button class="chip" data-act="sfMenu" aria-label="More">⋯</button></span></div>
-  ${reminders()}${countLine(f)}
+  ${reminders()}${countLine(f)}${arenaLine(f)}
   <div class="sf-grid"><div>${field()}</div>
   <div id="sf-panel">${won && !f.guards?.some((g) => g.die) ? `<section class="card"><b>${f.away ? 'You got away.' : won === 'pc' ? 'Every enemy is down.' : 'Your side is down.'}</b><button class="wide primary" data-act="sfEnd">Finish the fight ›</button></section>` : ''}
     ${ui.sfWrite && !beside() ? `<section class="card">${renderComposer()}<p class="muted small">This goes into the log right here, between the turns.</p></section>` : ''}
@@ -277,7 +285,7 @@ function plain(t, s) {
   if (s.act === 'attack') { const p = F.partOf(t) || {}; return { name: p.attack || 'Attack', r: { n: farOf(t, s) }, max: 1, act: { name: p.attack || 'Attack', does: 'attack', sv: p.acc ?? 0, kind: 'eva', damage: p.dmg == null ? '2d' : `2d${p.dmg ? signed(p.dmg) : ''}` } }; }
   if (s.act === 'spell' && t.pc) { const e = spellById(s.key); return e && !L.castBlock(F.pcOf(t).build, e) ? { name: e.name, e, r: F.reach(e.range), ...F.spread(e), mp: L.mpCost(e), magic: !e.table, type: e.type || '' } : null; }
   if (s.act === 'spell') { const x = F.foeSpells(F.skillsOf(t)[s.skill].magic).find((y) => y.e.id === s.key); return x ? { name: x.e.name, e: x.e, act: x.act, r: F.reach(x.act.range), ...F.spread(x.e), mp: x.act.mp } : null; }
-  if (s.act === 'item') { const g = U.findAt(F.pcOf(t).build, s.key); const use = g && U.useOf(g); return use ? { name: use.item.name, g, use, r: { n: 0 }, max: 1, heals: true } : null; }
+  if (s.act === 'item') { const { g, use } = F.itemAt(t, s.key) || {}; return use ? { name: use.item.name, g, use, r: { n: 0 }, max: 1, heals: true } : null; }
   if (s.act === 'skill' && s.form) return { name: s.form.name, r: F.reach(s.form.range), max: s.form.area ? 99 : 1, area: !!s.form.area, act: s.form, mp: num(s.form.mp) };
   return null;
 }
@@ -495,13 +503,13 @@ function itemPanel(t, s) {
   const on = list.find((y) => s.pick.includes(y.id)) || t;
   const skill = use.by ? U.skill(c, use.by) : null;
   const far = F.outOfReach(t, x.g);
-  const hands = far || (I.inBag(x.g) && I.forAll()) ? [] : F.handTo(t);
+  const hands = far || x.g.arena || (I.inBag(x.g) && I.forAll()) ? [] : F.handTo(t);
   return `<div class="row spread"><b>${esc(use.item.name)}</b>${btn('sfKey', 'Other item', 'data-id=""')}</div>
     <p class="small">${esc(U.words(use, c))}${skill ? ` <span class="muted">(${skill.n ? `${signed(skill.n)} ${esc(skill.name)}` : 'no bonus without the Ranger class'})</span>` : ''}</p>
     ${use.item.detail ? `<details class="help"><summary>The full text</summary><p class="small">${richText(use.item.detail)}</p></details>` : ''}
     ${list.length > 1 ? `<div class="chip-row">${list.map((y) => btn('sfPick', `${esc(faceOf(y))} ${esc(y.name)}`, `data-id="${y.id}" aria-pressed="${on === y}"`, `sf-big ${on === y ? 'primary' : ''}`)).join('')}</div>` : use.to === 'touch' || use.take === 'herb' ? '' : `<p class="muted small">In a fight, only for ${esc(t.name)}.</p>`}
     ${U.immune(F.pcOf(on).build, use) ? `<p class="sf-note warn">Potions and herbs don't affect ${esc(on.name)}.</p>` : ''}
-    ${use.take === 'herb' ? '<p class="sf-note warn">Herbs take 10 minutes, so by the book they are for after the fight.</p>' : F.quickPotion(t, use, on) ? '<p class="sf-note sf-good">Potion Master: a minor action.</p>' : '<p class="muted small">Takes the major action.</p>'}
+    ${use.take === 'herb' ? '<p class="sf-note warn">Herbs take 10 minutes, so by the book they are for after the fight.</p>' : use.minor ? '<p class="sf-note sf-good">A minor action.</p>' : F.quickPotion(t, use, on) ? '<p class="sf-note sf-good">Potion Master: a minor action.</p>' : '<p class="muted small">Takes the major action.</p>'}
     ${use.what ? `<div class="sf-steps-row">${stepper('dmg', use.what, s.dmg)}</div>` : ''}
     <button class="wide primary" data-act="sfItem">🧪 Use ${esc(use.item.name)}${on === t ? '' : ` on ${esc(on.name)}`}</button>
     ${far ? `<p class="sf-note">${esc(far)} That is ${esc(F.carrier().name)}'s major action, on their own turn: Item, pick it, then "Hand it to". ${esc(t.name)} takes it on a later turn.</p>` : ''}
@@ -520,17 +528,17 @@ function ending() {
     ${o.left.map((x) => `<p class="small">${esc(x)}</p>`).join('')}
     <p><b>${o.xp} XP</b> for each character${o.shards ? ` and <b>${plural(o.shards, 'Sword Shard')}</b>` : ''}</p>
     ${(o.rare || []).map((x) => `<p>${R.tier(x.tier).icon} <b>${esc(x.name)}</b> was ${R.tier(x.tier).name}: ${R.tier(x.tier).xp} times the XP, and better loot${o.how === 'won' ? '' : ' if you had won'}.</p>`).join('')}
-    <p class="muted small">${f.quest && o.top ? 'The quest already counts these monsters at their normal XP. The rest, for the special ones, waits in End of session. Tap "We won" there.' : f.quest ? 'The quest already counts these monsters. Tap "We won" there.' : 'Monster levels and shards wait for you in End of session, on the character\'s sheet.'}</p>
+    <p class="muted small">${f.quest && o.top ? 'The quest already counts these monsters at their normal XP. The rest, for the special ones, waits in End of session. Tap "We won" there.' : f.quest ? 'The quest already counts these monsters. Tap "We won" there.' : f.arena ? 'The reward and the Glory Points are waiting in the Arena.' : 'Monster levels and shards wait for you in End of session, on the character\'s sheet.'}</p>
 </section>
   ${o.driven ? `<section class="card"><p>🏃 Driven off: <b>${esc(o.driven.join(', '))}</b>. The XP is counted, there is no loot from ${o.driven.length === 1 ? 'it' : 'them'}.</p></section>` : ''}${o.star ? `<section class="card"><p><b>${o.star}★</b> when you go back to Travel.</p></section>` : ''}${fateButton(F.fates().length, 'sfFate')}${o.how === 'won' ? lootCard({ always: true }) : ''}
-  <div class="row spread"><button data-act="sfUndo">↶ Not over yet</button><button class="primary" data-act="sfClose">${f.quest ? 'Back to the quest' : f.job ? 'Back to the job' : f.line ? 'Back to Travel' : 'Close'} ›</button></div>`;
+  <div class="row spread"><button data-act="sfUndo">↶ Not over yet</button><button class="primary" data-act="sfClose">${f.quest ? 'Back to the quest' : f.job ? 'Back to the job' : f.line ? 'Back to Travel' : f.arena ? 'Back to the Arena' : 'Close'} ›</button></div>`;
 }
 
 function openEnd() {
-  const won = F.winner() === 'pc'; const { away } = F.fight();
+  const won = F.winner() === 'pc'; const { away, arena } = F.fight();
   const el = sheet('Finish the fight', `<p class="small">Defeated enemies count for XP however it ends.</p>
     <label>Bonus on loot rolls<input type="number" inputmode="numeric" id="sf-loot" placeholder="0"></label>
-    ${[['won', '🏆 We won'], ['fled', '🏃 We got away'], ['lost', '☠️ We lost'], ['other', 'It ended another way']].map(([id, l]) => `<button class="wide ${(away ? id === 'fled' : won && id === 'won') ? 'primary' : ''}" data-how="${id}">${l}</button>`).join('')}`);
+    ${(arena ? [['won', '🏆 We won'], ['lost', '🏳️ We lost, or give up']] : [['won', '🏆 We won'], ['fled', '🏃 We got away'], ['lost', '☠️ We lost'], ['other', 'It ended another way']]).map(([id, l]) => `<button class="wide ${(away ? id === 'fled' : won && id === 'won') ? 'primary' : ''}" data-how="${id}">${l}</button>`).join('')}`);
   el.addEventListener('click', (e) => {
     const how = e.target.closest('[data-how]')?.dataset.how;
     if (!how) return;
@@ -556,7 +564,7 @@ function openJoin() {
   el.addEventListener('input', draw);
   el.addEventListener('click', (e) => { const id = e.target.closest('[data-mon]')?.dataset.mon; if (!id) return; closeSheet(); if (!F.join(id)) toast(`No room: up to ${F.MAX_SIDE} on a side`); });
 }
-function leave() { const { job, line } = F.fight(); F.cancel(); ui.sf = ui.sfLast = null; ui.swTab = line ? 'quest' : job ? 'rolls' : 'fight'; if (line) ui.questTab = 'line'; if (job) backToJob(job.id); top(); emit(); }
+function leave() { const { job, line, arena } = F.fight(); F.cancel(); ui.sf = ui.sfLast = null; ui.swTab = line || arena ? 'quest' : job ? 'rolls' : 'fight'; if (line) ui.questTab = 'line'; if (arena) ui.questTab = 'arena'; if (job) backToJob(job.id); top(); emit(); }
 
 // ---------- one token's pop-up ----------
 function openToken(id) {
@@ -741,7 +749,7 @@ export const actions = {
   sfHide: (el) => { state.settings.swHideStats = el.checked; save('settings'); emit(); },
   sfInit: () => F.rollInitiative(),
   sfFirst: (el) => F.setFirst(el.dataset.id),
-  sfToPlace: () => { F.toStep('place'); top(); },
+  sfToPlace: () => { AR.placeFoes(); F.toStep('place'); top(); },
   sfPlace: (el) => F.place(F.byId(el.dataset.id), el.dataset.area),
   sfBegin: () => { F.begin(); ui.sf = ui.sfLast = null; top(); },
 
@@ -775,7 +783,7 @@ export const actions = {
   sfWrite: () => { ui.sfWrite = !ui.sfWrite; emit(); if (ui.sfWrite) toPanel(); },
   sfMenu: () => openMenu(),
   sfEnd: () => openEnd(),
-  sfClose: () => { const { quest, job, line, over, away } = F.fight(); F.cancel(); ui.sfLast = ui.sf = ui.sg = null; ui.swTab = quest || line ? 'quest' : 'rolls'; if (line) { ui.questTab = 'line'; ui.slMap = null; if (line.pro) PRO.fought(line, over); else T.fought(line, over, away); } if (job) fightEnded(job, over?.how); top(); emit(); },
+  sfClose: () => { const { quest, job, line, arena, over, away } = F.fight(); F.cancel(); ui.sfLast = ui.sf = ui.sg = null; ui.swTab = quest || line || arena ? 'quest' : 'rolls'; if (line) { ui.questTab = 'line'; ui.slMap = null; if (line.pro) PRO.fought(line, over); else T.fought(line, over, away); } if (arena) { ui.questTab = 'arena'; AR.fought(arena, over); } if (job) fightEnded(job, over?.how); top(); emit(); },
 
   sfAct: (el) => { const t = now(); const s = pickState(t); if (s.act === el.dataset.id && !s.form) { s.act = ''; emit(); } else choose(t, el.dataset.id); },
   sfKey: (el) => { const t = now(); const s = pickState(t); Object.assign(s, { key: el.dataset.id, bullet: null, mp: null, roll: 0, stones: [], stoneMp: null }); suggest(t, s); emit(); },
