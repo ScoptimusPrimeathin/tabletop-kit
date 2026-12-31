@@ -30,6 +30,7 @@ import * as Places from '../places.js';
 import * as PlacesSw from '../placesw.js';
 import * as Foes from '../foes.js';
 import * as Tune from './tune.js';
+import { powersCard, actions as dataActions } from './swdata.js';
 
 export const title = 'Settings';
 
@@ -137,8 +138,9 @@ function swordWorld() {
     <h3>Extras</h3>
     <p class="muted small">What Sword World adds. All but the party bag are off in a new campaign.</p>
     ${toggle('toggleJobsSw', jobsOn, 'Job board: Sword World jobs', `Enemies for each part, pay, and notices from Raxia Life and the Shallow Abyss when those books are on.${Jobs.on() ? '' : ' Switches on the job board too.'}`)}${jobsOn ? Tune.jobSwTune() : ''}
-    ${data ? `${toggle('togglePlacesSw', PlacesSw.on(), 'Places: Sword World details', `Races and temples for a town, and the books' townsfolk in charge of a building, in the places generator. Only descriptions.${Places.on() ? '' : ' Switches on Places too.'}`)}${tacticsSwitch()}${tacticsOn() ? '<button class="chip" data-act="tuneMoods">Fine-tune personalities ›</button>' : ''}${rareSwitch()}${rareOn() ? Tune.tierTune() : ''}${toggle('toggleFellows', fellowsOn(), 'Fellows', 'A Fellow sheet on NPC cards: the table of actions from the core rules, made from a character or typed in. Guardian Fellows from Daemon’s Line come with that book instead.')}${bagSwitch()}` : '<p class="muted small">Import your data file on the Sword World tab to see the switches for books, enemies, Fellows and the party bag.</p>'}
-  </section>`;
+    ${data ? `${toggle('togglePlacesSw', PlacesSw.on(), 'Places: Sword World details', `Races and temples for a town, and the books' townsfolk in charge of a building, in the places generator. Only descriptions.${Places.on() ? '' : ' Switches on Places too.'}`)}${tacticsSwitch()}${tacticsOn() ? '<button class="chip" data-act="tuneMoods">Fine-tune personalities ›</button>' : ''}${rareSwitch()}${rareOn() ? Tune.tierTune() : ''}${toggle('toggleFellows', fellowsOn(), 'Fellows', 'A Fellow sheet on NPC cards: the table of actions from the core rules, made from a character or typed in. Guardian Fellows from Daemon’s Line come with that book instead.')}${bagSwitch()}` : '<p class="muted small">Import your data file below to see the switches for books, enemies, Fellows and the party bag.</p>'}
+  </section>
+  ${everywhere}${powersCard()}`;
 }
 
 function apothecaria() {
@@ -225,6 +227,7 @@ export async function backupNow() {
 
 export const actions = {
   ...Tune.actions,
+  ...dataActions,
   tuneMoods: () => { (ui.folds ??= {})['tune:moods'] = true; openPage('features'); },
   setPage: (el) => openPage(el.dataset.id),
   looks: () => openLooks(),

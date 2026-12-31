@@ -28,6 +28,7 @@
 // =============================================================
 
 import { save } from './state.js';
+import { bestWay, metalPenalty, inUse } from './swchecks.js';
 import { rollDie, pick, shuffle, uid } from './rng.js';
 import * as SW from './swordworld.js';
 import * as B from './swbuilder.js';
@@ -102,41 +103,12 @@ function count(n, al) {
 export const clock = (min) => (min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}`);
 
 // ---------- skill checks (Core Rulebook I, p. 101) ----------
-// ranger: 'nature' = Rangers can only do this in natural surroundings.
-const SKILLS = {
-  'Disable Device': { pack: 'Technique', cls: ['Scout', 'Ranger'], nature: true, tools: true },
-  Acrobatics: { pack: 'Movement', cls: ['Scout', 'Ranger'], metal: true },
-  Tumble: { pack: 'Movement', cls: ['Scout', 'Ranger'], metal: true },
-  Climb: { pack: 'Movement', cls: ['Scout', 'Ranger'], metal: true, anyone: 'str' },
-  'Danger Sense': { pack: 'Observation', cls: ['Scout', 'Ranger'] },
-  Search: { pack: 'Observation', cls: ['Scout', 'Ranger'], nature: true },
-  Notice: { pack: 'Observation', cls: ['Scout', 'Ranger'], nature: true },
-  'Spot Trap': { pack: 'Observation', cls: ['Scout', 'Ranger'], nature: true },
-  Insight: { pack: 'Knowledge', cls: ['Sage'] },
-  Herbology: { pack: 'Knowledge', cls: ['Sage'], also: ['Ranger', 'Observation'] },
-  Cartography: { pack: 'Observation', cls: ['Scout', 'Ranger'], nature: true, also: ['Sage', 'Knowledge'] },
-  Literature: { pack: 'Knowledge', cls: ['Sage'] },
-};
 const RESIST = { Fortitude: 'fort', Willpower: 'will' };
-const inUse = (b, test) => b.gear.some((g) => g.eq && test(B.itemOf(g)));
 
 /** What a character adds to 2d here: { sv, from, parts: [[why, n]] }. */
 export function skill(z, c, check) {
   const names = [check.name, check.or].filter(Boolean);
   return names.map((n) => skillOne(z, c, n, check)).sort((a, b) => b.sv - a.sv)[0];
-}
-/**
- * The best class for a skill check: { sv, from }. `nature` = in natural
- * surroundings, `only` = one class that may try it.
- */
-export function bestWay(b, d, name, nature = false, only = '') {
-  const s = SKILLS[name];
-  const cls = only ? [only] : s.cls;
-  const ways = d.checks.filter((k) => (cls.includes(k.cls) && k.key.endsWith(`:${s.pack}`) && !(s.nature && k.cls === 'Ranger' && !nature)) || (s.also && k.cls === s.also[0] && k.key.endsWith(`:${s.also[1]}`)))
-    .map((k) => ({ sv: k.sv, from: k.name.includes('(') ? k.name : `${k.name} (${k.cls})`, cls: k.cls }))
-    .map((k) => (s.tools && k.cls === 'Scout' && !b.gear.some((g) => /^Scout's Tools/.test(B.itemOf(g).name)) ? { ...k, sv: k.sv - 4, from: `${k.from}, no Scout's Tools −4` } : k));
-  if (s.anyone) ways.push({ sv: d.level + d.mods[s.anyone], from: 'Adventurer level + Strength' });
-  return ways.sort((x, y) => y.sv - x.sv)[0] || { sv: 0, from: `straight roll, no ${[...cls, ...(s.also && !only ? [s.also[0]] : [])].join(' or ')}${s.nature && !nature && !only && b.classes.Ranger ? ' (Rangers need natural surroundings)' : ''}` };
 }
 function skillOne(z, c, name, check) {
   const b = c.build;
@@ -148,10 +120,9 @@ function skillOne(z, c, name, check) {
     base = d.stats[RESIST[name]].value; from = name;
     if (place.bonus[RESIST[name]]) parts.push([place.name, place.bonus[RESIST[name]]]);
   } else {
-    const s = SKILLS[name];
     const best = bestWay(b, d, name, place.nature);
     base = best.sv; from = check.or ? `${name}: ${best.from}` : best.from;
-    if (s.metal && inUse(b, (i) => i.cat === 'Metal Armor')) parts.push(['metal armor', -4]);
+    if (metalPenalty(b, name)) parts.push(['metal armor', metalPenalty(b, name)]);
     if (check.swim && /Underwater Aptitude|Gentle Water/i.test(JSON.stringify(B.raceOf(b)))) parts.push(['at home in water', check.swim]);
   }
   for (const e of effects(z, c.id)) {

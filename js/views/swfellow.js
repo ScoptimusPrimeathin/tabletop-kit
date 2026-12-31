@@ -60,7 +60,7 @@ export function card(n) {
       ${g.intro ? `<p class="small"><i>${say(g.intro)}</i></p>` : ''}
       ${table(n, S.acts(g, al), al, false)}
       <p class="muted small">Only helps inside a Shallow Abyss, while someone wears one of their relics. With two or more characters one Guardian Fellow comes along, with a single one up to two. The book suggests a normal Fellow while you explore (p. 25–26). More about them: Daemon's Line p. ${g.p}.</p>
-      ${g.acts.some((a) => a.line) ? '' : '<p class="muted small">Import your newest data file (Characters, Rolls, at the bottom) to see what they say.</p>'}</section>`;
+      ${g.acts.some((a) => a.line) ? '' : '<p class="muted small">Import your newest data file (Settings, Sword World) to see what they say.</p>'}</section>`;
   }
   if (!F.on() || !B.book() || n.guard) return '';
   const f = n.fellow;

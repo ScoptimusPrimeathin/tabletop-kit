@@ -1,7 +1,7 @@
 // =============================================================
 // views/swbuilder.js — Sword World character builder and sheet
 // -------------------------------------------------------------
-// The Sheet part of the Characters tab. Seven steps you can
+// Skills, Gear and Profile of the Characters tab. Seven steps you can
 // visit in any order, then a finished sheet. Every tap is saved at
 // once. All the sums live in ../swbuilder.js.
 //
@@ -15,21 +15,18 @@ import { esc, toast, sheet, closeSheet, askConfirm, askText } from '../ui.js';
 import * as SW from '../swordworld.js';
 import * as B from '../swbuilder.js';
 import * as OB from '../obsidian.js';
-import { doCheck, rollHit, rollDmg } from './swrolls.js';
 import * as L from '../swlibrary.js';
 import { entryBody } from './swlibrary.js';
-import { vitals, progress, openPart } from './swplay.js';
+import { progress, openPart } from './swplay.js';
 import * as ST from '../swstory.js';
-import { storyPage, storyEntry, graceCard } from './swstory.js';
+import { storyPage, storyEntry, graceToggle } from './swstory.js';
 import { extras } from '../swextras.js';
 import { workCard, mountCard, tieCard } from './swextras.js';
 import * as F from '../swforms.js';
-import { formCard, sectionCards, skillCard, chooseField, swordCard, infusionPick, historyCard, kindText, speechNote } from './swforms.js';
-import { fieldCards } from './swfield.js';
-import { daemonCard } from './swdaemon.js';
+import { sectionCards, skillCard, chooseField, swordCard, infusionPick, historyCard, kindText, speechNote } from './swforms.js';
 import { fairyCard, gemNote, gemChip } from './swfairy.js';
 import { CLS as FAIRY } from '../swfairy.js';
-import { abyssCards, enhanceChip } from './swabyss.js';
+import { enhanceChip } from './swabyss.js';
 import { planPage } from './swplan.js';
 import * as A from '../swabyss.js';
 import { arcaneCard } from './swarcane.js';
@@ -44,7 +41,7 @@ import { waiting } from '../swloot.js';
 import { lootCard } from './swloot.js';
 import { bagButton } from './swbag.js';
 import * as I from '../swbag.js';
-import { favCard, star } from './swfavs.js';
+import { star } from './swfavs.js';
 import { openMaker, aboutLines } from './people.js';
 import { hasAbout } from '../people.js';
 
@@ -69,10 +66,11 @@ function changed(c = SW.pc()) { B.touch(c); emit(); }
 // =============================================================
 // Which screen
 // =============================================================
-export function render() {
+/** part: 'skills', 'gear' or 'profile'. Until a sheet is finished they all show the steps. */
+export function render(part) {
   const c = SW.pc();
-  return `${bagButton()}
-  ${!B.book() ? noBook() : !c.build ? noSheet(c) : c.build.done && !ui.swbEdit ? sheetPage(c) : c.build.done && ui.swbEdit === 'plan' ? planPage(c) : builder(c)}`;
+  const steps = !B.book() ? noBook() : !c.build ? noSheet(c) : c.build.done && !ui.swbEdit ? '' : ui.swbEdit === 'plan' && c.build.done ? planPage(c) : builder(c);
+  return `${part === 'gear' && !ui.swbEdit ? bagButton() : ''}${steps || PARTS[part](c)}`;
 }
 
 const noBook = () => `<section class="card"><h3>Character builder</h3>
@@ -487,30 +485,43 @@ function finishStep(c, b, d) {
 const editChip = (step, label = 'Change') => `<button class="chip" data-act="swbEdit" data-id="${step}">${label}</button>`;
 const classText = (b) => Object.entries(b.classes).sort((x, y) => y[1] - x[1]).map(([n, l]) => `${n} ${l}`).join(', ');
 
-/** Everything on the sheet that is rolled with 2d. */
-const sheetChecks = (d) => [
-  ...['eva', 'fort', 'will'].map((k) => ({ key: k, name: d.stats[k].name, sv: d.stats[k].value, kind: 'check' })),
-  ...d.magic.map((m) => ({ key: m.key, name: `Cast ${m.magic}`, sv: m.cast, kind: 'contest' })),
-  ...d.checks,
-];
+const cols = (left, right) => `<div class="sw-cols"><div>${left}</div><div>${right}</div></div>`;
 
-function sheetPage(c) {
+/** Spells, feats, techniques and what the race brings. */
+function skillsPart(c) {
+  const b = c.build;
+  const d = B.derive(b);
+  const feats = d.known.map((k) => ({ k, f: B.featById(k.id) }));
+  const listed = d.magic.filter((m) => m.cls !== ARCANIST); // Arcane Magic has its own card, on Rolls
+  return cols(`
+  ${L.library() && listed.length ? `<section class="card"><h3>Spells</h3><p class="muted small">Every spell of the class up to your level. Open one to cast it.${b.classes.Priest && !L.godOf(b) ? ' To leave out what other gods grant, fill in a Faith under About.' : ''}</p>${speechNote(c)}${listed.filter((m) => !F.speechBlock(b, m.cls)).map((m) => `<button class="wide" data-act="libList" data-sec="spells" data-cls="${esc(m.cls)}" data-max="${m.level}">📚 ${esc(m.magic)} ${m.cls === FAIRY ? 'you can cast today' : `to level ${m.level}`}</button>`).join('')}</section>` : ''}
+  <section class="card"><div class="row spread"><h3>Combat feats</h3>${editChip('feats')}</div>
+    ${feats.map(({ k, f }) => `<details class="ref"><summary><b>${esc(B.featName(f, k.pick))}</b> <span class="muted small">${esc(f.sum || '')}${k.auto || k.bonus ? ` · from ${esc(k.auto || k.bonus)}` : ''}</span>${star('lib', `feat-${f.id}`, f.name)}</summary>${featBody(f)}</details>`).join('')}
+    ${Object.entries(b.learned || {}).filter(([n, t]) => t && b.classes[n]).map(([n, t]) => `<h4>${esc(B.classByName(n).learn.what)}</h4>${lines(t).map((name) => learnedRow(n, name)).join('')}`).join('')}</section>
+  ${skillCard(c, d)}`, `
+  <section class="card"><div class="row spread"><h3>${esc(d.race?.name || 'Race')} and languages</h3>${editChip('race')}</div>
+    ${(d.race?.abilities || []).concat((d.race?.enhanced || []).filter((a) => a.level <= d.level)).map((a) => `<details class="ref"><summary><b>${esc(a.name)}</b>${star('ability', a.name, a.name)}</summary><p class="small">${para(a.text)}</p></details>`).join('')}
+    <p class="small">${B.languages(b).list.map((l) => `${esc(l.name)}${l.speak && l.write ? '' : l.speak ? ' (speak)' : ' (write)'}`).join(', ')}</p></section>
+  ${schoolCard(c)}
+  ${mountCard(c)}
+  ${sectionCards(c, d)}`);
+}
+
+function gearPart(c) {
+  const b = c.build;
+  return `
+  <section class="card"><div class="row spread"><h3>What ${esc(c.name)} has</h3>${editChip('gear', 'Shop and equip')}</div>
+    <p>Money: <b>${G(B.money(b).left)}</b></p>
+    ${b.gear.map((g) => { const item = B.itemOf(g); return `<details class="ref"><summary>${esc(item.name)}${g.qty > 1 ? ` ×${g.qty}` : ''}${g.eq ? ` <span class="muted small">${g.eq === true ? 'in use' : esc(g.eq)}</span>` : ''}${stoneNote(g) || gemNote(g) ? ` <span class="muted small">${stoneNote(g) || gemNote(g)}</span>` : ''}${star('gear', g.uid, item.name)}</summary>${itemBody(item)}${useChip(g)}${gemChip(c, g)}${g.sword ? '' : `<button class="chip" data-act="swbSell" data-id="${g.uid}">${useChip(g) ? 'Sell or remove' : 'Use up, sell or remove'}</button> ${enhanceChip(g)}`}</details>`; }).join('') || '<p class="muted small">Nothing yet.</p>'}</section>`;
+}
+
+/** Who the character is, and how they grow. */
+function profilePart(c) {
   const b = c.build;
   const d = B.derive(b);
   const st = d.stats;
   const bad = B.problems(b, d).filter(([, , soft]) => !soft);
-  const feats = d.known.map((k) => ({ k, f: B.featById(k.id) }));
-  const listed = d.magic.filter((m) => m.cls !== ARCANIST); // Arcane Magic has its own card
-  return `
-  ${favCard(c)}
-  ${vitals(c)}
-  ${graceCard(c)}
-  ${formCard(c)}
-  ${fieldCards(c)}
-  ${fairyCard(c)}
-  ${daemonCard(c)}
-  ${arcaneCard(c)}
-  ${abyssCards(c)}
+  return cols(`
   <section class="card"><div class="row spread"><h3>${esc(c.name)}</h3><button class="chip" data-act="renamePc">Rename</button></div>
     ${d.sections.length ? `<p class="small">These are the numbers of the <b>${esc(F.formOf(b).main.name)}</b>, the Main Section.</p>` : ''}
     <p>${esc(d.race?.name || 'No race')}${d.race?.kind ? ` (${esc(d.race.kind)})` : ''}, level ${d.level}<br><span class="muted">${esc(classText(b))}</span></p>
@@ -520,28 +531,6 @@ function sheetPage(c) {
       ${tile('eva', 'Evasion', st.eva.value, st.eva.cls)}${tile('def', 'Defense', st.def.value)}${tile('move', 'Movement', `${st.move.value}m`, d.fullMove == null ? 'no Full Move' : `Full ${d.fullMove}m`)}
       ${d.magic.map((x) => tile(x.key, x.magic, x.power, 'Magic Power')).join('')}</div>
     <p class="muted small">Tap a number to see where it comes from or change it by hand.</p></section>
-  <section class="card"><div class="row spread"><h3>Attacks${d.sections.length ? `: ${esc(F.formOf(b).main.name)}` : ''}</h3>${editChip('gear')}</div>
-    ${d.attacks.map((a) => `<div class="sw-weapon"><div class="row swb-attack"><button class="swb-link" data-act="swbAttack" data-id="${esc(a.key)}"><b>${esc(a.name)}</b><br>
-      <span class="${a.why ? 'warn' : 'muted'} small">${a.why ? esc(a.why) : `Accuracy ${a.acc} · ${a.power == null ? 'Power from the bullet' : `Power ${a.power}`} · Crit ${a.crit == null ? '—' : a.crit + (a.critDown ? -1 : 0)} · Extra ${signed(a.extra)}${a.range ? ` · Range ${esc(a.range)}` : ''}`}</span></button>${star('weapon', `s-${a.key}`, a.name, 'icon-btn')}</div>
-      ${a.why && !b.free ? '' : `<div class="row"><button class="grow" data-act="swbHit" data-id="${esc(a.key)}">🎯 Accuracy</button><button class="grow" data-act="swbDmg" data-id="${esc(a.key)}">💥 Damage</button></div>`}</div>`).join('') || '<p class="muted small">No weapon in use.</p>'}
-    <button class="wide" data-act="swTab" data-id="rolls">⚔️ Rolls screen <span class="muted small">(target numbers, bonuses)</span></button></section>
-  ${sectionCards(c, d)}
-  ${skillCard(c, d)}
-  <section class="card"><h3>Checks</h3><div class="chip-row">${sheetChecks(d).map((k) => `<span class="chip fav"><button data-act="swbRoll" data-id="${esc(k.key)}">🎲 ${esc(k.name)} ${signed(k.sv)}</button>${star('check', `s-${k.key}`, k.name, 'x')}<button class="x" data-act="swbStat" data-id="${esc(k.key)}" aria-label="${esc(k.name)}: where it comes from">✎</button></span>`).join('')}</div></section>
-  ${mountCard(c)}
-  ${workCard(c)}
-  ${tieCard(c)}
-  ${progress(c)}
-  <section class="card"><div class="row spread"><h3>Combat feats</h3>${editChip('feats')}</div>
-    ${feats.map(({ k, f }) => `<details class="ref"><summary><b>${esc(B.featName(f, k.pick))}</b> <span class="muted small">${esc(f.sum || '')}${k.auto || k.bonus ? ` · from ${esc(k.auto || k.bonus)}` : ''}</span>${star('lib', `feat-${f.id}`, f.name)}</summary>${featBody(f)}</details>`).join('')}
-    ${Object.entries(b.learned || {}).filter(([n, t]) => t && b.classes[n]).map(([n, t]) => `<h4>${esc(B.classByName(n).learn.what)}</h4>${lines(t).map((name) => learnedRow(n, name)).join('')}`).join('')}</section>
-  ${schoolCard(c)}
-  ${L.library() && listed.length ? `<section class="card"><h3>Spells</h3><p class="muted small">Every spell of the class up to your level. Open one to cast it.${b.classes.Priest && !L.godOf(b) ? ' To leave out what other gods grant, fill in a Faith under About.' : ''}</p>${speechNote(c)}${listed.filter((m) => !F.speechBlock(b, m.cls)).map((m) => `<button class="wide" data-act="libList" data-sec="spells" data-cls="${esc(m.cls)}" data-max="${m.level}">📚 ${esc(m.magic)} ${m.cls === FAIRY ? 'you can cast today' : `to level ${m.level}`}</button>`).join('')}</section>` : ''}
-  <section class="card"><div class="row spread"><h3>${esc(d.race?.name || 'Race')} and languages</h3>${editChip('race')}</div>
-    ${(d.race?.abilities || []).concat((d.race?.enhanced || []).filter((a) => a.level <= d.level)).map((a) => `<details class="ref"><summary><b>${esc(a.name)}</b>${star('ability', a.name, a.name)}</summary><p class="small">${para(a.text)}</p></details>`).join('')}
-    <p class="small">${B.languages(b).list.map((l) => `${esc(l.name)}${l.speak && l.write ? '' : l.speak ? ' (speak)' : ' (write)'}`).join(', ')}</p></section>
-  <section class="card"><div class="row spread"><h3>Gear</h3>${editChip('gear')}</div>
-    ${b.gear.map((g) => { const item = B.itemOf(g); return `<details class="ref"><summary>${esc(item.name)}${g.qty > 1 ? ` ×${g.qty}` : ''}${g.eq ? ` <span class="muted small">${g.eq === true ? 'in use' : esc(g.eq)}</span>` : ''}${stoneNote(g) || gemNote(g) ? ` <span class="muted small">${stoneNote(g) || gemNote(g)}</span>` : ''}${star('gear', g.uid, item.name)}</summary>${itemBody(item)}${useChip(g)}${gemChip(c, g)}${g.sword ? '' : `<button class="chip" data-act="swbSell" data-id="${g.uid}">${useChip(g) ? 'Sell or remove' : 'Use up, sell or remove'}</button> ${enhanceChip(g)}`}</details>`; }).join('') || '<p class="muted small">Nothing yet.</p>'}</section>
   <section class="card"><div class="row spread"><h3>About</h3>${editChip('finish')}</div>
     <p class="small">${b.bg ? `Background: ${esc(b.bg.name)}<br>` : ''}${[...INFO, ...PERSONALITY].filter(([k]) => b.info[k]).map(([k, l]) => `${l}: ${esc(k === 'creed' ? ST.creedText(b.info.creed) : b.info[k])}<br>`).join('')}</p>
     ${aboutLines(who(c))}
@@ -549,8 +538,13 @@ function sheetPage(c) {
     ${b.info.looks ? `<p>${para(b.info.looks)}</p>` : ''}${b.info.story ? `<p>${para(b.info.story)}</p>` : ''}
     ${OB.obsidianOn() ? `<button class="wide" data-act="swbSend">📤 Send sheet to Obsidian${b.sentAt && !OB.needsSend(b) ? ' <span class="muted small">(up to date)</span>' : ''}</button>
     <p class="muted small">Goes to ${esc(OB.characterPath(c))}, a note the app rewrites each time. Your own sheet notes are never touched.</p>` : ''}
-    <button class="wide" data-act="swbRefill">↻ Refill Rolls from this sheet</button></section>`;
+    <button class="wide" data-act="swbRefill">↻ Refill Rolls from this sheet</button></section>`, `
+  ${progress(c)}
+  ${workCard(c)}
+  ${tieCard(c)}
+  ${graceToggle()}`);
 }
+const PARTS = { skills: skillsPart, gear: gearPart, profile: profilePart };
 
 /** The names in a "learned" box, one per line. */
 const lines = (t) => String(t || '').split('\n').map((x) => x.trim()).filter(Boolean);
@@ -666,11 +660,6 @@ export function gains(was, now, skip = '') {
 // =============================================================
 // Taps
 // =============================================================
-/** The attack behind a sheet button, ready to roll. */
-const weapon = (el) => {
-  const w = B.asWeapon(B.derive(SW.pc().build).attacks.find((a) => a.key === el.dataset.id));
-  return { ...w, lastPower: SW.pc().weapons.find((x) => x.id === w.id)?.lastPower };
-};
 const own = (el) => SW.pc().build.gear.find((g) => g.uid === (el.dataset.uid || el.dataset.id));
 /** Run a change on the current build, then save and redraw. */
 const edit = (fn) => (el) => { const c = SW.pc(); fn(c.build, el, c); changed(c); };
@@ -685,11 +674,13 @@ export const actions = {
     const c = spare || SW.addPc(name);
     c.name = name;
     SW.play().active = c.id;
+    ui.results.swordworld = null;
+    ui.swTab = 'profile';
     ui.swbEdit = false;
     B.startBuild(c);
     goTop(); emit();
   },
-  swbStart: () => { ui.swbEdit = false; B.startBuild(SW.pc()); goTop(); emit(); },
+  swbStart: () => { ui.swbEdit = false; ui.swTab = 'profile'; B.startBuild(SW.pc()); goTop(); emit(); },
   swbStep: (el) => { SW.pc().build.step = el.dataset.id; save('swPlay'); goTop(); emit(); },
   swbEdit: (el) => { ui.swbEdit = true; SW.pc().build.step = el.dataset.id; save('swPlay'); goTop(); emit(); },
   swbDone: () => {
@@ -782,12 +773,6 @@ export const actions = {
 
   swbStat: (el) => openStat(el.dataset.id),
   swbLearn: (el) => openLearn(el.dataset.cls),
-  swbRoll: (el) => {
-    const k = sheetChecks(B.derive(SW.pc().build)).find((x) => x.key === el.dataset.id);
-    doCheck(k.name, k.sv, k.kind);
-  },
-  swbHit: (el) => rollHit(weapon(el)),
-  swbDmg: (el) => rollDmg(weapon(el)),
   swbAttack: (el) => openAttack(el.dataset.id),
   swbRefill: async () => {
     if (!(await askConfirm('Put the numbers from this sheet back on the Rolls screen? Changes you made there to sheet entries are lost. Entries you added yourself stay.', 'Refill'))) return;
