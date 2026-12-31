@@ -60,7 +60,7 @@ export function card(n) {
       ${g.intro ? `<p class="small"><i>${say(g.intro)}</i></p>` : ''}
       ${table(n, S.acts(g, al), al, false)}
       <p class="muted small">Only helps inside a Shallow Abyss, while someone wears one of their relics. With two or more characters one Guardian Fellow comes along, with a single one up to two. The book suggests a normal Fellow while you explore (p. 25–26). More about them: Daemon's Line p. ${g.p}.</p>
-      ${g.acts.some((a) => a.line) ? '' : '<p class="muted small">Import your newest data file on the Sword World tab to see what they say.</p>'}</section>`;
+      ${g.acts.some((a) => a.line) ? '' : '<p class="muted small">Import your newest data file (Characters, Rolls, at the bottom) to see what they say.</p>'}</section>`;
   }
   if (!F.on() || !B.book() || n.guard) return '';
   const f = n.fellow;
@@ -91,7 +91,7 @@ async function pickPerson(done, extra = '') {
   const line = (x, i) => `<button class="mon-row" data-i="${i}"><span class="mon-level">${x.level}</span><span class="grow"><b>${esc(x.name)}</b>${x.camp !== here || x.archived ? `<br><span class="muted small">${[x.camp !== here && esc(x.campName), x.archived && 'archived'].filter(Boolean).join(', ')}</span>` : ''}</span></button>`;
   const el = sheet('Make a Fellow', `<p class="small">From which character? They stay as they are.</p>
     ${all.map(line).join('') || '<p class="muted small">No finished character sheets yet.</p>'}
-    <p class="muted small">For someone new, make them under Sword World, Characters first. You can archive them afterwards.</p>${extra}`);
+    <p class="muted small">For someone new, make them under Characters first. You can archive them afterwards.</p>${extra}`);
   el.addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (b) { closeSheet(); done(all[+b.dataset.i]); } else if (e.target.closest('[data-blank]')) { closeSheet(); done(null); } });
 }
 /** Put the sheet on a card. n: null = make the card too. */

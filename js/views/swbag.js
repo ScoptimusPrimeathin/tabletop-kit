@@ -39,7 +39,7 @@ export function render() {
   const v = view();
   const tab = (id, label) => `<button class="chip ${v === id ? 'primary' : ''}" data-act="bagView" data-id="${id}" ${v === id ? 'aria-current="page"' : ''}>${esc(label)}</button>`;
   const list = I.listed(v === 'all' ? I.places() : [v]);
-  return `<section class="card"><div class="row spread"><h3>🎒 Inventory</h3><button class="chip" data-act="swTab" data-id="sheet">‹ Characters</button></div>
+  return `<section class="card"><div class="row spread"><h3>🎒 Inventory</h3><button class="chip" data-act="swTab" data-id="sheet">‹ Sheet</button></div>
     <div class="chip-row">${tab('all', 'Everything')}${I.places().map((p) => tab(p, I.placeName(p))).join('')}</div>
     ${v === 'bag' ? purseRow() : v === 'all' ? '' : pcRow(v)}</section>
   ${list.map((t) => `<section class="card bag-list"><h3>${t.label}</h3>${t.rows.map((r) => itemRow(r, v)).join('')}</section>`).join('')

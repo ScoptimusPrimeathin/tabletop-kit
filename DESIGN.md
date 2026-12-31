@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.71 (tidier menus)
+**Version:** 0.8.72 (Characters in the main list)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -46,10 +46,10 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/apoplay.js` | Apothecaria game engine per campaign (`state.apoPlay`): reputation/tier, silver, calendar, tools, stock, patient draw, foraging (events, points, timer), brew check, pay, Witch clues, shop |
 | `js/views/apoplay.js` | Apothecaria Play and Setup screens (`data-change` fields → `onPlayChange`) |
 | `js/swordworld.js` | Sword World 2.5 rules: 2d checks, damage with critical chains, Power rows (user-supplied), characters |
-| `js/views/swordworld.js` | Sword World tab: attack, checks, 50 XP failures, Power rows and import |
+| `js/views/swordworld.js` | Characters tab (Rolls: attack, checks, 50 XP failures, Power rows and import; Sheet) and Sword World tab (Quests, Library, Monsters) |
 | `js/swplay.js` | Characters in play: HP/MP, rest, Death Checks, session rewards, rank, soulscars, selling |
 | `js/views/swpc.js` | The ⋯ menu of a character: rename, copy, archive, delete |
-| `js/views/swplay.js` | HP/MP card, rest and end-of-session sheets, growth and rewards card |
+| `js/views/swplay.js` | HP/MP on top of the Characters tab and their number pad, rest and end-of-session sheets, growth and rewards card |
 | `js/views/swrolls.js` | Roll helpers and result card shared by the Rolls screen and the character sheet |
 | `js/swlibrary.js` | Library data and search: classes, races, spells, techniques, songs, evocations, stunts, feats, items |
 | `js/views/swlibrary.js` | Library screens: class and race pages, searchable lists, casting a spell |
@@ -1116,6 +1116,14 @@ Travel can begin with the Prologue: Objective, Departure, Shallow Abyss, Reward.
 - **Campaign menu:** the open campaign, the others and "＋ New campaign" come first. Name, notes, options, export, archive and delete are folded under "Name, notes and options" (`openCampaigns({ details: true })` opens it unfolded, for the search).
 - **Library:** `GROUPS` in `js/swlibrary.js` puts the sections in five groups; a group opens at the list you last used (`ui.lib.last`, not saved). A new section must be added to a group too.
 - **Log ⋯ menu:** grouped, with everything that deletes folded at the end.
+- **Data:** nothing new.
+
+## v0.8.72 — Characters in the main list
+First of three releases for the character sheet that Scott approved from a sketch. Next: Rolls and Sheet become Rolls / Skills / Gear / Profile with the checks by name, then a Gear screen like a JRPG's that replaces Inventory.
+- **Characters tab** (🧙): right after Play in the sidebar, its own button on a phone. It holds Rolls, Sheet and Inventory; the Sword World tab keeps Quests, Library and Monsters. It shows only while Sword World is on in Settings (a switch for the whole app); characters stay saved when it is off.
+- **Which tab is which:** `ui.swTab` still names the screen, and `homeOf()` in `js/views/swordworld.js` says which of the tabs `chars`, `swordworld` and `fight` it lives in. `render()` in `js/app.js` moves `ui.tab` to match, so code that sets `ui.swTab` need not know. A new screen of the Sword World tab must be in its `TABS`, otherwise it counts as Characters.
+- **Pinned on top** (`pinned()` in `js/views/swplay.js`): the characters, HP, MP, Evasion, Defense, Unconscious or Dead with their buttons, and the parts. Not while a sheet is being built, and not on a screen less than 560px high. Tapping HP or MP opens a number pad (`openPad`); it changes the section of the body you picked, if any.
+- **Results** (`resultBar()` in `js/views/swrolls.js`): a bar at the bottom of Characters, Library and Monsters, until you close it or pick another character. Rolling no longer jumps to the top. Tap it for every line (`ui.rollOpen`, not saved). Quests still show a roll at its own step.
 - **Data:** nothing new.
 
 ## Decisions

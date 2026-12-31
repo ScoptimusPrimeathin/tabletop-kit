@@ -1,5 +1,6 @@
 // =============================================================
-// views/swordworld.js — the Sword World tab (Settings → Games)
+// views/swordworld.js — the Characters and Sword World tabs
+// (Settings → Games)
 // -------------------------------------------------------------
 // Attack (hit roll, then damage), 2d checks, the count of 50 XP
 // failures, and the Power rows typed or imported from your book.
@@ -13,7 +14,7 @@ import { gameOn } from '../games.js';
 import * as SW from '../swordworld.js';
 import { importMonsters, monsters } from '../swmonsters.js';
 import * as SWB from '../swbuilder.js';
-import { resultCard, doCheck, rollHit, rollDmg, actions as rollActions } from './swrolls.js';
+import { resultBar, doCheck, rollHit, rollDmg, actions as rollActions } from './swrolls.js';
 import * as playView from './swplay.js';
 import * as libView from './swlibrary.js';
 import { importLibrary } from '../swlibrary.js';
@@ -50,41 +51,49 @@ const d = (key) => esc(ui.drafts[key] ?? '');
 const field = (key, label, hint = '') => `<label>${label}
   <input type="number" inputmode="numeric" data-draft="${key}" value="${d(key)}" placeholder="${hint}"></label>`;
 
-const TABS = [['rolls', '⚔️ Rolls'], ['sheet', '📜 Characters'], ['quest', '🗺️ Quests'], ['library', '📚 Library'], ['monsters', '👹 Monsters']];
+// ---------- which of the three tabs ----------
+/** The main tabs of this game (v0.8.72). ui.swTab names the screen, and each screen lives in one of them. */
+export const HOMES = ['chars', 'swordworld', 'fight'];
+const CHARS = [['rolls', '⚔️ Rolls'], ['sheet', '📜 Sheet']]; // and 'bag', opened from the sheet
+const TABS = [['quest', '🗺️ Quests'], ['library', '📚 Library'], ['monsters', '👹 Monsters']];
+export const homeOf = (tab) => (tab === 'fight' ? 'fight' : TABS.some(([id]) => id === tab) ? 'swordworld' : 'chars');
+const last = {}; // the screen you used last in each tab
+/** The screen to show when you tap one of the tabs. */
+export const enter = (home) => (homeOf(ui.swTab) === home ? ui.swTab : last[home]) || { chars: 'rolls', swordworld: questView.available() ? 'quest' : 'library', fight: 'fight' }[home];
 
+const segments = (list, now) => `<div class="segmented">${list.map(([id, label]) => `<button class="${id === now ? 'on' : ''}" data-act="swTab" data-id="${id}"><span class="ico">${label.split(' ')[0]} </span>${label.split(' ')[1]}</button>`).join('')}</div>`;
+
+/** The Sword World tab: quests, library and monsters. */
 export function render() {
   const tabs = TABS.filter(([id]) => id !== 'quest' || questView.available());
-  const tab = ui.swTab === 'quest' && tabs.length < TABS.length ? 'rolls' : ui.swTab || 'rolls'; // the quest book was switched off
-  return `<div class="segmented ${tabs.length > 4 ? 'five' : ''}">${tabs.map(([id, label]) => `<button class="${id === tab || (id === 'sheet' && tab === 'bag') ? 'on' : ''}" data-act="swTab" data-id="${id}"><span class="ico">${label.split(' ')[0]} </span>${label.split(' ')[1]}</button>`).join('')}</div>
-  ${tab === 'monsters' ? (ui.monId ? '' : extraView.treasureCard()) + monView.render() : tab === 'library' ? libView.render() : tab === 'quest' ? questView.render() : tab === 'sheet' ? buildView.render() : tab === 'bag' ? bagView.render() : renderRolls()}`;
+  const tab = tabs.some(([id]) => id === ui.swTab) ? ui.swTab : 'library'; // the quest book was switched off
+  last.swordworld = tab;
+  const body = tab === 'monsters' ? (ui.monId ? '' : extraView.treasureCard()) + monView.render() : tab === 'library' ? libView.render() : questView.render();
+  // A quest shows its rolls at the step itself.
+  return `<div class="sw-screen">${segments(tabs, tab)}${body}${tab === 'quest' ? '' : resultBar(ui.results.swordworld)}</div>`;
+}
+
+/** The Characters tab. Who it is, HP and MP stay on top while you scroll. */
+function renderChars() {
+  const c = SW.pc();
+  const tab = ui.swTab === 'sheet' || ui.swTab === 'bag' ? ui.swTab : 'rolls';
+  last.chars = tab;
+  const playing = tab !== 'bag' && c.build?.done && SWB.book() && !(tab === 'sheet' && ui.swbEdit);
+  const add = tab === 'rolls' ? '<button class="chip ghost" data-act="addPc">＋ Character</button>' : SWB.book() ? '<button class="chip ghost" data-act="swbNew">＋ New character</button>' : '';
+  const who = tab === 'bag' ? '' : `<div class="sw-who"><div class="sw-pcs">${SW.party().map((x) => `<button class="chip ${x.id === c.id ? 'primary' : ''}" data-act="pickPc" data-id="${x.id}">${esc(x.name)}</button>`).join('')}${add}</div>${pcMenuChip(c)}</div>`;
+  return `<div class="sw-screen"><div class="sw-pin ${playing ? 'stay' : ''}">${who}${playing ? playView.pinned(c) : ''}${segments(CHARS, tab === 'bag' ? 'sheet' : tab)}</div>
+  ${tab === 'sheet' ? buildView.render() : tab === 'bag' ? bagView.render() : renderRolls()}
+  ${tab === 'bag' ? '' : resultBar(ui.results.swordworld)}</div>`;
 }
 
 /** Fields that react as soon as they change (called by app.js). */
 export const onChange = (el) => { monView.onChange(el); buildView.onChange(el); storyView.onChange(el); extraView.onChange(el); questView.onChange(el); daemonView.onChange(el); planView.onChange(el); fightView.onChange(el); };
 
 function renderRolls() {
-  const p = SW.play();
   const c = SW.pc();
   return `
   ${fightView.fightCard()}
   ${lootCard()}
-  <section class="card">
-    <div class="chip-row">
-      ${SW.party().map((x) => `<button class="chip ${x.id === c.id ? 'primary' : ''}" data-act="pickPc" data-id="${x.id}">${esc(x.name)}</button>`).join('')}
-      <button class="chip ghost" data-act="addPc">＋ Character</button>
-      ${pcMenuChip(c)}
-    </div>
-    <div class="counter">
-      <span class="cname">Automatic failures <span class="muted small">${SW.XP_PER_FAIL} XP each</span></span>
-      <button class="round" data-act="fail" data-d="-1" aria-label="One fewer">−</button>
-      <span class="cval">${c.fails}</span>
-      <button class="round" data-act="fail" data-d="1" aria-label="One more">＋</button>
-    </div>
-    <div class="row spread"><span>XP from failures: <b>${c.fails * SW.XP_PER_FAIL}</b></span>
-      <span><button class="chip" data-act="resetFails" ${c.fails ? '' : 'disabled'}>Reset</button></span></div>
-  </section>
-
-  ${resultCard(ui.results.swordworld)}
   ${favCard(c, true)}
   ${c.build?.done && SWB.book() ? playView.vitals(c) + fieldCards(c) + fairyCard(c) + daemonView.daemonCard(c) + arcaneCard(c) + abyssView.abyssCards(c) : ''}
   ${alongView.strip()}
@@ -121,6 +130,17 @@ function renderRolls() {
       ${c.checks.map((k) => `<span class="chip fav"><button data-act="check" data-id="${k.id}">🎲 ${esc(k.name)} ${SW.signed(k.sv)}</button>${star('check', k.id, k.name, 'x')}<button class="x" data-act="editCheck" data-id="${k.id}" aria-label="Edit ${esc(k.name)}">✎</button></span>`).join('')}
       <button class="chip ghost" data-act="editCheck">＋ Check</button>
     </div>
+  </section>
+
+  <section class="card">
+    <div class="counter">
+      <span class="cname">Automatic failures <span class="muted small">${SW.XP_PER_FAIL} XP each</span></span>
+      <button class="round" data-act="fail" data-d="-1" aria-label="One fewer">−</button>
+      <span class="cval">${c.fails}</span>
+      <button class="round" data-act="fail" data-d="1" aria-label="One more">＋</button>
+    </div>
+    <div class="row spread"><span>XP from failures: <b>${c.fails * SW.XP_PER_FAIL}</b></span>
+      <span><button class="chip" data-act="resetFails" ${c.fails ? '' : 'disabled'}>Reset</button></span></div>
   </section>
 
   ${storyView.graceToggle()}
@@ -316,5 +336,6 @@ function openRow(power) {
   });
 }
 
-/** The Fight tab, next to Play (v0.8.62). app.js sends ui.swTab 'fight' there. */
+/** The Characters tab (v0.8.72) and the Fight tab (v0.8.62). homeOf() says which screen is where. */
+export const charsTab = { title: 'Characters', visible, render: renderChars, actions, onChange };
 export const fightTab = { title: 'Fight', visible, render: fightView.render, actions, onChange };

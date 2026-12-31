@@ -20,8 +20,8 @@ import { fateButton, askFate } from './swfate.js';
 
 const dice = (r) => `[${r.dice[0]}, ${r.dice[1]}]`;
 
-export function resultCard(r, empty = 'Tap a weapon or check to roll.') {
-  if (!r) return `<section class="card result-card empty muted">${empty}</section>`;
+/** The result as a card, where a quest rolls. */
+export function resultCard(r) {
   const w = r.weaponId && SW.pc().weapons.find((x) => x.id === r.weaponId);
   return `<section class="card result-card" aria-live="polite">
     <div class="muted">${esc(r.label)}</div>
@@ -30,6 +30,24 @@ export function resultCard(r, empty = 'Tap a weapon or check to roll.') {
     <div class="breakdown">${r.lines.map(esc).join('<br>')}</div>
     ${graceButtons(r)}${fateButton(fateFor(r), 'swrFate')}${giveButtons(r)}
     ${w && (w.power == null || SW.powerRow(w.power)) ? `<button class="primary wide" data-act="dmg" data-id="${w.id}">💥 Roll damage</button>` : ''}
+  </section>`;
+}
+
+/**
+ * The same result as a bar that stays at the bottom of the screen, so you
+ * roll without losing your place (v0.8.72). Tap it for every line.
+ */
+export function resultBar(r) {
+  if (!r) return '';
+  const w = r.weaponId && SW.pc().weapons.find((x) => x.id === r.weaponId);
+  const more = graceButtons(r) + fateButton(fateFor(r), 'swrFate') + giveButtons(r);
+  return `<section class="roll-bar" aria-live="polite">
+    ${ui.rollOpen ? `<div class="breakdown">${r.lines.map(esc).join('<br>')}</div>` : ''}
+    ${more ? `<div class="chip-row">${more}</div>` : ''}
+    <div class="roll-line"><button class="roll-main" data-act="rollMore" aria-expanded="${!!ui.rollOpen}"><span class="roll-big">${r.big}</span>
+      <span class="roll-text"><b class="${r.answer ? (r.good ? 'yes' : 'no') : ''}">${esc(r.answer || r.label)}</b><span class="muted small">${esc([r.answer && r.label, ...(ui.rollOpen ? [] : r.lines)].filter(Boolean).join(' · '))}</span></span></button>
+    ${w && (w.power == null || SW.powerRow(w.power)) ? `<button class="primary" data-act="dmg" data-id="${w.id}">💥 Damage</button>` : ''}
+    <button class="icon-btn" data-act="rollClose" aria-label="Close the result">✕</button></div>
   </section>`;
 }
 
@@ -114,7 +132,6 @@ export function show(result) {
   const c = pcs.find((x) => x.id === result.check?.pc) || SW.pc();
   const who = pcs.length > 1 && !result.label.startsWith(c.name) ? `${c.name}, ` : '';
   addLog('dice', `${who}${result.label} → ${result.big}${result.answer ? ` (${result.answer})` : ''}`, result.lines.join('\n'));
-  document.getElementById('main').scrollTop = 0; // the result is near the top
 }
 
 const pickKept = ({ hpCost = 0, paid = 0, fixed = false }) => ({ hpCost, paid, fixed });
@@ -167,6 +184,8 @@ export function rollHit(w, { mod = 0, target = null } = {}) {
 }
 
 export const actions = {
+  rollMore: () => { ui.rollOpen = !ui.rollOpen; emit(); },
+  rollClose: () => { ui.results.swordworld = null; emit(); },
   swrFate: () => changeFate(),
   giveHeal: (el) => {
     const c = SW.play().pcs.find((x) => x.id === el.dataset.id);
