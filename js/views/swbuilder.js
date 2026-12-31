@@ -24,7 +24,7 @@ import { extras } from '../swextras.js';
 import { workCard, mountCard, tieCard } from './swextras.js';
 import * as F from '../swforms.js';
 import { sectionCards, skillCard, chooseField, swordCard, infusionPick, historyCard, kindText, speechNote } from './swforms.js';
-import { fairyCard, gemNote, gemChip } from './swfairy.js';
+import { fairyCard, gemNote } from './swfairy.js';
 import { CLS as FAIRY } from '../swfairy.js';
 import { enhanceChip } from './swabyss.js';
 import { planPage } from './swplan.js';
@@ -34,12 +34,11 @@ import { CLS as ARCANIST } from '../swarcane.js';
 import * as S from '../swschools.js';
 import { on, shown } from '../swbooks.js';
 import { offHint } from './swbooks.js';
-import { useChip, stoneNote } from './swuse.js';
 import { schoolCard, bonusRow, vagrantBox, flexToggle, schoolActions } from './swschools.js';
 
 import { waiting } from '../swloot.js';
 import { lootCard } from './swloot.js';
-import { bagButton } from './swbag.js';
+import * as gear from './swgear.js';
 import * as I from '../swbag.js';
 import { star } from './swfavs.js';
 import { openMaker, aboutLines } from './people.js';
@@ -70,7 +69,7 @@ function changed(c = SW.pc()) { B.touch(c); emit(); }
 export function render(part) {
   const c = SW.pc();
   const steps = !B.book() ? noBook() : !c.build ? noSheet(c) : c.build.done && !ui.swbEdit ? '' : ui.swbEdit === 'plan' && c.build.done ? planPage(c) : builder(c);
-  return `${part === 'gear' && !ui.swbEdit ? bagButton() : ''}${steps || PARTS[part](c)}`;
+  return steps || PARTS[part](c);
 }
 
 const noBook = () => `<section class="card"><h3>Character builder</h3>
@@ -339,16 +338,16 @@ export const itemBody = (item) => `<p class="small">${esc(itemLine(item))}</p>
   ${item.id === B.GEM && !item.grade ? `<p class="small">Each gem by Fairy Tamer level: ${B.stock().filter((g) => g.id === B.GEM).map((g) => `${B.gradeText(g.grade).slice(6)} ${G(g.price)}`).join(', ')}.</p>` : ''}
   <p class="muted small">${esc([item.group, item.src, item.detailSrc].filter(Boolean).join(' · '))}</p>`;
 
-function gearRow(b, d, g) {
+/** An item's number, price and extras. */
+export function itemOptions(b, d, g) {
   const item = B.itemOf(g);
-  const why = B.equipProblems(b, g, d);
-  const slots = B.slotsFor(b, item, g);
   const battle = ['weapon', 'armor', 'shield'].includes(item.kind);
   const picks = (item.fx || []).find((e) => Array.isArray(e.pick))?.pick;
   const shapes = B.gearById(g.id)?.mimic?.ids.map(B.gearById).filter(Boolean);
   const implement = item.kind === 'weapon' && !g.sword && d.cls.some((k) => k.needs === 'Magical Implement');
   const blade = item.kind === 'weapon' && !g.sword && !item.natural && item.modes.some((m) => BLADED.includes(m.cat)) && d.cls.some((k) => k.needs === B.KNIFE);
-  return `<div class="swb-item"><details class="swb-more"><summary><b>${esc(item.name)}</b>${g.qty > 1 ? ` ×${g.qty}` : ''} <span class="muted small">${gemNote(g) ? `${gemNote(g)} · ` : ''}${g.found ? 'treasure' : g.sword ? 'your own' : G(B.unitPrice(g) * (g.qty || 1))}</span></summary>${itemBody(item)}
+  return `${shapes ? `<label>Form<select data-swb="as" data-uid="${g.uid}">${option('', 'Choose…', !g.as)}${shapes.map((x) => option(x.id, `${x.name} (${x.modes[0].cat}, rank ${x.rank}, Min. Str ${x.modes[0].min ?? 0})`, g.as === x.id)).join('')}</select></label>` : ''}
+    ${picks ? `<label>Which ability<select data-swb="pick" data-uid="${g.uid}">${option('', 'Choose…', !g.pick)}${picks.map((k) => option(k, B.ABILITIES.find(([x]) => x === k)[1], g.pick === k)).join('')}</select></label>` : ''}
       <div class="sw-fields"><label>How many<input type="number" min="1" inputmode="numeric" data-swb="qty" data-uid="${g.uid}" value="${g.qty || 1}"></label>
       <label>Price each (G)<input type="number" min="0" inputmode="numeric" data-swb="paid" data-uid="${g.uid}" value="${g.paid ?? item.price ?? ''}"></label></div>
       ${item.rent ? `<label class="toggle"><input type="checkbox" data-act="swbRent" data-id="${g.uid}" ${g.rented ? 'checked' : ''}> Rented for ${G(item.rent)}</label>` : ''}
@@ -358,12 +357,19 @@ function gearRow(b, d, g) {
       ${item.kind === 'armor' && F.formOf(b)?.strip ? `<label class="toggle"><input type="checkbox" data-act="swbDenude" data-id="${g.uid}" ${g.denuded ? 'checked' : ''}> Denudation (+${G(F.denudePrice(item))}): comes off safely when you transform</label>` : ''}
       ${F.swapsGear(b) && battle ? `<label class="toggle"><input type="checkbox" data-act="swbGiant" data-id="${g.uid}" ${g.giant ? 'checked' : ''}> Prepared for ${esc(F.formOf(b).name)}</label>` : ''}
       ${flexToggle(b, g)}
-      ${item.kind === 'weapon' && g.qty > 1 ? `<button class="chip" data-act="swbSplit" data-id="${g.uid}">Separate one, to use it on its own</button>` : ''}
+      ${item.kind === 'weapon' && g.qty > 1 ? `<button class="chip" data-act="swbSplit" data-id="${g.uid}">Separate one, to use it on its own</button>` : ''}`;
+}
+
+function gearRow(b, d, g) {
+  const item = B.itemOf(g);
+  const why = B.equipProblems(b, g, d);
+  const slots = B.slotsFor(b, item, g);
+  const battle = ['weapon', 'armor', 'shield'].includes(item.kind);
+  return `<div class="swb-item"><details class="swb-more"><summary><b>${esc(item.name)}</b>${g.qty > 1 ? ` ×${g.qty}` : ''} <span class="muted small">${gemNote(g) ? `${gemNote(g)} · ` : ''}${g.found ? 'treasure' : g.sword ? 'your own' : G(B.unitPrice(g) * (g.qty || 1))}</span></summary>${itemBody(item)}
+      ${itemOptions(b, d, g)}
       ${g.sword ? '' : `<button class="chip danger" data-act="swbSell" data-id="${g.uid}">Remove${b.done ? ' or sell' : ''}</button>`}</details>
     ${battle ? `<div class="muted small">${esc(itemLine(item))}</div><label class="toggle"><input type="checkbox" data-act="swbEquip" data-id="${g.uid}" ${g.eq ? 'checked' : ''}> In use</label>` : ''}
     ${!battle && slots.length ? `<label>${g.qty > 1 ? `Wear one of the ${g.qty}` : 'Worn'}<select data-swb="slot" data-uid="${g.uid}">${option('', 'Not worn', !g.eq)}${slots.map((s) => option(s, s, g.eq === s)).join('')}</select></label>` : ''}
-    ${shapes ? `<label>Form<select data-swb="as" data-uid="${g.uid}">${option('', 'Choose…', !g.as)}${shapes.map((x) => option(x.id, `${x.name} (${x.modes[0].cat}, rank ${x.rank}, Min. Str ${x.modes[0].min ?? 0})`, g.as === x.id)).join('')}</select></label>` : ''}
-    ${picks ? `<label>Which ability<select data-swb="pick" data-uid="${g.uid}">${option('', 'Choose…', !g.pick)}${picks.map((k) => option(k, B.ABILITIES.find(([x]) => x === k)[1], g.pick === k)).join('')}</select></label>` : ''}
     ${why.length ? `<p class="${g.eq ? 'warn' : 'muted'} small">${esc(why.join('; '))}</p>` : ''}</div>`;
 }
 
@@ -431,7 +437,7 @@ export function openShop(o = {}) {
 }
 
 /** Something that isn't in the books. */
-function openCustom() {
+export function openCustom() {
   const c = SW.pc();
   const f = (id, label, type = 'number', value = '') => `<label>${label}<input type="${type}" id="swb-${id}" value="${value}"></label>`;
   const el = sheet('Something else', `${f('name', 'Name', 'text')}
@@ -507,14 +513,6 @@ function skillsPart(c) {
   ${sectionCards(c, d)}`);
 }
 
-function gearPart(c) {
-  const b = c.build;
-  return `
-  <section class="card"><div class="row spread"><h3>What ${esc(c.name)} has</h3>${editChip('gear', 'Shop and equip')}</div>
-    <p>Money: <b>${G(B.money(b).left)}</b></p>
-    ${b.gear.map((g) => { const item = B.itemOf(g); return `<details class="ref"><summary>${esc(item.name)}${g.qty > 1 ? ` ×${g.qty}` : ''}${g.eq ? ` <span class="muted small">${g.eq === true ? 'in use' : esc(g.eq)}</span>` : ''}${stoneNote(g) || gemNote(g) ? ` <span class="muted small">${stoneNote(g) || gemNote(g)}</span>` : ''}${star('gear', g.uid, item.name)}</summary>${itemBody(item)}${useChip(g)}${gemChip(c, g)}${g.sword ? '' : `<button class="chip" data-act="swbSell" data-id="${g.uid}">${useChip(g) ? 'Sell or remove' : 'Use up, sell or remove'}</button> ${enhanceChip(g)}`}</details>`; }).join('') || '<p class="muted small">Nothing yet.</p>'}</section>`;
-}
-
 /** Who the character is, and how they grow. */
 function profilePart(c) {
   const b = c.build;
@@ -544,7 +542,7 @@ function profilePart(c) {
   ${tieCard(c)}
   ${graceToggle()}`);
 }
-const PARTS = { skills: skillsPart, gear: gearPart, profile: profilePart };
+const PARTS = { skills: skillsPart, gear: gear.render, profile: profilePart };
 
 /** The names in a "learned" box, one per line. */
 const lines = (t) => String(t || '').split('\n').map((x) => x.trim()).filter(Boolean);

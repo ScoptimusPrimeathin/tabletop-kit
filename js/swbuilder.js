@@ -581,6 +581,53 @@ export function wear(b, g, slot) {
   g.eq = slot || null;
 }
 
+// ---------- the Gear screen (v0.8.74) ----------
+const PLACES = ['weapon', 'shield', 'armor'];
+/**
+ * Everything a character wears and holds, one line for each place:
+ * [{ id, label, g }]. g is missing when the place is empty.
+ *   id: 'weapon0', 'weapon1', …, 'shield', 'armor', or the name of an accessory place
+ */
+export function outfit(b) {
+  const used = inUse(b); const kind = (k) => used.filter((g) => itemOf(g).kind === k);
+  const arms = kind('weapon');
+  if (!arms.length || handsUsed(b) < 2) arms.push(null);
+  const row = (id, label, g) => ({ id, label, g: g || null });
+  const more = (slot) => { // things held or worn without a place of their own
+    const on = used.filter((g) => g.eq === slot);
+    return on.length || b.gear.some((g) => slotsFor(b, itemOf(g), g).includes(slot)) ? [...on, null] : [];
+  };
+  return [...arms.map((g, i) => row(`weapon${i}`, 'Weapon', g)), row('shield', 'Shield', kind('shield')[0]), row('armor', 'Armor', kind('armor')[0]),
+    ...accessorySlots(b).map((s) => row(s, s, used.find((g) => g.eq === s || (g.eq === 'Both Hands' && /^(Right|Left) Hand$/.test(s))))),
+    ...['Held', 'Worn'].flatMap((s) => more(s).map((g, i) => row(`${s}${i}`, s === 'Held' ? 'In hand' : 'Also worn', g)))];
+}
+/** What an item is marked with in a line of outfit(): true, the name of a place, or null when it doesn't go there. */
+export function markFor(b, g, id) {
+  const { kind } = itemOf(g);
+  const plain = id.replace(/^(weapon|Held|Worn)\d+$/, '$1');
+  if (PLACES.includes(plain)) return kind === plain || null;
+  if (PLACES.includes(kind)) return null;
+  const all = slotsFor(b, itemOf(g), g);
+  return all.includes(plain) ? plain : /^(Right|Left) Hand$/.test(plain) && all.includes('Both Hands') ? 'Both Hands' : null;
+}
+/** Put something on in a line of outfit(). What is in the way comes off: the same place, the same kind, or a hand too many. */
+export function equip(b, g, id) {
+  const mark = markFor(b, g, id); const item = itemOf(g);
+  if (!mark) return;
+  const was = inUse(b).filter((x) => x !== g);
+  const before = outfit(b).find((r) => r.id === id)?.g;
+  if (before && before !== g) before.eq = null;
+  if (mark === true) {
+    for (const x of was) if ((item.kind !== 'weapon' && itemOf(x).kind === item.kind) || (item.family && itemOf(x).family === item.family)) x.eq = null;
+    g.eq = true;
+  } else wear(b, g, mark);
+  const held = () => inUse(b).filter((x) => x !== g && hands(x, inUse(b)));
+  if (hands(g, inUse(b))) while (handsUsed(b) > 2 && held().length) held().pop().eq = null;
+  splitWorn(b);
+  for (const x of was) if (!x.eq) restack(b, x);
+  tidySlots(b);
+}
+
 /** Take one off a stack, as an item of its own right after it. Returns the rest of the stack. */
 export function splitOff(b, g) {
   const rest = { ...structuredClone(g), uid: uid(), qty: g.qty - 1, eq: null };

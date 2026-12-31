@@ -38,6 +38,7 @@ import * as fightView from './swfight.js';
 import { openBooks } from './swbooks.js';
 import { lootCard, actions as lootActions } from './swloot.js';
 import * as bagView from './swbag.js';
+import * as gearView from './swgear.js';
 import * as alongView from './swalong.js';
 import { actions as useActions } from './swuse.js';
 import { fairyCard, actions as fairyActions } from './swfairy.js';
@@ -53,7 +54,7 @@ const field = (key, label, hint = '') => `<label>${label}
 /** The main tabs of this game (v0.8.72). ui.swTab names the screen, and each screen lives in one of them. */
 export const HOMES = ['chars', 'swordworld', 'fight'];
 const CHARS = [['rolls', '⚔️ Rolls'], ['skills', '✨ Skills'], ['gear', '🎒 Gear'], ['profile', '📜 Profile']];
-const ALIAS = { sheet: 'profile' }; // the name older code uses; 'bag', the inventory, belongs to Gear
+const ALIAS = { sheet: 'profile', bag: 'gear' }; // names older code uses
 const TABS = [['quest', '🗺️ Quests'], ['library', '📚 Library'], ['monsters', '👹 Monsters']];
 export const homeOf = (tab) => (tab === 'fight' ? 'fight' : TABS.some(([id]) => id === tab) ? 'swordworld' : 'chars');
 const last = {}; // the screen you used last in each tab
@@ -76,14 +77,13 @@ export function render() {
 function renderChars() {
   const c = SW.pc();
   const part = ALIAS[ui.swTab] || ui.swTab;
-  const bag = part === 'bag';
-  const tab = bag || CHARS.some(([id]) => id === part) ? part : 'rolls';
+  const tab = CHARS.some(([id]) => id === part) ? part : 'rolls';
   last.chars = tab;
-  const playing = !bag && c.build?.done && SWB.book() && !(tab !== 'rolls' && ui.swbEdit);
-  const who = bag ? '' : `<div class="sw-who"><div class="sw-pcs">${SW.party().map((x) => `<button class="chip ${x.id === c.id ? 'primary' : ''}" data-act="pickPc" data-id="${x.id}">${esc(x.name)}</button>`).join('')}<button class="chip ghost" data-act="${SWB.book() ? 'swbNew' : 'addPc'}" aria-label="New character">＋</button></div>${pcMenuChip(c)}</div>`;
-  return `<div class="sw-screen"><div class="sw-pin ${playing ? 'stay' : ''}">${who}${playing ? playView.pinned(c) : ''}${segments(CHARS, bag ? 'gear' : tab)}</div>
-  ${bag ? bagView.render() : tab === 'rolls' ? renderRolls() : buildView.render(tab)}
-  ${bag ? '' : resultBar(ui.results.swordworld)}</div>`;
+  const playing = c.build?.done && SWB.book() && !(tab !== 'rolls' && ui.swbEdit);
+  const who = `<div class="sw-who"><div class="sw-pcs">${SW.party().map((x) => `<button class="chip ${x.id === c.id ? 'primary' : ''}" data-act="pickPc" data-id="${x.id}">${esc(x.name)}</button>`).join('')}<button class="chip ghost" data-act="${SWB.book() ? 'swbNew' : 'addPc'}" aria-label="New character">＋</button></div>${pcMenuChip(c)}</div>`;
+  return `<div class="sw-screen"><div class="sw-pin ${playing ? 'stay' : ''}">${who}${playing ? playView.pinned(c) : ''}${segments(CHARS, tab)}</div>
+  ${tab === 'rolls' ? renderRolls() : buildView.render(tab)}
+  ${resultBar(ui.results.swordworld)}</div>`;
 }
 
 /** Fields that react as soon as they change (called by app.js). */
@@ -168,7 +168,7 @@ export const actions = {
   ...fightView.actions,
   ...useActions,
   ...lootActions,
-  ...bagView.actions,
+  ...bagView.actions, ...gearView.actions,
   ...fairyActions,
   ...dataActions,
   ...checksView.actions,
@@ -271,5 +271,6 @@ function openCheck(k) {
 }
 
 /** The Characters tab (v0.8.72) and the Fight tab (v0.8.62). homeOf() says which screen is where. */
+gearView.wire(actions);
 export const charsTab = { title: 'Characters', visible, render: renderChars, actions, onChange };
 export const fightTab = { title: 'Fight', visible, render: fightView.render, actions, onChange };
