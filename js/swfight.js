@@ -26,6 +26,7 @@
 //                From declared feats (v0.8.34) also: foe { id, acc, dmg } only
 //                against that enemy, tillHit = gone once an attack hits,
 //                reroll = a failed Evasion is rolled again, with this bonus.
+//                cond = id of a condition such as invisible (swcond.js, v0.8.78)
 //                mod.mdef = less magic damage, plus = maximum HP raised (swuse.js).
 //     plunder    [{ name, items }] taken with Plunder, given out at the end
 //     handed     [{ id, by, to, uid, name }] held out to someone, who hasn't taken it
@@ -81,6 +82,7 @@ import * as S from './swswarm.js';
 import { tire } from './swline.js';
 import * as T from './swtactics.js';
 import * as R from './swrare.js';
+import * as C from './swcond.js';
 
 export const MAX_SIDE = 8;      // tokens a side
 const MAX_UNDO = 20;
@@ -172,6 +174,24 @@ const has = (t, feat, re) => {
   const c = pcOf(t);
   return !!c?.build && B.derive(c.build).known.some((k) => k.id === feat);
 };
+
+/** Who can't see whom (Core II p. 69). Someone without sight takes everybody for invisible. */
+export const sees = (t, x) => t === x || (!C.blinded(t) && !(C.hidden(x) && C.bySight(monOf(t))));
+const UNSEEN = -4;
+/** The penalty for an invisible opponent. A blind one has it already, as part of the condition. */
+const unseen = (t, x) => (!C.blinded(t) && !sees(t, x) ? [['invisible opponent', UNSEEN]] : []);
+/** Give these tokens a condition, or take it away again. */
+export function setCond(ids, id, on) {
+  change(() => {
+    const x = C.byId(id); const list = ids.map(byId);
+    for (const t of list) {
+      t.fx = t.fx.filter((y) => !(y.cond && (y.cond === id || (on && x.only && C.byId(y.cond)?.only === x.only))));
+      const off = on && C.immune(x, { build: pcOf(t)?.build, mon: monOf(t) });
+      if (on) t.fx.push({ id: uid(), name: x.name, text: off || x.text, left: null, by: '', mod: off ? {} : { ...x.mod }, cond: id, ...(off ? { off: true } : {}) });
+    }
+    note(`${list.map((t) => t.name).join(', ')}: ${on ? x.name.toLowerCase() : `no longer ${x.name.toLowerCase()}`}`);
+  });
+}
 
 // ---------------------------------------------------------------
 // The log
@@ -781,6 +801,7 @@ export function tooMuch(t, kind) {
 export function moveBlock(t, area) {
   if (t.area === area) return 'Already there';
   if (area === other(t.side)) return inFront(other(t.side)) ? 'The enemies in front are in the way' : '';
+  if (t.area === 'front' && C.hidden(t) && alive(other(t.side)).every((x) => x.area !== 'front' || !sees(x, t))) return ''; // nobody sees them go (Core II p. 70)
   if (t.area === 'front' && inFront(other(t.side)) && t.prep !== 'ready' && inFront(t.side) <= 2 * inFront(other(t.side))) return 'Prepare to withdraw first';
   return '';
 }
@@ -840,18 +861,18 @@ export function reaches(t, target, r) {
   return d < 2 || !inFront(other(t.side)) || has(t, 'hawk-eye', /hawk eye/i);
 }
 /** Shooting from outside into a mixed front line hits someone at random (p. 128). */
-export const strays = (t, target, r) => r.n > 0 && t.area !== target.area && target.area === 'front' && inFront('pc') > 0 && inFront('foe') > 0
+export const strays = (t, target, r) => r.n > 0 && t.area !== target.area && target.area === 'front' && ['pc', 'foe'].every((s) => alive(s).some((x) => x.area === 'front' && !C.hidden(x)))
   && !has(t, 'targeting', /targeting/i);
-const strayTo = (area) => pickOne('stray', fight().tokens.filter((x) => !down(x) && x.area === area));
+const strayTo = (area) => pickOne('stray', fight().tokens.filter((x) => !down(x) && x.area === area && !C.hidden(x)));
 
 /** Someone at random, for an enemy to attack. */
 export function randomTarget(t, r) {
   const list = targets(t, r).filter((x) => x.side !== t.side && !down(x));
   return list.length ? pick(list) : null;
 }
-/** Everyone who can be chosen, enemies of t first. */
+/** Everyone who can be chosen, enemies of t first. Whom you can't see only from the same area, unless it hits a whole area (r.area). */
 export function targets(t, r, everyone = false) {
-  const all = fight().tokens.filter((x) => !x.out && !x.fled && (everyone || reaches(t, x, r)) && (x.pc ? pcOf(x)?.build : !down(x)));
+  const all = fight().tokens.filter((x) => !x.out && !x.fled && (everyone || (reaches(t, x, r) && (r.area || x.area === t.area || sees(t, x)))) && (x.pc ? pcOf(x)?.build : !down(x)));
   return [...all.filter((x) => x.side !== t.side && !down(x)), ...all.filter((x) => x.side !== t.side && down(x)), ...all.filter((x) => x.side === t.side)];
 }
 
@@ -898,7 +919,8 @@ function sumOf(t, r) {
 function defend(t, by, a, kind, label, { mod = 0, dice: roll = t.dice, turn = '' } = {}) {
   const head = `**${label}:** ${sumOf(by, a)}`;
   if (a.auto === 'failure') return { hit: false, more: [head] };
-  const parts = guardParts(t, kind);
+  const own = guardParts(t, kind);
+  const parts = own && kind === 'eva' ? [...own, ...unseen(t, by)] : own;
   // Unconscious, or no number in the book: nothing to roll.
   if (!parts || (t.pc && down(t))) return { hit: true, more: [head, t.pc ? `${t.name} can't defend` : `No ${RESIST[kind]} given in the book`] };
   const key = `def:${t.id}${turn}`;
@@ -1098,7 +1120,7 @@ export function attack(t, w, r, list, o = {}) {
       strikes.push({ a, left });
       if (w.hpCost) { payMajor(c.build, w.hpCost, a.dice || [1, f.fixed - 1], a.auto === 'failure'); B.touch(c); }
       for (const x of left) {
-        const on = plusCheck(a, [['Weak Point', weak.get(x).acc], ...grappled(x, 'acc')]);
+        const on = plusCheck(a, [['Weak Point', weak.get(x).acc], ...grappled(x, 'acc'), ...unseen(t, x)]);
         const d = defend(x, t, on, 'eva', turn ? 'To hit, again' : 'To hit', { mod: o.their || 0, dice: o.theirDice ?? x.dice, turn });
         if (a.other) d.more.splice(1, 0, `The other roll was [${a.other.dice.join(', ')}]`);
         tries.get(x).push({ ...d, a: on });
@@ -1221,7 +1243,7 @@ export function strike(t, act, r, list, o = {}) {
     const out = resolve(t, act.name, list, (target) => {
       const x = !o.safe && list.length === 1 && strays(t, target, r) ? strayTo(target.area) : target;
       const stray = x === target ? '' : `the shot strays from ${target.name}: `;
-      const d = a ? defend(x, t, a, act.kind, act.kind === 'eva' ? 'To hit' : own === act.name ? act.name : 'Casting', { mod: o.their || 0 }) : { hit: true, more: [] };
+      const d = a ? defend(x, t, act.kind === 'eva' ? plusCheck(a, unseen(t, x)) : a, act.kind, act.kind === 'eva' ? 'To hit' : own === act.name ? act.name : 'Casting', { mod: o.their || 0 }) : { hit: true, more: [] };
       const failed = !d.hit && (!act.half || !parsed || a?.auto === 'failure');
       if (failed) return { on: x.name, text: `${stray}${badLuck(a)}${act.kind === 'eva' ? 'miss' : a?.auto === 'failure' ? 'no effect' : 'resisted'}`, more: d.more };
       if (d.hit) hitBy.push(x);

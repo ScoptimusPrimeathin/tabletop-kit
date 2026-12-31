@@ -32,6 +32,8 @@ import * as Y from '../swfairy.js';
 import { fairyLine } from './swfairy.js';
 import { speechNote } from './swforms.js';
 import * as T from '../swline.js';
+import * as COND from '../swcond.js';
+import { openCond, condWord } from './swcond.js';
 import * as PRO from '../swprologue.js';
 import * as TAC from '../swtactics.js';
 import * as R from '../swrare.js';
@@ -160,7 +162,7 @@ function tokenBox(t) {
   return `<button class="sf-token ${cls}" data-act="sfToken" data-id="${t.id}">
     <span class="sf-name"><span class="ico">${down ? (t.fled ? '🏃' : t.pc && !v.dead ? '💤' : '☠️') : esc(faceOf(t))}</span> ${rareIcon(t)}${down ? '' : moodIcon(t)}${esc(t.name)}</span>
     ${see ? `<span class="sf-hp">${v.hp == null ? `${t.taken || 0} taken` : `${v.hp}/${v.maxHp}`}${v.mp == null || !v.maxMp ? '' : ` · ${v.mp} MP`}</span>${v.hp == null ? '' : bar(v.hp, v.maxHp)}` : `<span class="sf-hp">${down ? '' : 'HP ?'}</span>`}
-    ${t.fx.length ? `<span class="sf-fx">${t.fx.map((x) => `<span>⏳ ${esc(x.name)} ${left(x.left)}</span>`).join('')}</span>` : ''}</button>`;
+    ${t.fx.length ? `<span class="sf-fx">${t.fx.map((x) => `<span>${condWord(x) || `⏳ ${esc(x.name)} ${left(x.left)}`}</span>`).join('')}</span>` : ''}</button>`;
 }
 
 function field() {
@@ -318,10 +320,16 @@ function turnPanel(t) {
 /** Who can be chosen. One's own side only shows for spells that help and for areas. */
 function reachable(t, s, x) {
   const helps = x.heals || x.area || (x.e && t.pc && !F.resists(x.e, t, { side: t.side === 'pc' ? 'foe' : 'pc' })) || (x.e && t.pc && !F.resists(x.e, t, t));
-  return F.targets(t, x.r, s.all).filter((y) => s.all || helps || y.side !== t.side);
+  return F.targets(t, { ...x.r, area: x.area }, s.all).filter((y) => s.all || helps || y.side !== t.side);
 }
 
 const second = (t, x) => (x.e && t.pc && F.isSecond(t, x.e) ? '<p class="sf-note"><b>Second spell of Double Cast:</b> Magic Power −10, counted. It can be up to half the level of your best spell.</p>' : '');
+/** Whom this one can't see, and what that does. */
+function blind(t, picked) {
+  const gone = F.fight().tokens.filter((y) => !F.down(y) && y !== t && y.side !== t.side && !F.sees(t, y));
+  if (!gone.length) return picked.some((y) => !F.sees(y, t)) && COND.hidden(t) ? '<p class="sf-note sf-good">The target can\'t see this one: Evasion −4, counted.</p>' : '';
+  return `<p class="sf-note">${COND.blinded(t) ? `${esc(t.name)} can't see anybody` : `${esc(t.name)} can't see ${esc(gone.map((y) => y.name).join(', '))}`}, so only targets in the same area can be chosen, unless it hits a whole area. Attacks have −4, counted.</p>`;
+}
 /** The targets as buttons, what counts for them, the bonuses and the roll. */
 function aim(t, s, x) {
   const list = x.max === 0 ? [] : reachable(t, s, x);
@@ -338,7 +346,7 @@ function aim(t, s, x) {
     <div class="chip-row">${list.map((y) => btn('sfPick', `${esc(faceOf(y))} ${esc(y.name)}${eva(y)}`, `data-id="${y.id}" aria-pressed="${picked.includes(y)}"`, `sf-big ${picked.includes(y) ? 'primary' : ''}`)).join('') || '<span class="muted small">Nobody is in reach from here.</span>'}</div>
     ${x.many && !x.multi ? `<label class="toggle small"><input type="checkbox" data-act="sfMulti" ${s.multi ? 'checked' : ''}> More than one target <span class="muted">(Metamagic, pays the MP again for each)</span></label>` : ''}
     ${hidden || s.all ? `<label class="toggle small"><input type="checkbox" data-act="sfAll" ${s.all ? 'checked' : ''}> Show everyone, also friends and who is out of reach</label>` : ''}`}
-    ${weak}${picked.filter((y) => y !== t).map(fxLine).join('')}
+    ${blind(t, picked)}${weak}${picked.filter((y) => y !== t).map(fxLine).join('')}
     ${stray ? `<p class="sf-note warn">Both sides are in front, so this hits someone there at random. <label class="toggle small"><input type="checkbox" data-act="sfSafe" ${s.safe ? 'checked' : ''}> Not this time</label></p>` : ''}
     <div class="sf-steps-row">${stepper('acc', x.e ? 'Casting' : 'Accuracy', s.acc)}${hurts ? stepper('dmg', x.heals ? 'Healing' : 'Damage', s.dmg) : ''}${t.pc && (x.e || x.bullet) ? stepper('mp', 'MP', mp) : ''}</div>
     ${stoneRow(t, s, paid)}
@@ -530,11 +538,12 @@ function openEnd() {
 }
 
 function openMenu() {
-  const el = sheet('Fight', `<button class="wide" data-do="join">＋ An enemy joins</button><button class="wide" data-do="end">Finish the fight</button><button class="wide danger" data-do="cancel">Leave without counting anything</button>`);
+  const el = sheet('Fight', `<button class="wide" data-do="join">＋ An enemy joins</button><button class="wide" data-do="cond">👁️ Darkness, water and other conditions</button><button class="wide" data-do="end">Finish the fight</button><button class="wide danger" data-do="cancel">Leave without counting anything</button>`);
   el.addEventListener('click', async (e) => {
     const act = e.target.closest('[data-do]')?.dataset.do;
     if (act === 'end') openEnd();
     if (act === 'join') openJoin();
+    if (act === 'cond') openCond([]);
     if (act === 'cancel') { closeSheet(); if (await askConfirm('Leave this fight? HP and MP stay as they are now, and the log keeps its lines. There is no XP or loot.', 'Leave')) leave(); }
   });
 }
@@ -569,7 +578,7 @@ function openToken(id) {
       ${TAC.moodOf(t) ? `<div class="row spread"><span>Personality: ${moodIcon(t)}<b>${TAC.moodOf(t).name}</b>${t.run ? ', running' : ''}</span><button class="chip" data-do="mood">Change</button></div>` : ''}
       ${m && F.weakness(m) ? `<p class="small sf-good">Weak Point: ${esc(F.weakness(m).text)}</p>` : ''}
       <h3>Reminders</h3>${t.fx.map((x) => `<div class="sf-foe"><span><b>${esc(x.name)}</b>${x.text ? `<br><span class="small">${esc(x.text)}</span>` : ''}</span><span class="sf-step">${x.left == null ? '<span class="muted small">whole fight</span>' : `<button class="round" data-fx="${x.id}" data-d="-1" ${x.left < 2 ? 'disabled' : ''} aria-label="Less">−</button><b class="sf-n">${x.left}</b><button class="round" data-fx="${x.id}" data-d="1" aria-label="More">＋</button>`}<button class="icon-btn" data-drop="${x.id}" aria-label="Remove ${esc(x.name)}">✕</button></span></div>`).join('') || '<p class="muted small">None.</p>'}
-      <button class="chip ghost" data-do="fx">＋ Reminder</button>
+      <div class="chip-row"><button class="chip" data-do="cond">👁️ Invisible, blind, in water …</button><button class="chip ghost" data-do="fx">＋ Reminder</button></div>
       <h3>More</h3><div class="chip-row">${Object.entries(F.AREAS).filter(([a]) => a !== t.area).map(([a, l]) => `<button class="chip" data-area="${a}">Put in: ${l}</button>`).join('')}<button class="chip" data-do="flee">${t.fled ? 'Comes back' : 'Leaves the fight'}</button><button class="chip" data-do="sheet">${t.pc ? 'Open the sheet' : 'Open its page'}</button></div>
       ${t.pc ? '' : `<label class="toggle"><input type="checkbox" data-dice ${t.dice ? 'checked' : ''}> Always roll dice for it</label>`}
       ${m?.skills && see ? `<details class="help"><summary>Skills</summary>${F.skillsOf(t).map((k) => `<p class="small"><b>${esc(k.name)}</b><br>${richText(k.text)}</p>`).join('')}</details>` : ''}
@@ -588,6 +597,7 @@ function openToken(id) {
     const act = b.dataset.do;
     if (act === 'turn') { closeSheet(); beginTurn(id); return; }
     if (act === 'fx') { openFx([id], id); return; }
+    if (act === 'cond') { openCond(t.group ? F.fight().tokens.filter((x) => x.group === t.group).map((x) => x.id) : [id]); return; }
     if (act === 'sheet') { closeSheet(); if (t.pc) { SW.play().active = t.pc; ui.swTab = 'sheet'; ui.swbEdit = false; } else { ui.swTab = 'monsters'; ui.monId = t.mon; ui.monFrom = 'fight'; } top(); emit(); return; }
     if (act === 'mood') { closeSheet(); openMood(t.group); return; }
     if (act === 'flee') F.flee(id, !!t.fled);
@@ -646,7 +656,7 @@ function suggest(t, s) {
   const x = chosen(t, s);
   s.pick = [];
   if (!x || !x.max) return;
-  const list = F.targets(t, x.r, s.all).filter((y) => !F.down(y));
+  const list = F.targets(t, { ...x.r, area: x.area }, s.all).filter((y) => !F.down(y));
   const foes = list.filter((y) => y.side !== t.side);
   if (x.area) {
     const at = foes.find((y) => y.area === 'front') ? 'front' : foes[0]?.area;

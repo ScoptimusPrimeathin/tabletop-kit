@@ -12,7 +12,7 @@
 // (Your saved data is in IndexedDB, not this cache, so it's safe.)
 // =============================================================
 
-const VERSION = 'tk-v0.8.77';
+const VERSION = 'tk-v0.8.78';
 
 const FILES = [
   './',
@@ -90,6 +90,8 @@ const FILES = [
   './js/swdaemon.js',
   './js/swabyss.js',
   './js/swupgrade.js',
+  './js/swgm.js',
+  './js/swcond.js',
   './js/swbooks.js',
   './js/swline.js',
   './js/swcity.js',
@@ -140,6 +142,8 @@ const FILES = [
   './js/views/swdaemon.js',
   './js/views/swabyss.js',
   './js/views/swupgrade.js',
+  './js/views/swgm.js',
+  './js/views/swcond.js',
   './js/views/swbooks.js',
   './js/views/swline.js',
   './js/views/swcity.js',
