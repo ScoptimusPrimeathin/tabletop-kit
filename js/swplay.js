@@ -11,7 +11,7 @@
 //              maximum (level up, new gear) raises what you have.
 //              plus: maximum HP raised for a while (swuse.js);
 //              form, on, parts, fell, swap, uses: see swforms.js; weave,
-//              shallow, enh: see swabyss.js
+//              shallow, enh: see swabyss.js; made, familiar: see swmade.js
 //     ledger = [{ id, ts, what, xp, g, rep, shards, growths, rank,
 //                workXp, workUp, to, job, tie, stage (see swextras.js) }]
 //              purse: what it put in the party purse (see swbag.js);
@@ -23,6 +23,7 @@
 // Page numbers are Core Rulebook I.
 // =============================================================
 
+import { state } from './state.js';
 import { rollDie, uid, pick } from './rng.js';
 import { num, play, rollCheck, XP_PER_FAIL } from './swordworld.js';
 import * as B from './swbuilder.js';
@@ -67,13 +68,24 @@ export function heal(b, amount) {
   return vitals(b);
 }
 
-/** Pay MP. Returns false, and pays nothing, when there isn't enough. */
+/** The familiar and its MP (swmade.js): { …form, mp, maxMp, away }, or null. */
+export function familiarOf(b) {
+  const n = b?.now?.familiar; const f = n && state.sw.extras?.made?.familiars.find((x) => x.id === n.id);
+  return f ? { ...f, maxMp: f.mp, mp: Math.max(0, f.mp - (n.spent || 0)), away: !!n.away } : null;
+}
+/** MP a character can pay with: their own, and the familiar's while it touches them (p. 433). */
+export function mpToPay(b) { const f = familiarOf(b); return (vitals(b).mp ?? 0) + (f && !f.away ? f.mp : 0); }
+/** Pay MP, the character's own first. Returns false, and pays nothing, when there isn't enough. */
 export function spendMp(b, amount) {
   const v = vitals(b);
-  if (v.mp == null || amount > v.mp) return false;
-  now(b).spent = v.maxMp - v.mp + Math.max(0, amount);
+  if (v.mp == null || amount > mpToPay(b)) return false;
+  const own = Math.min(v.mp, Math.max(0, amount));
+  now(b).spent = v.maxMp - v.mp + own;
+  if (amount > own) b.now.familiar.spent = (b.now.familiar.spent || 0) + amount - own;
   return true;
 }
+/** A familiar's MP come back at the same rate as its master's. */
+function restFamiliar(b, hours) { const f = b.now?.familiar && familiarOf(b); if (f) b.now.familiar.spent = Math.max(0, (b.now.familiar.spent || 0) - Math.ceil(f.maxMp * hours / 6)); }
 export function gainMp(b, amount) {
   const v = vitals(b);
   if (v.mp != null) now(b).spent = Math.max(0, v.maxMp - v.mp - Math.max(0, amount));
@@ -113,7 +125,7 @@ export function sleep(b, hours) {
   const h = Math.min(hours, SLEEP_LIMIT - (n.slept || 0));
   if (h <= 0) return null;
   const got = restored(b, h);
-  heal(b, got.hp); gainMp(b, got.mp);
+  heal(b, got.hp); gainMp(b, got.mp); restFamiliar(b, h);
   n.slept = (n.slept || 0) + h;
   return got;
 }
@@ -128,7 +140,7 @@ export function extraRest(b, name) {
   if (!r || n.extra.includes(name)) return null;
   n.extra.push(name);
   const got = restored(b, r.hours);
-  heal(b, got.hp); gainMp(b, got.mp);
+  heal(b, got.hp); gainMp(b, got.mp); restFamiliar(b, r.hours);
   return got;
 }
 /** The maximum rises for a while (Scarlet Potion, III p. 235). It doesn't heal, and doing it again changes nothing. */
@@ -141,11 +153,11 @@ function recharge(b) {
   const empty = b.gear.filter((g) => g.left != null && g.left < g.pts && /charge crystal/i.test(B.itemOf(g).name));
   if (empty.length) delete pick(empty).left;
 }
-export function newDay(b) { recharge(b); if (b.now?.plus) lower(b); const n = now(b); n.slept = 0; n.extra = []; n.converted = 0; delete n.uses; delete n.fate; if (b.fairy) b.fairy.old = true; }
+export function newDay(b) { recharge(b); if (b.now?.plus) lower(b); const n = now(b); n.slept = 0; n.extra = []; n.converted = 0; delete n.uses; delete n.fate; (n.made || []).forEach((x) => { x.old = true; }); if (b.fairy) b.fairy.old = true; }
 /** Everything back to full. A transformed character stays transformed, and a Daemon stays summoned. */
 export function fullRecovery(b) {
-  const { form, on, fell, swap, daemon, shallow } = b.now || {};
-  b.now = { hurt: 0, spent: 0, out: false, dead: false, slept: 0, extra: [], ...(form ? { form } : {}), ...(on ? { on } : {}), ...(fell?.length ? { fell } : {}), ...(swap ? { swap } : {}), ...(daemon ? { daemon } : {}), ...(shallow ? { shallow } : {}) };
+  const { form, on, fell, swap, daemon, shallow, made, familiar } = b.now || {};
+  b.now = { hurt: 0, spent: 0, out: false, dead: false, slept: 0, extra: [], ...(form ? { form } : {}), ...(on ? { on } : {}), ...(fell?.length ? { fell } : {}), ...(swap ? { swap } : {}), ...(daemon ? { daemon } : {}), ...(made ? { made } : {}), ...(familiar ? { familiar: { ...familiar, spent: 0 } } : {}), ...(shallow ? { shallow } : {}) };
 }
 
 /** Runefolk style: turn HP into the same amount of MP, once a day (twice from level 11). */
@@ -176,6 +188,7 @@ export function revive(b, days) {
     b.scars = [...(b.scars || []), { add: row.add, text: row.text }];
   }
   now(b).dead = false;
+  delete b.now.familiar; // it disappeared when its master died (p. 433)
   wake(b);
   return scar;
 }

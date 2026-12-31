@@ -212,10 +212,10 @@ export function choosePay(c, e, mp, ask = false) {
   return new Promise((resolve) => {
     let picked = []; let want = null; let list = null; let busy = false;
     const el = sheet(`${e.name}, ${mp} MP`, '<div data-body></div>');
-    const have = P.vitals(c.build).mp ?? 0;
+    const have = P.mpToPay(c.build); const f = P.familiarOf(c.build);
     const draw = () => {
       const x = U.shareOut(picked, mp, need, want);
-      el.querySelector('[data-body]').innerHTML = `<p class="small">${esc(c.name)} has ${have} MP.</p>
+      el.querySelector('[data-body]').innerHTML = `<p class="small">${esc(c.name)} has ${have} MP${f && !f.away && f.mp ? `, ${f.mp} of them from the familiar` : ''}.</p>
         ${all.length ? `<div class="small">Pay with a stone?</div><div class="chip-row">${all.map((g, i) => chip(`data-stone="${i}"`, `${picked.includes(g) ? '✓ ' : ''}🔮 ${esc(U.stoneName(g))}${g.qty > 1 ? ` ×${g.qty}` : ''}${I.inBag(g) ? ' <span class="small">(bag)</span>' : ''}`, picked.includes(g))).join('')}</div>` : ''}
         ${x.max ? `<div class="sf-steps-row">${count('want', 'From the stone', x.n, x.max, 0)}</div>` : ''}
         <p class="small">Your own MP: <b>${x.own}</b></p>

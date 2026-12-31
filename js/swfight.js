@@ -50,6 +50,9 @@
 //   A token of your side with mon instead of pc is an ally, such as a train guard: it uses the
 //   monster's numbers, and you act for it (v0.8.68).
 //     away       how everyone got away: 'escape' | the name of the action
+//   made on such a token: a golem or undead, { by (character), id, items, cmd, type }; fam and form: a
+//   familiar outside its master's reach, whose damage its master takes; under = fell below 0 HP.
+//   goods in a snapshot: the gear before an Instant Golem (v0.8.79, swmade.js)
 //   state.swPlay.pcs[].won = { levels, shards }, for "End of session"
 //   Global   : settings.swHideStats = true: a failed knowledge check hides the
 //              monster's numbers (the book's rule, p. 382)
@@ -83,6 +86,7 @@ import { tire } from './swline.js';
 import * as T from './swtactics.js';
 import * as R from './swrare.js';
 import * as C from './swcond.js';
+import * as MK from './swmade.js';
 
 export const MAX_SIDE = 8;      // tokens a side
 const MAX_UNDO = 20;
@@ -98,7 +102,7 @@ const store = () => save('swPlay');
 export const fight = () => state.swPlay?.fight || null;
 export const byId = (id) => fight()?.tokens.find((t) => t.id === id) || null;
 export const pcOf = (t) => (t.pc ? SW.play().pcs.find((c) => c.id === t.pc) || null : null);
-export const monOf = (t) => (t.mon ? M.byId(t.mon) : null);
+export const monOf = (t) => (t.fam ? MK.asMonster(t.form) : t.made ? MK.version(M.byId(t.mon), t.made, t.label) : t.mon ? M.byId(t.mon) : null);
 export const partOf = (t) => monOf(t)?.parts[t.part] || null;
 export const sideOf = (side) => fight().tokens.filter((t) => t.side === side);
 const other = (side) => (side === 'pc' ? 'foe' : 'pc');
@@ -108,10 +112,13 @@ const other = (side) => (side === 'pc' ? 'foe' : 'pc');
 // ---------------------------------------------------------------
 /** { hp, maxHp, mp, maxMp } of anyone. hp is null for a monster without a number. */
 export function vit(t) {
+  if (t.fam) { const m = masterOf(t); return m ? { ...vit(m), mp: null, maxMp: null } : { hp: 0, maxHp: 0, mp: null, maxMp: null, out: true }; } // no HP of its own
   if (!t.pc) return { hp: t.hp, maxHp: t.maxHp, mp: t.mp, maxMp: t.maxMp };
   const c = pcOf(t);
   return c?.build ? P.vitals(c.build) : { hp: 0, maxHp: 0, mp: null, maxMp: null, out: true };
 }
+/** Who made this golem or undead, or whose familiar it is: a token, or null. */
+export const masterOf = (t) => fight()?.tokens.find((x) => x.pc && x.pc === (t.fam || t.made?.by)) || null;
 /** Can't act any more. */
 export function down(t) {
   const v = vit(t);
@@ -138,6 +145,7 @@ function guardParts(t, kind) {
     const { value, parts } = B.derive(c.build).stats[kind];
     return [...partsFor(parts, value, RESIST[kind]), ...plus];
   }
+  if (t.fam && kind !== 'eva') return masterOf(t) ? guardParts(masterOf(t), kind) : null; // Resistance Sharing (p. 433)
   const base = kind === 'eva' ? partOf(t)?.eva : monOf(t)?.[kind];
   return base == null ? null : [[RESIST[kind], base], ['Sword Shards', kind === 'eva' ? 0 : shardBonus(t.shards)], ...(kind === 'eva' ? R.evaParts(t) : []), ...plus];
 }
@@ -158,6 +166,7 @@ export function weakness(m, shown_ = false) {
 }
 /** The Weak Point's bonus for an attack: { acc, dmg }. type: the damage type of a spell. */
 export function weakBonus(t, { magic = false, type = '' } = {}) {
+  if (t.made || t.fam) return { acc: 0, dmg: 0 }; // yours, and the enemies haven't studied it
   const twice = t.fx.some((x) => x.weak) ? 2 : 1; // exposed by a Guardian Fellow
   const w = weakness(monOf(t), twice > 1);
   if (!w) return { acc: 0, dmg: 0 };
@@ -288,6 +297,7 @@ export function undo() {
   if (!s) return;
   last = null;
   if (fight().step === 'end') takeBack(fight().id);
+  if (s.goods) { const b = pc(s.goods.pc)?.build; if (b) { b.gear = s.goods.gear; if (s.goods.used) b.used = s.goods.used; else delete b.used; } }
   for (const { pc: id, rec, moved } of [...(s.took || [])].reverse()) { const c = pc(id); if (moved) giveBack(moved); else if (c?.build) U.putBack(c.build, rec); }
   state.swPlay.fight = { ...s.f, hist };
   for (const x of s.pcs) {
@@ -393,14 +403,104 @@ function addAlly(x) {
   const p = M.byId(x.mon)?.parts[0];
   if (p && sideOf('pc').length < MAX_SIDE) fight().tokens.push(token({ side: 'pc', mon: x.mon, group: uid(), part: 0, name: x.name, ally: x.i, main: false, shards: 0, hp: x.hp ?? p.hp, maxHp: p.hp, mp: x.mp ?? p.mp, maxMp: p.mp, dice: true }));
 }
+
+// ---------- golems, undead and familiars (swmade.js) ----------
+/** What this character could have beside them here: [{ id, name, on, sections, why }]. id 'familiar' = the familiar. */
+export function companions(c) {
+  const b = c.build; const { tokens } = fight();
+  const list = MK.creatures(b).filter((x) => x.how !== 'instant' || tokens.some((t) => t.made?.id === x.id)).map((x) => {
+    const on = tokens.some((t) => t.made?.id === x.id); const n = MK.bodyOf(x).filter((s) => s.hp > 0).length;
+    return { id: x.id, name: MK.nameOf(x), on, sections: n, why: on ? '' : !MK.ready(x) ? 'It is out of action' : sideOf('pc').length + n > MAX_SIDE ? 'No room' : '' };
+  });
+  const f = MK.familiar(b); const on = tokens.some((t) => t.fam === c.id);
+  if (f) list.push({ id: 'familiar', name: MK.familiarName(f), on, sections: 1, why: on || sideOf('pc').length < MAX_SIDE ? '' : 'No room' });
+  return list;
+}
+const tellFamiliar = (pcId, away) => { const c = pc(pcId); const n = c?.build?.now?.familiar; if (!n) return; if (away) n.away = true; else delete n.away; B.touch(c); };
+function bring(c, id, area = 'front') {
+  const f = fight();
+  if (id === 'familiar') {
+    const x = MK.familiar(c.build);
+    f.tokens.push(token({ side: 'pc', fam: c.id, form: x.id, group: uid(), part: 0, name: MK.familiarName(x), main: false, shards: 0, hp: null, maxHp: null, mp: null, maxMp: null, dice: true, area }));
+    tellFamiliar(c.id, true);
+    return;
+  }
+  const x = MK.creature(c.build, id); const group = uid(); const name = MK.nameOf(x);
+  const made = { by: c.id, id, items: structuredClone(x.items), cmd: x.cmd, ...(x.type ? { type: x.type } : {}) };
+  for (const s of MK.bodyOf(x).filter((y) => y.hp > 0)) {
+    const t = token({ side: 'pc', mon: x.mon, made, group, part: s.part, label: s.label, name: s.label ? `${name}: ${s.label}` : name, main: false, shards: 0, hp: s.hp, maxHp: s.maxHp, mp: M.byId(x.mon).parts[s.part].mp ?? null, maxMp: M.byId(x.mon).parts[s.part].mp ?? null, dice: true, area });
+    const less = MK.coating(x, s.label);
+    if (less) t.fx.push({ id: uid(), name: MK.itemById('shimmering-onyx').name, text: '', left: null, by: '', mod: { mdef: less } });
+    f.tokens.push(t);
+  }
+}
+/** Bring a creature or familiar along, or leave it out. During the fight it counts for Undo and the log. */
+export function toggleCompanion(c, id) {
+  const it = companions(c).find((x) => x.id === id);
+  if (!it || it.why) return;
+  const is = (t) => (id === 'familiar' ? t.fam === c.id : t.made?.id === id);
+  const go = () => {
+    if (!it.on) { bring(c, id, fight().tokens.find((t) => t.pc === c.id)?.area); return; }
+    if (id !== 'familiar') keepMade(c.id, id); else tellFamiliar(c.id, false);
+    fight().tokens = fight().tokens.filter((t) => !is(t));
+  };
+  if (fight().step !== 'on') { go(); measure(); store(); emit(); return; }
+  change(() => { go(); note(id === 'familiar' ? `${it.name} ${it.on ? `is back with ${c.name}` : `leaves ${c.name}'s side`}` : `${it.name} ${it.on ? 'leaves the fight' : 'joins the fight'}`); });
+}
+/** HP missing go back to the sheet, and who was destroyed is marked there. */
+function keepMade(by = '', only = '') {
+  const over = !only;
+  for (const t of sideOf('pc').filter((x) => x.pc && (!by || x.pc === by))) {
+    const c = pcOf(t); let any = false;
+    for (const x of MK.creatures(c?.build)) {
+      const mine = fight().tokens.filter((y) => y.made?.id === x.id);
+      if (!mine.length || (only && x.id !== only)) continue;
+      mine.forEach((y) => MK.setHp(x, y.label || '', y.hp)); any = true;
+      if (MK.bodyOf(x).every((s) => s.hp <= 0)) { x.state = 'gone'; if (mine.some((y) => y.under)) x.low = true; }
+    }
+    if (over && c?.build) {
+      for (const x of MK.creatures(c.build)) if (x.how === 'instant' && !x.state) { x.state = 'over'; any = true; }
+      if (c.build.now?.familiar?.away) { delete c.build.now.familiar.away; any = true; }
+    }
+    if (any) B.touch(c);
+  }
+}
+/** Instant Golem: made in one action, here for six rounds (Magus Arts p. 96). */
+export function instant(id, o, stones = []) {
+  const t = byId(id); const c = pcOf(t); const mp = MK.infoOf(o).mp;
+  if (!U.canPay(c.build, mp, stones)) throw new Error('Not enough MP');
+  change(() => {
+    // The whole gear, because materials may have been bought just now. Undo puts Mako Stones back before that matters.
+    fight().hist.at(-1).goods = { pc: c.id, gear: structuredClone(c.build.gear), used: c.build.used ? { ...c.build.used } : null };
+    U.pay(c.build, mp, stones); tally(t, 'cast');
+    const x = MK.create(c.build, { ...o, how: 'instant' });
+    bring(c, x.id, t.area);
+    fight().tokens.filter((y) => y.made?.id === x.id).forEach((y) => addFx(y, { name: MK.HOW.instant, text: 'then it falls apart', left: 6, by: t.id, ends: true }));
+    B.touch(c);
+    note(`casts ${MK.HOW.instant} (${mp} MP): ${MK.nameOf(x)}`, `${t.name} makes ${MK.nameOf(x)}`);
+  });
+}
+/**
+ * Why a creature can't act now ('' = it can). One that obeys goes right after its creator, who
+ * spends a Minor Action on it, and only one of them each round (Core II p. 90).
+ */
+export function orderBlock(t) {
+  if (t.fam || !t.made) return '';
+  const { cmd } = t.made; const boss = masterOf(t);
+  if (cmd === 'follow' || cmd === 'none') return `Its command is "${MK.COMMANDS[cmd][0]}"`;
+  if (cmd === 'defend') return '';
+  if (!boss || down(boss)) return 'Its creator can\'t command it';
+  if (!boss.acted) return `Acts right after ${boss.name}`;
+  return fight().tokens.some((x) => x.made?.by === t.made.by && x.group !== t.group && x.made.cmd === 'obey' && x.began === fight().round) ? `${boss.name} has commanded another one this round` : '';
+}
 /** Leave without counting anything. */
-export function cancel() { keepGuards(); keepAllies(); fight().tokens.forEach((t) => t.fx.forEach((x) => fxOver(t, x))); delete state.swPlay.fight; store(); emit(); }
+export function cancel() { keepGuards(); keepAllies(); keepMade(); fight().tokens.forEach((t) => t.fx.forEach((x) => fxOver(t, x))); delete state.swPlay.fight; store(); emit(); }
 
 const token = (o) => ({ id: uid(), area: 'front', fx: [], ...o });
 
 export function togglePc(id) {
   const f = fight();
-  if (f.tokens.some((t) => t.pc === id)) f.tokens = f.tokens.filter((t) => t.pc !== id);
+  if (f.tokens.some((t) => t.pc === id)) { tellFamiliar(id, false); f.tokens = f.tokens.filter((t) => ![t.pc, t.fam, t.made?.by].includes(id)); }
   else if (sideOf('pc').length < MAX_SIDE) f.tokens.push(token({ side: 'pc', pc: id, name: SW.play().pcs.find((c) => c.id === id).name }));
   measure();
   store(); emit();
@@ -573,7 +673,7 @@ function tick(t) {
       if (fx.by !== t.id || fx.left == null) return true;
       if (fx.dot && !down(x)) { const l = lose(x, fx.dot); note(`${x.name}, ${fx.name}: ${l.text}`, l.hi); }
       fx.left -= 1;
-      if (fx.left <= 0) { ended.push(`${fx.name} on ${x.name} ends`); fxOver(x, fx); }
+      if (fx.left <= 0) { ended.push(`${fx.name} on ${x.name} ends`); fxOver(x, fx); if (fx.ends) { x.fled = true; x.over = true; } }
       return fx.left > 0;
     });
   }
@@ -592,6 +692,7 @@ export function startTurn(id) {
     t.did = {};
     if (t.prep) t.prep = 'ready'; // prepared last turn, so now they may leave
     const ended = tick(t);
+    if (t.made?.cmd === 'obey' && !fight().tokens.some((x) => x !== t && x.group === t.group && x.began === f.round)) note(`follows ${masterOf(t)?.name}'s command`);
     const n = R.heals(t);
     if (n) note(`regenerates: ${gain(t, n)}`, `${t.name} +${n} HP`);
     T.onTurn(t, note);
@@ -611,7 +712,7 @@ function finishTurn() {
   f.turn = null;
   return sideDone() ? passSide() : [];
 }
-const sideDone = () => { const f = fight(); return alive(f.side).every((x) => x.acted) && !guardsLeft().length; };
+const sideDone = () => { const f = fight(); return alive(f.side).every((x) => x.acted || orderBlock(x)) && !guardsLeft().length; };
 /** Hand over to the other side, also when someone hasn't acted. */
 export function endSide() {
   return change(() => {
@@ -658,9 +759,11 @@ function countDown(f) {
 /** Who could go next, in the order of the field. A monster finishes all its sections first. */
 export function waiting() {
   const f = fight();
-  const left = alive(f.side).filter((t) => !t.acted);
+  const left = alive(f.side).filter((t) => !t.acted && !orderBlock(t));
   const busy = f.tokens.find((t) => t.group && t.acted && left.some((x) => x.group === t.group));
-  return busy ? [...left.filter((t) => t.group === busy.group), ...left.filter((t) => t.group !== busy.group)] : left;
+  const mine = busy ? null : left.find((t) => t.made?.cmd === 'obey'); // right after its creator
+  const first = busy?.group || mine?.group;
+  return first ? [...left.filter((t) => t.group === first), ...left.filter((t) => t.group !== first)] : left;
 }
 
 const addFx = (t, { name, text = '', left = null, by = '', mod = {}, ...more }) => {
@@ -963,6 +1066,8 @@ const noDamage = (t) => `**Damage dice:** [1, 1], nothing${t.pc ? `, +${SW.XP_PE
 
 /** Take HP away. Returns a text like "7 damage, HP 10/17". */
 function lose(t, n) {
+  if (t.fam) { const m = masterOf(t); const x = lose(m, n); return { ...x, text: `${m.name} takes it: ${x.text}` }; } // a familiar has no HP (p. 433)
+  if (t.made && t.hp < n) t.under = true;
   const was = down(t); let stood = '';
   if (n > 0) T.hurt(t);
   if (t.pc) { const c = pcOf(t); P.harm(c.build, n); B.touch(c); } else if (t.hp != null) { t.hp = Math.max(0, t.hp - n); if (!was && !t.hp && R.stands(t)) { t.hp = 1; stood = ' (Stubborn)'; } } else t.taken = (t.taken || 0) + n;
@@ -981,6 +1086,7 @@ function checkMain(t) {
   all.forEach((x) => { x.out = true; });
 }
 function gain(t, n) {
+  if (t.fam) return `no HP of its own`;
   if (t.pc) { const c = pcOf(t); P.heal(c.build, n); B.touch(c); } else if (t.hp != null) t.hp = Math.min(t.maxHp, t.hp + n);
   const v = vit(t);
   return `+${n} HP, HP ${v.hp}/${v.maxHp}`;
@@ -1999,7 +2105,7 @@ function guardOther(t, g, a, al) {
 // ---------------------------------------------------------------
 // The end
 // ---------------------------------------------------------------
-export const winner = () => (!alive('foe').length ? 'pc' : !alive('pc').length ? 'foe' : null);
+export const winner = () => (!alive('foe').length ? 'pc' : !alive('pc').some((t) => !t.made && !t.fam) ? 'foe' : null);
 const inRange = (range, n) => { const m = range.match(/^(\d+)\s*(?:-\s*(\d+)|(\+))?$/); return !!m && n >= +m[1] && n <= (m[2] ? +m[2] : m[3] ? 99 : +m[1]); };
 
 const sum2 = (d) => d[0] + d[1];
@@ -2058,6 +2164,7 @@ export function finish(how, lootBonus = 0) {
     const star = how === 'won' && event && S.partyLevel(sideOf('pc').map(pcOf).filter(Boolean)) <= event.star ? 1 : 0;
     f.over = { how, rounds: f.round, levels, xp: levels * P.XP_PER_MONSTER_LEVEL, shards, loot, left, ...(star ? { star } : {}), ...(driven.length ? { driven: driven.map((g) => g.tokens[0].name.split(':')[0]) } : {}), ...(rare.length ? { rare, top: { levels: extra, shards: spare } } : {}) };
     f.step = 'end';
+    keepMade();
     for (const t of sideOf('pc')) {
       const c = pcOf(t);
       if (!c?.build) continue;
