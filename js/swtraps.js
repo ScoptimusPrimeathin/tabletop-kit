@@ -25,7 +25,7 @@ import { rollDie, pick } from './rng.js';
 import { extras } from './swextras.js';
 import * as SW from './swordworld.js';
 import * as B from './swbuilder.js';
-import { bestWay } from './swshallow.js';
+import { bestWay } from './swchecks.js';
 
 const FALL = 3; // damage for each metre, Core Rulebook I p. 143
 

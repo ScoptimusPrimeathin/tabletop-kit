@@ -161,6 +161,10 @@ function openRest() {
 
 // ---------- after a session ----------
 /** What the character can still do with what they earned. */
+/** Automatic failures count for XP at the end of the session. */
+export const failsRow = (c) => `<div class="counter"><span class="cname">Automatic failures <span class="muted small">${SW.XP_PER_FAIL} XP each</span></span>
+      <button class="round" data-act="fail" data-d="-1" aria-label="One fewer">−</button><span class="cval">${c.fails}</span><button class="round" data-act="fail" data-d="1" aria-label="One more">＋</button></div>
+    ${c.fails ? `<div class="row spread"><span>XP from failures: <b>${c.fails * SW.XP_PER_FAIL}</b></span><button class="chip" data-act="resetFails">Reset</button></div>` : ''}`;
 export function progress(c) {
   const b = c.build;
   const m = B.money(b);
@@ -178,6 +182,7 @@ export function progress(c) {
     ${m.rep || shards || r.name !== 'None' ? `<p class="small">Reputation: <b>${m.repLeft}</b>${shards ? ` · Sword Shards: <b>${shards}</b>` : ''}${r.known ? ` · Rank: <b>${esc(r.name)}</b>` : ''}</p>` : ''}
     ${r.next && m.repLeft >= r.next.cost ? `<button class="wide" data-act="swpRank">Rise to ${esc(r.next.name)} <span class="muted small">(${r.next.cost} reputation)</span></button>` : ''}
     ${scars ? `<p class="small ${P.isLost(b) ? 'warn' : ''}">Soulscars: <b>${scars}</b>${b.scars?.length ? ` · ${esc(b.scars.map((s) => s.text).join(', '))}` : ''}${P.isLost(b) ? '. With 5 or more, the character becomes a Revenant and is lost.' : ''}</p>` : ''}
+    ${failsRow(c)}
     ${planLine(b)}
     <div class="row"><button class="grow primary" data-act="swpSession">End of session</button><button class="grow" data-act="swpOther">＋ Gain or pay</button></div>
     ${extras()?.days && on('treasury') ? '<button class="wide" data-act="swxDay">🎲 Between adventures</button>' : ''}

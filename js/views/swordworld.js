@@ -9,22 +9,21 @@
 
 import { state, ui, save, emit } from '../state.js';
 import { addLog } from '../log.js';
-import { esc, toast, sheet, closeSheet, openJSON, askConfirm, askText } from '../ui.js';
+import { esc, toast, sheet, closeSheet, askConfirm, askText } from '../ui.js';
 import { gameOn } from '../games.js';
 import * as SW from '../swordworld.js';
-import { importMonsters, monsters } from '../swmonsters.js';
 import * as SWB from '../swbuilder.js';
+import { firstImport, actions as dataActions } from './swdata.js';
+import * as checksView from './swchecks.js';
+import { formCard, actions as formActions } from './swforms.js';
 import { resultBar, doCheck, rollHit, rollDmg, actions as rollActions } from './swrolls.js';
 import * as playView from './swplay.js';
 import * as libView from './swlibrary.js';
-import { importLibrary } from '../swlibrary.js';
-import * as ST from '../swstory.js';
 import * as storyView from './swstory.js';
 import * as monView from './swmonsters.js';
 import * as buildView from './swbuilder.js';
-import { importExtras } from '../swextras.js';
 import * as extraView from './swextras.js';
-import { actions as formActions } from './swforms.js';
+
 import { actions as fieldActions, fieldCards } from './swfield.js';
 import * as daemonView from './swdaemon.js';
 import * as abyssView from './swabyss.js';
@@ -35,7 +34,6 @@ import { arcaneCard, actions as arcaneActions } from './swarcane.js';
 import { favCard, star, actions as favActions } from './swfavs.js';
 import * as questView from './swquest.js';
 import { actions as lineActions } from './swline.js';
-import { importLine } from '../swline.js';
 import * as fightView from './swfight.js';
 import { openBooks } from './swbooks.js';
 import { lootCard, actions as lootActions } from './swloot.js';
@@ -54,7 +52,8 @@ const field = (key, label, hint = '') => `<label>${label}
 // ---------- which of the three tabs ----------
 /** The main tabs of this game (v0.8.72). ui.swTab names the screen, and each screen lives in one of them. */
 export const HOMES = ['chars', 'swordworld', 'fight'];
-const CHARS = [['rolls', '⚔️ Rolls'], ['sheet', '📜 Sheet']]; // and 'bag', opened from the sheet
+const CHARS = [['rolls', '⚔️ Rolls'], ['skills', '✨ Skills'], ['gear', '🎒 Gear'], ['profile', '📜 Profile']];
+const ALIAS = { sheet: 'profile' }; // the name older code uses; 'bag', the inventory, belongs to Gear
 const TABS = [['quest', '🗺️ Quests'], ['library', '📚 Library'], ['monsters', '👹 Monsters']];
 export const homeOf = (tab) => (tab === 'fight' ? 'fight' : TABS.some(([id]) => id === tab) ? 'swordworld' : 'chars');
 const last = {}; // the screen you used last in each tab
@@ -76,36 +75,35 @@ export function render() {
 /** The Characters tab. Who it is, HP and MP stay on top while you scroll. */
 function renderChars() {
   const c = SW.pc();
-  const tab = ui.swTab === 'sheet' || ui.swTab === 'bag' ? ui.swTab : 'rolls';
+  const part = ALIAS[ui.swTab] || ui.swTab;
+  const bag = part === 'bag';
+  const tab = bag || CHARS.some(([id]) => id === part) ? part : 'rolls';
   last.chars = tab;
-  const playing = tab !== 'bag' && c.build?.done && SWB.book() && !(tab === 'sheet' && ui.swbEdit);
-  const add = tab === 'rolls' ? '<button class="chip ghost" data-act="addPc">＋ Character</button>' : SWB.book() ? '<button class="chip ghost" data-act="swbNew">＋ New character</button>' : '';
-  const who = tab === 'bag' ? '' : `<div class="sw-who"><div class="sw-pcs">${SW.party().map((x) => `<button class="chip ${x.id === c.id ? 'primary' : ''}" data-act="pickPc" data-id="${x.id}">${esc(x.name)}</button>`).join('')}${add}</div>${pcMenuChip(c)}</div>`;
-  return `<div class="sw-screen"><div class="sw-pin ${playing ? 'stay' : ''}">${who}${playing ? playView.pinned(c) : ''}${segments(CHARS, tab === 'bag' ? 'sheet' : tab)}</div>
-  ${tab === 'sheet' ? buildView.render() : tab === 'bag' ? bagView.render() : renderRolls()}
-  ${tab === 'bag' ? '' : resultBar(ui.results.swordworld)}</div>`;
+  const playing = !bag && c.build?.done && SWB.book() && !(tab !== 'rolls' && ui.swbEdit);
+  const who = bag ? '' : `<div class="sw-who"><div class="sw-pcs">${SW.party().map((x) => `<button class="chip ${x.id === c.id ? 'primary' : ''}" data-act="pickPc" data-id="${x.id}">${esc(x.name)}</button>`).join('')}<button class="chip ghost" data-act="${SWB.book() ? 'swbNew' : 'addPc'}" aria-label="New character">＋</button></div>${pcMenuChip(c)}</div>`;
+  return `<div class="sw-screen"><div class="sw-pin ${playing ? 'stay' : ''}">${who}${playing ? playView.pinned(c) : ''}${segments(CHARS, bag ? 'gear' : tab)}</div>
+  ${bag ? bagView.render() : tab === 'rolls' ? renderRolls() : buildView.render(tab)}
+  ${bag ? '' : resultBar(ui.results.swordworld)}</div>`;
 }
 
 /** Fields that react as soon as they change (called by app.js). */
 export const onChange = (el) => { monView.onChange(el); buildView.onChange(el); storyView.onChange(el); extraView.onChange(el); questView.onChange(el); daemonView.onChange(el); planView.onChange(el); fightView.onChange(el); };
 
+/** Rolls: attacks and checks first, then what a day brings. Two columns where there is room. */
 function renderRolls() {
   const c = SW.pc();
-  return `
-  ${fightView.fightCard()}
-  ${lootCard()}
+  const d = c.build?.done && SWB.book() ? SWB.derive(c.build) : null;
+  const known = new Set((d?.attacks || []).map((a) => `s-${a.key}`)); // the sheet can explain these
+  return `${fightView.fightCard()}${lootCard()}${firstImport()}
+  <div class="sw-cols"><div>
   ${favCard(c, true)}
-  ${c.build?.done && SWB.book() ? playView.vitals(c) + fieldCards(c) + fairyCard(c) + daemonView.daemonCard(c) + arcaneCard(c) + abyssView.abyssCards(c) : ''}
-  ${alongView.strip()}
-  ${storyView.graceCard(c)}
-
   <section class="card">
-    <h3>Attack</h3>
+    <h3>Attacks</h3>
     <div class="sw-fields">
-      ${field('swEva', "Target's Evasion", 'blank = just roll')}
+      ${field('swEva', "Target's Evasion", 'just roll')}
       ${field('swDef', "Target's Defense", '0')}
     </div>
-    <details class="help" ${ui.swMods ? 'open' : ''}><summary data-act="toggleMods">Changes for this attack</summary>
+    <details class="help" ${ui.swMods ? 'open' : ''}><summary data-act="toggleMods">Bonuses for this attack</summary>
       <div class="sw-fields">
         ${field('swHit', 'Accuracy bonus', '0')}
         ${field('swBonus', 'Damage bonus', '0')}
@@ -115,59 +113,32 @@ function renderRolls() {
       <button class="chip" data-act="clearMods">Clear these</button>
     </details>
     ${c.weapons.length ? '' : '<p class="muted small">Add a weapon with the numbers from your character sheet.</p>'}
-    ${c.weapons.map(weaponRow).join('')}
+    ${c.weapons.map((w) => weaponRow(w, known)).join('')}
+    ${d ? d.attacks.filter((a) => a.why && !c.build.free).map((a) => `<p class="small"><button class="swb-link" data-act="swbAttack" data-id="${esc(a.key)}"><b>${esc(a.name)}</b></button><br><span class="warn">${esc(a.why)}</span></p>`).join('') : ''}
     <button class="wide" data-act="editWeapon">＋ Weapon or damage spell</button>
   </section>
-
-  <section class="card">
-    <h3>Checks</h3>
-    <div class="sw-fields">
-      ${field('swTarget', 'Target Number', 'blank = just roll')}
-      ${field('swMod', 'Bonus or penalty', '0')}
-    </div>
-    <div class="chip-row">
-      <button class="chip" data-act="straight">🎲 Straight roll</button>
-      ${c.checks.map((k) => `<span class="chip fav"><button data-act="check" data-id="${k.id}">🎲 ${esc(k.name)} ${SW.signed(k.sv)}</button>${star('check', k.id, k.name, 'x')}<button class="x" data-act="editCheck" data-id="${k.id}" aria-label="Edit ${esc(k.name)}">✎</button></span>`).join('')}
-      <button class="chip ghost" data-act="editCheck">＋ Check</button>
-    </div>
-  </section>
-
-  <section class="card">
-    <div class="counter">
-      <span class="cname">Automatic failures <span class="muted small">${SW.XP_PER_FAIL} XP each</span></span>
-      <button class="round" data-act="fail" data-d="-1" aria-label="One fewer">−</button>
-      <span class="cval">${c.fails}</span>
-      <button class="round" data-act="fail" data-d="1" aria-label="One more">＋</button>
-    </div>
-    <div class="row spread"><span>XP from failures: <b>${c.fails * SW.XP_PER_FAIL}</b></span>
-      <span><button class="chip" data-act="resetFails" ${c.fails ? '' : 'disabled'}>Reset</button></span></div>
-  </section>
-
-  ${storyView.graceToggle()}
-  ${powersCard()}`;
+  </div><div>
+  ${checksView.card(c, d)}
+  ${d ? playView.vitals(c) + formCard(c) + fieldCards(c) + fairyCard(c) + daemonView.daemonCard(c) + arcaneCard(c) + abyssView.abyssCards(c) : ''}
+  ${alongView.strip()}
+  ${storyView.graceCard(c)}
+  ${d ? '' : failsCard(c)}
+  </div></div>`;
 }
 
-function weaponRow(w) {
+/** Automatic failures of a character without a sheet. With one they are on Profile. */
+const failsCard = (c) => `<section class="card">${playView.failsRow(c)}</section>`;
+
+function weaponRow(w, known) {
   const crit = SW.weaponCrit(w);
   const hasRow = SW.powerRow(w.power);
   return `<div class="sw-weapon">
-    <div class="row spread"><b>${esc(w.name)}</b><span>${star('weapon', w.id, w.name, 'icon-btn')}<button class="icon-btn" data-act="editWeapon" data-id="${w.id}" aria-label="Edit ${esc(w.name)}">✎</button></span></div>
+    <div class="row spread">${known.has(w.id) ? `<button class="swb-link" data-act="swbAttack" data-id="${esc(w.id.slice(2))}" aria-label="${esc(w.name)}: where the numbers come from"><b>${esc(w.name)}</b></button>` : `<b>${esc(w.name)}</b>`}<span>${star('weapon', w.id, w.name, 'icon-btn')}<button class="icon-btn" data-act="editWeapon" data-id="${w.id}" aria-label="Edit ${esc(w.name)}">✎</button></span></div>
     <div class="muted small">Accuracy ${w.acc} · ${w.power == null ? 'Power from the bullet' : `Power ${w.power}`} · Crit ${crit ?? 'never'} · Extra ${SW.signed(w.extra)}${w.magic ? ' · magical' : ''}</div>
     <div class="row"><button class="grow" data-act="hit" data-id="${w.id}">🎯 Accuracy</button>
       ${hasRow || w.power == null ? `<button class="grow" data-act="dmg" data-id="${w.id}">💥 Damage</button>`
         : `<button class="grow" data-act="editRow" data-power="${w.power}">Add Power ${w.power} row</button>`}</div>
   </div>`;
-}
-
-function powersCard() {
-  const powers = Object.keys(state.sw.powers || {}).sort((a, b) => a - b);
-  return `<section class="card">
-    <h3>Data from your books <span class="muted small">(shared by all campaigns)</span></h3>
-    <p class="muted small">${powers.length} Power rows and ${monsters().length} monsters saved${state.sw.builder ? `, plus the character builder (${state.sw.builder.races.length} races, ${state.sw.builder.classes.length} classes)` : ''}. Import your private Sword World file, or type a Power row from your book.</p>
-    <div class="row"><button class="grow" data-act="importData">Import file</button><button class="grow" data-act="newRow">＋ Type a Power row</button></div>
-    ${powers.length ? `<details class="help"><summary>Show saved Power rows</summary><div class="chip-row">
-      ${powers.map((n) => `<button class="chip" data-act="editRow" data-power="${n}">${n}</button>`).join('')}</div></details>` : ''}
-  </section>`;
 }
 
 /** Text box → number, or null when left blank. */
@@ -199,6 +170,8 @@ export const actions = {
   ...lootActions,
   ...bagView.actions,
   ...fairyActions,
+  ...dataActions,
+  ...checksView.actions,
   swTab: (el) => { ui.swTab = el.dataset.id; ui.monId = ui.monFrom = null; ui.swbEdit = false; document.getElementById('main').scrollTop = 0; emit(); },
   pickPc: (el) => { SW.play().active = el.dataset.id; ui.results.swordworld = null; ui.swbEdit = false; save('swPlay'); emit(); },
   addPc: async () => {
@@ -228,36 +201,15 @@ export const actions = {
   }),
 
   straight: () => check('Straight roll', 0, 'check'),
+  skill: (el) => { const k = checksView.of(SW.pc(), el.dataset.id); check(k.name, k.sv, 'check'); },
   check: (el) => { const k = find('checks', el); check(k.name, k.sv, k.kind); },
 
   editWeapon: (el) => openWeapon(find('weapons', el)),
   editCheck: (el) => openCheck(find('checks', el)),
-  newRow: async () => {
-    const n = await askText('Which Power?');
-    if (n == null) return;
-    if (!/^\d+$/.test(n.trim())) return toast('Power is a whole number');
-    openRow(+n);
-  },
-  editRow: (el) => openRow(+el.dataset.power),
-  importData: async () => {
-    try {
-      const file = await openJSON();
-      if (file?.format !== 'tabletop-kit-swordworld') throw new Error("That file isn't a Sword World data file.");
-      const rows = SW.importPowers(file);
-      const { added, kept } = importMonsters(Array.isArray(file.monsters) ? file.monsters : []);
-      const built = SWB.importBuilder(file.builder);
-      const entries = importLibrary(file.library);
-      const lives = ST.importStory(file.story, file.story2);
-      const more = importExtras(file.extras);
-      const line = importLine(file.line);
-      if (!rows && !added && !kept && !built && !entries && !lives && !more && !line) throw new Error('Nothing to import in that file.');
-      toast(`${rows} Power rows, ${added} monsters${kept ? ` (kept ${kept} you changed)` : ''}${built ? `, ${built.classes} classes, ${built.feats} feats, ${built.gear} items` : ''}${entries ? `, ${entries} spells and techniques` : ''}${lives ? ', life story tables' : ''}${more ? ', optional rules' : ''}${line ? ", Daemon's Line" : ''}`);
-      emit();
-    } catch (e) { toast(e.message); }
-  },
 };
 
 // ---------- editors ----------
+checksView.wire({ favorite: actions.fav, roll: actions.skill });
 const input = (id, label, value, type = 'number') => `<label>${label}<input type="${type}" id="${id}" value="${esc(value ?? '')}"></label>`;
 const buttons = (existing) => `<div class="row spread">${existing ? '<button class="danger" data-ed="delete">Delete</button>' : '<span></span>'}<button class="primary" data-ed="save">Save</button></div>`;
 
@@ -316,24 +268,6 @@ function openCheck(k) {
     if (!name) return 'Give it a name';
     SW.putItem('checks', { id: k?.id, name, sv: SW.num(el.querySelector('#sw-sv').value), kind: el.querySelector('#sw-kind').value });
   }, () => SW.removeItem('checks', k.id));
-}
-
-function openRow(power) {
-  const row = SW.powerRow(power) || [];
-  const el = sheet(`Power ${power}`, `
-    <p class="muted small">The ten numbers from this Power's line in your book, for 2d rolls of 3 to 12.</p>
-    <label>Paste all ten<input type="text" id="sw-paste" inputmode="numeric" autocomplete="off"></label>
-    <div class="sw-row-grid">${Array.from({ length: 10 }, (_, i) => `<label>${i + 3}<input type="number" min="0" data-cell value="${row[i] ?? ''}"></label>`).join('')}</div>
-    ${buttons(false)}`);
-  const cells = [...el.querySelectorAll('[data-cell]')];
-  el.querySelector('#sw-paste').addEventListener('input', (e) => {
-    const nums = SW.parseRow(e.target.value);
-    if (nums) cells.forEach((c, i) => { c.value = nums[i]; });
-  });
-  editor(el, () => {
-    try { SW.setPowerRow(power, cells.map((c) => (c.value === '' ? NaN : Number(c.value)))); }
-    catch (e) { return e.message; }
-  });
 }
 
 /** The Characters tab (v0.8.72) and the Fight tab (v0.8.62). homeOf() says which screen is where. */

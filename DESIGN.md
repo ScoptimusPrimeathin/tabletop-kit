@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.72 (Characters in the main list)
+**Version:** 0.8.73 (the sheet in four parts, checks by name)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -46,7 +46,9 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/apoplay.js` | Apothecaria game engine per campaign (`state.apoPlay`): reputation/tier, silver, calendar, tools, stock, patient draw, foraging (events, points, timer), brew check, pay, Witch clues, shop |
 | `js/views/apoplay.js` | Apothecaria Play and Setup screens (`data-change` fields → `onPlayChange`) |
 | `js/swordworld.js` | Sword World 2.5 rules: 2d checks, damage with critical chains, Power rows (user-supplied), characters |
-| `js/views/swordworld.js` | Characters tab (Rolls: attack, checks, 50 XP failures, Power rows and import; Sheet) and Sword World tab (Quests, Library, Monsters) |
+| `js/views/swordworld.js` | Characters tab (its frame, and Rolls) and Sword World tab (Quests, Library, Monsters) |
+| `js/swchecks.js`, `js/views/swchecks.js` | Every skill check by name, who can do it and with what; the Checks card and the list of all checks |
+| `js/views/swdata.js` | Data from your books: importing the private file and typing Power rows (Settings → Sword World) |
 | `js/swplay.js` | Characters in play: HP/MP, rest, Death Checks, session rewards, rank, soulscars, selling |
 | `js/views/swpc.js` | The ⋯ menu of a character: rename, copy, archive, delete |
 | `js/views/swplay.js` | HP/MP on top of the Characters tab and their number pad, rest and end-of-session sheets, growth and rewards card |
@@ -1125,6 +1127,16 @@ First of three releases for the character sheet that Scott approved from a sketc
 - **Pinned on top** (`pinned()` in `js/views/swplay.js`): the characters, HP, MP, Evasion, Defense, Unconscious or Dead with their buttons, and the parts. Not while a sheet is being built, and not on a screen less than 560px high. Tapping HP or MP opens a number pad (`openPad`); it changes the section of the body you picked, if any.
 - **Results** (`resultBar()` in `js/views/swrolls.js`): a bar at the bottom of Characters, Library and Monsters, until you close it or pick another character. Rolling no longer jumps to the top. Tap it for every line (`ui.rollOpen`, not saved). Quests still show a roll at its own step.
 - **Data:** nothing new.
+
+## v0.8.73 — The sheet in four parts, and checks by name
+Second of the three releases for the character sheet. Rolls and Sheet showed much of the same twice; now each thing has one place.
+- **Parts:** Rolls (attacks, checks, today, daily class tools, changing form), Skills (spells, feats, race, schools, mounts, sections of the body), Gear, Profile (numbers, about, growth, automatic failures, work skills, Sword's Grace switch). Two columns from 700px, except where the log leaves too little room.
+  `ui.swTab` is `rolls`, `skills`, `gear`, `profile` or `bag`; `sheet` still works and means Profile. `render(part)` in `js/views/swbuilder.js` shows the steps of the builder in place of any part until the sheet is finished.
+- **Attacks and checks** come from `c.weapons` and `c.checks`, as on Rolls before. Tap a weapon's name to see where its numbers come from. "Edit" on the Checks card shows ☆ and ✎.
+- **Anyone can try:** the four Adventurer Checks (Detect, Jump, Climb, Strength). **All checks by name:** 29 checks with what they are for, found by any word in the hint. The list is `SKILLS` in `js/swchecks.js`: rules and our own words, no book text, so nothing needs importing. The Shallow Abyss and traps use the same list (`bestWay`).
+- **Readings of the book:** untrained means 2d only (Core I p. 91). The best class counts. Rangers do Search, Notice, Spot Trap, Cartography, Disable Device and Set Trap only in nature: a switch in the list, on from the start for a Ranger who is no Scout (`ui.swNature`, not saved). Metal armor gives −4 to Tumble, Hide, Acrobatics, Follow, Jump and Climb. A Scout without Scout's Tools takes −4 to Disable Device and Set Trap. Not added for you: distance and weather for Jump and Climb.
+- **Data from your books** moved from Rolls to Settings, Sword World. With nothing imported yet, Rolls offers it too.
+- **Data (per campaign):** a favorite can be `{ k: 'skill', id: name }`. An older version skips it.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

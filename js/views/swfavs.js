@@ -5,15 +5,17 @@
 // on top of the sheet and the Rolls screen, and in the log's quick rolls.
 //   Per campaign: favs on the character = [{ k, id }], in your order.
 //     k 'weapon', 'check'  id as on the Rolls screen (from the sheet: s-<key>)
+//     k 'skill'            name of a check in ../swchecks.js
 //     k 'lib'              id of a library row: spell, feat, item, Secret…
 //     k 'gear'             uid of the item you own
 //     k 'ability'          name of the race's ability
 // Something that is gone (sold, forgotten) is skipped, and comes back with it.
 // =============================================================
 
-import { save, emit } from '../state.js';
+import { ui, save, emit } from '../state.js';
 import * as SW from '../swordworld.js';
 import * as B from '../swbuilder.js';
+import * as K from '../swchecks.js';
 import * as L from '../swlibrary.js';
 import * as S from '../swschools.js';
 import { rollHit, rollDmg, doCheck } from './swrolls.js';
@@ -39,6 +41,7 @@ function find(c, { k, id }, d) {
     return w && { name: w.name, weapon: w };
   }
   if (k === 'check') { const x = c.checks.find((y) => y.id === id); return x && { name: x.name, check: x }; }
+  if (k === 'skill') { const x = d && K.named(b, d, id, ui.swNature ?? !b.classes.Scout); return x && { name: x.name, skill: x }; }
   if (k === 'gear') {
     const g = b?.gear.find((x) => x.uid === id);
     return g && { name: `${B.itemOf(g).name}${g.qty > 1 ? ` ×${g.qty}` : ''}`, body: itemBody(B.itemOf(g)) };
@@ -75,6 +78,7 @@ export function favCard(c, rolls = false) {
     if (x.weapon) return `<div class="row spread fav-row fav-weapon"><b>${esc(x.name)}</b><span><button data-act="${there ? 'hit' : 'favHit'}" data-id="${id}">🎯 Accuracy</button>
       ${canDamage(x.weapon) ? `<button data-act="${there ? 'dmg' : 'favDmg'}" data-id="${id}">💥 Damage</button>` : ''}</span></div>`;
     if (x.check) return `<div class="row spread fav-row"><b>${esc(x.name)}</b><button data-act="${act('check', 'favCheck')}" data-id="${id}">🎲 ${SW.signed(x.check.sv)}</button></div>`;
+    if (x.skill) return `<div class="row spread fav-row"><b>${esc(x.name)}</b><button data-act="skill" data-id="${id}">🎲 ${SW.signed(x.skill.sv)}</button></div>`;
     return `<details class="ref"><summary><b>${esc(x.name)}</b>${x.spell ? `<button data-act="libCast" data-id="${esc(x.spell.id)}">${castLabel(x.spell)}</button>` : ''}</summary>${x.body}</details>`;
   };
   return `<section class="card fav-card"><div class="row spread"><h3>★ Favorites</h3><button class="chip" data-act="favEdit">Order</button></div>
