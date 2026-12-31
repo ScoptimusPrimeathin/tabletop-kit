@@ -32,6 +32,7 @@ import * as M from './swmonsters.js';
 import * as L from './swlibrary.js';
 import * as F from './swfight.js';
 import * as R from './swrare.js';
+import * as AR from './swarena.js';
 import * as E from './foes.js';
 import * as TU from './tune.js';
 
@@ -68,7 +69,7 @@ export const rollMood = (m) => fixedMood(m?.id) || TU.rollMood(mind(m));
 export const oddsOf = (m) => TU.oddsText(mind(m));
 
 const groupOf = (t) => F.sideOf('foe').filter((x) => x.group === t.group);
-export const moodOf = (t) => (on() && !t.pc && !F.isSwarm(t) && t.mood && TU.moodOf(t.mood)) || null;
+export const moodOf = (t) => (on() && !AR.guided() && !t.pc && !F.isSwarm(t) && t.mood && TU.moodOf(t.mood)) || null;
 /** Give a monster its personality, once. */
 export function settle(t) {
   if (!on() || t.pc || F.isSwarm(t) || t.mood) return;
@@ -185,8 +186,9 @@ const NOT_NOW = /aptitude|techniques|attack|strike|^\d|\bbow\b|gun|reload|form\b
 /** Major actions without numbers in their heading: named, and played by hand. */
 const handNow = (t) => (foesOf(t, 2).length ? F.skillsOf(t).filter((k) => k.major && !NOT_NOW.test(k.name) && rested(t, k)).map((k) => ({ do: 'hand', name: k.name.replace(/\/(can.t|optional).*$/i, ''), read: k.text })) : []);
 const affords = (t, mp) => t.mp == null || t.mp >= (mp || 0);
-function spellsNow(t) {
-  return F.skillsOf(t).map((k, i) => {
+/** all: every spell it could cast, not one it happens to think of. */
+function spellsNow(t, all = false) {
+  return F.skillsOf(t).flatMap((k, i) => {
     if (!k.magic) return null;
     const can = F.foeSpells(k.magic).filter((x) => x.act.does && affords(t, x.act.mp)).map(({ e, act }) => {
       const { n } = F.reach(act.range); const s = F.spread(e);
@@ -195,6 +197,7 @@ function spellsNow(t) {
       const at = within(t, n);
       return at && { do: 'spell', i, key: e.id, name: e.name, at };
     }).filter(Boolean);
+    if (all) return can;
     return can.length ? pick(can.slice(-4)) : null; // one of the four strongest it can use now
   }).filter(Boolean);
 }
@@ -243,6 +246,7 @@ function fears(t) {
 
 /** Start of an enemy's turn: does it keep its nerve, and what will it do? note: writes in the log. */
 export function onTurn(t, note) {
+  if (AR.guided() && t.side !== 'pc') { t.plan = guide(t); return; }
   if (!on() || t.side === 'pc' || F.isSwarm(t)) return;
   settle(t);
   const f = F.fight();
@@ -307,15 +311,61 @@ export function think(t) {
   const step = steps(t)[0];
   return step ? { do: 'advance', move: step, text: `moves to ${F.AREAS[step].toLowerCase()}`, why: 'nobody is in reach' } : { do: 'hold', text: 'can\'t reach anyone', why: t.moved ? 'nobody is in reach, or it moved and can\'t shoot or cast' : 'nobody is in reach' };
 }
+// ---------------------------------------------------------------
+// The Arena: the book's 1d table instead of a personality (Battle Mastery p. 182)
+// ---------------------------------------------------------------
+const BUFF = /\b(all(y|ies)|itself|self|caster|own)\b[\s\S]*(\+\s?\d|bonus|increase|strengthen|enhance)|(\+\s?\d|bonus|increase|strengthen|enhance)[\s\S]*\ball(y|ies)\b/i;
+/** What this section does now by the table: a suggestion like the one of think(). */
+export function guide(t) {
+  const skills = skillsNow(t).map((x) => { const k = F.skillsOf(t)[x.i]; return { ...x, own: true, dmg: AR.guess(k.act.damage) }; });
+  const magic = spellsNow(t, true).map((x) => ({ ...x, dmg: AR.guess(F.foeSpells(F.skillsOf(t)[x.i].magic).find((y) => y.e.id === x.key).act.damage) }));
+  const hands = handNow(t);
+  const buffs = hands.filter((x) => BUFF.test(x.read));
+  const specials = [...skills, ...magic, ...hands.filter((x) => !buffs.includes(x)).map((x) => { const cast = /magic.*(level|power)/i.test(x.name); return { ...x, own: !cast, dmg: cast ? 10 : 0, at: { area: t.area, list: foesOf(t, 2) } }; })]; // magic of a kind you choose: by hand
+  const { far, only } = F.attackReach(t);
+  const p = F.partOf(t);
+  const shot = () => {
+    const at = canHit(t) && (only || t.area !== 'front') && far && !t.moved && within(t, far);
+    const away = [...(at ? [{ do: 'attack', far, at, dmg: 7 + (p.dmg || 0) }] : []), ...specials.filter((x) => x.dmg && (!x.at || x.at.area === t.area) && (x.do === 'hand' || F.reach(x.do === 'spell' ? F.foeSpells(F.skillsOf(t)[x.i].magic).find((y) => y.e.id === x.key).act.range : F.skillsOf(t)[x.i].act.range).n > 0))];
+    const most = Math.max(...away.map((x) => x.dmg));
+    return away.length ? pick(away.filter((x) => x.dmg === most)) : null;
+  };
+  const melee = () => {
+    if (!canHit(t)) return null;
+    const at = !only && within(t, 0, true);
+    if (at) return { do: 'attack', far: 0, at };
+    const again = only && within(t, far);
+    return again && !t.moved ? { do: 'attack', far, at: again } : null;
+  };
+  const got = AR.byTable(t, { specials, buffs, shot, melee });
+  const why = `rolled ${got.die}${got.n < got.die ? `, and ${got.n} is the first line it can follow` : ''}: ${lower(AR.data().guide[got.n])}`;
+  const { x } = got;
+  if (!x) {
+    if (!canHit(t)) return { do: 'hold', text: 'has nothing to do', why: 'this part has no attack of its own' };
+    const step = steps(t)[0];
+    return step ? { do: 'advance', move: step, text: `moves to ${F.AREAS[step].toLowerCase()}`, why: 'nobody is in reach' } : { do: 'hold', text: 'can\'t reach anyone', why: t.moved ? 'nobody is in reach, or it moved and can\'t shoot' : 'nobody is in reach' };
+  }
+  const { at, dmg, own, ...rest } = x;
+  const words = (on_) => (x.do === 'attack' ? `attacks ${on_}` : `${x.do === 'spell' ? 'casts' : 'uses'} ${x.name} on ${on_}`);
+  if (!at && x.do === 'hand') return { ...rest, text: `uses ${x.name}`, why };
+  if (!at) return { ...rest, text: words(names(rest.ids)), why };
+  const c = got.goal && at.list.includes(got.goal) ? got.goal : pick(at.list);
+  if (x.do === 'hand') return { ...rest, text: `uses ${x.name}${dmg ? ` on ${c.name}` : ''}`, why };
+  return { ...rest, ids: [c.id], ...(at.area === t.area ? {} : { move: at.area }), text: `${at.area === t.area ? '' : `moves to ${F.AREAS[at.area].toLowerCase()} and `}${words(c.name)}`, why };
+}
+const lower = (s) => s[0].toLowerCase() + s.slice(1).replace(/\.$/, '');
+/** Its skills that take a minor action: by the book it uses all of them (p. 182). */
+export const minors = (t) => (AR.guided() && t.side !== 'pc' ? F.skillsOf(t).filter((k) => k.quick).map((k) => k.name.split('/')[0].replace(/[◯△]/g, '').trim()) : []);
+
 /** After an attack, when its skills could give it another one. */
 export function again(t) {
   const hit = attackNow(t);
   if (!hit || hit.area !== t.area) return;
-  const c = choose(t, hit.list);
+  const c = AR.guided() ? { x: pick(hit.list), why: AIMS.random } : choose(t, hit.list);
   t.plan = { do: 'attack', far: hit.far, ids: [c.x.id], text: `may attack ${c.x.name} as well`, why: c.why, again: true };
 }
 /** Roll the suggestion again. */
-export function rethink(id) { const t = F.byId(id); if (t.plan?.again) again(t); else t.plan = think(t); save('swPlay'); emit(); }
+export function rethink(id) { const t = F.byId(id); if (t.plan?.again) again(t); else t.plan = AR.guided() ? guide(t) : think(t); save('swPlay'); emit(); }
 export function forget(id) { const t = F.byId(id); if (t) delete t.plan; save('swPlay'); }
 
 /** Someone of your side hurt an enemy: remembered for grudges. */

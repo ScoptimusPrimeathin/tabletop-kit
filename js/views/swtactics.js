@@ -10,6 +10,7 @@ import * as B from '../swbuilder.js';
 import * as M from '../swmonsters.js';
 import * as F from '../swfight.js';
 import * as T from '../swtactics.js';
+import * as AR from '../swarena.js';
 import * as E from '../foes.js';
 import * as TU from '../tune.js';
 
@@ -24,18 +25,21 @@ const label = (m) => `${esc(m.icon)} ${esc(m.name)}`;
 export const moodChip = (g) => { const m = T.moodOf(g.tokens[0]); return m ? `<button class="chip small" data-act="stMood" data-id="${g.id}" aria-label="Personality of ${esc(g.tokens[0].name.split(':')[0])}: ${esc(m.name)}. Change it">${label(m)}</button>` : ''; };
 export const moodIcon = (t) => { const m = T.moodOf(t); return m ? `<span title="${esc(m.name)}">${esc(m.icon)}</span> ` : ''; };
 
+/** Its minor actions, which it always uses in the Arena. */
+const quick = (t) => { const all = T.minors(t); return all.length ? `<p class="sf-note">It also uses every skill that takes a minor action: <b>${esc(all.join(', '))}</b>. The text is under 🔥 Skill.</p>` : ''; };
+
 /** On top of an enemy's turn: what it is about to do. */
 export function planBox(t) {
-  const mood = T.moodOf(t);
-  if (!mood) return '';
+  const mood = T.moodOf(t); const book = AR.guided() && t.side === 'foe';
+  if (!mood && !book) return '';
   const p = t.plan;
   if (!p) return F.down(t) ? '' : '<button class="chip" data-act="stAgain">🎲 Suggest an action</button>';
-  return `<div class="st-plan"><p><span class="muted small">${label(mood)}${t.run ? ', running' : ''}</span><br><b>${esc(t.name.split(':')[0])} ${esc(p.text)}</b><br><span class="small">${esc(p.why[0].toUpperCase() + p.why.slice(1))}</span></p>
+  return `<div class="st-plan"><p><span class="muted small">${book ? '🎲 By the Arena\'s table (p. 182)' : label(mood)}${t.run ? ', running' : ''}</span><br><b>${esc(t.name.split(':')[0])} ${esc(p.text)}</b><br><span class="small">${esc(p.why[0].toUpperCase() + p.why.slice(1))}</span></p>
     ${p.check ? '<p class="sf-note warn">This skill has conditions. Read its text under 🔥 Skill first.</p>' : ''}
     ${p.read ? `<p class="small">${richText(p.read)}</p>` : ''}
     ${p.again ? '<p class="sf-note">Its skills seem to allow more than one attack. If not, end the turn.</p>' : ''}
     <button class="wide ${p.again ? '' : 'primary'}" data-act="stDo">${p.read ? 'Write it down' : 'Do it'}</button>
-    <div class="chip-row">${p.do === 'leave' ? '' : '<button class="chip" data-act="stAgain">🎲 Roll again</button>'}<button class="chip" data-act="stOwn">Choose myself</button></div></div>`;
+    <div class="chip-row">${p.do === 'leave' ? '' : '<button class="chip" data-act="stAgain">🎲 Roll again</button>'}<button class="chip" data-act="stOwn">Choose myself</button></div>${quick(t)}</div>`;
 }
 
 /** Choose a personality for one monster in the fight, or for this kind from now on. */

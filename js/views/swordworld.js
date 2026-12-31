@@ -45,6 +45,7 @@ import * as alongView from './swalong.js';
 import { actions as useActions } from './swuse.js';
 import { fairyCard, actions as fairyActions } from './swfairy.js';
 import { madeCard, actions as madeActions } from './swmade.js';
+import { actions as arenaActions } from './swarena.js';
 
 export const title = 'Sword World';
 export const visible = () => gameOn('swordworld');
@@ -175,6 +176,7 @@ export const actions = {
   ...bagView.actions, ...gearView.actions,
   ...fairyActions,
   ...madeActions,
+  ...arenaActions,
   ...dataActions,
   ...checksView.actions, ...gmView.actions,
   swTab: (el) => { ui.swTab = el.dataset.id; ui.monId = ui.monFrom = null; ui.swbEdit = false; document.getElementById('main').scrollTop = 0; emit(); },

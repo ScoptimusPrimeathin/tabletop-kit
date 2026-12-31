@@ -979,3 +979,9 @@ button.win.jr-money { background: linear-gradient(var(--w1), var(--w2)); border:
 .mk-item { padding: 6px 0; border-top: 1px solid var(--line); align-items: flex-start; }
 .mk-item .grow { flex: 1; min-width: 0; }
 .mk-needs { margin: 4px 0; padding-left: 18px; }
+
+/* ---------- the Arena (v0.8.80) ---------- */
+.ar-ware { border-top: 1px solid var(--line); padding: 8px 0; }
+.ar-ware p { margin: 4px 0; }
+.ar-ware .row { align-items: flex-start; flex-wrap: nowrap; }
+.sf-arena { margin-bottom: 8px; }
