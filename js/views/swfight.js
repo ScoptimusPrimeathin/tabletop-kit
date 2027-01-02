@@ -329,7 +329,7 @@ function turnPanel(t) {
     <div class="chip-row">${tab('attack', '⚔️ Attack')}${(t.pc ? B.derive(c.build).magic.some((m) => m.cls) : skills.some((x) => x.magic)) ? tab('spell', '✨ Spell') : ''}${t.pc ? '' : tab('skill', '🔥 Skill')}${F.itemsOf(t).length || F.beyond(t).length ? tab('item', '🧪 Item') : ''}${tab('move', '👣 Move')}${tab('effect', '⏳ Reminder')}${feats.length ? tab('feat', '🎖️ Feat') : ''}${tab('other', '✎ Other')}</div>
     ${s.act ? { attack: attackPanel, spell: spellPanel, skill: skillPanel, move: movePanel, effect: effectPanel, feat: featPanel, item: itemPanel, other: otherPanel }[s.act](t, s) : ''}
     ${t.pc ? turnRow(t) : ''}
-    ${qi ? `<details class="help" ${ui.sfField ? 'open' : ''}><summary data-act="sfField">Qi and Edge</summary>${qi}</details>` : ''}</section>`;
+    ${qi ? `<details class="help" ${ui.sfField ? 'open' : ''}><summary data-act="sfField">Qi, Edge and Rhythm</summary>${qi}</details>` : ''}</section>`;
 }
 
 /** Who can be chosen. One's own side only shows for spells that help and for areas. */

@@ -823,6 +823,8 @@ const FIELDS = {
   as: (b, el) => { own(el).as = el.value; },
   instead: (b, el) => { b.instead = { ...b.instead, [el.dataset.id]: el.value }; if (!el.value) delete b.instead[el.dataset.id]; },
   sword: (b, el) => F.setSword(b, el.value),
+  instrument: (b, el) => { if (el.value) b.instrument = el.value; else delete b.instrument; },
+  lute: (b, el) => { const g = b.gear.find((x) => x.uid === b.instrument); if (el.value === '') delete g.lute; else g.lute = +el.value; },
   swordUp: (b, el) => { F.swordOf(b).up = num(el.value); },
   lang: (b, el) => { langPick(b, el).name = el.value; },
   langMode: (b, el) => { langPick(b, el).mode = el.value; },
