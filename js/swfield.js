@@ -35,7 +35,8 @@ const INDEX = { h: 0, e: 1, s: 2 };
 const FREE_TYPE = 'Inspirational'; // follows, and is followed by, any type
 
 export const field = (b) => b.now?.field || {};
-const change = (b) => { b.now ??= {}; return (b.now.field ??= {}); };
+/** The same, to write in. */
+export const change = (b) => { b.now ??= {}; return (b.now.field ??= {}); };
 const gear = (b, key) => b.gear.filter((g) => g.eq && B.itemOf(g)[key]).map(B.itemOf);
 
 /** What this character has learned for a class, as library entries. */

@@ -662,8 +662,8 @@ input[type=color].on { border-color: var(--text); }
 
 /* Sword World: Qi of a Geomancer */
 .swd-qi { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 8px 0; }
-.swd-qi .row { gap: 8px; margin-top: 4px; }
-.swd-qi .chip { padding: 0; width: 44px; min-width: 0; flex: none; }
+.swd-qi .row { gap: 6px; margin-top: 4px; }
+.swd-qi .chip { padding: 0; min-width: 0; max-width: 64px; flex: 1 1 0; }
 .swd-qi b { white-space: nowrap; }
 .swd-hit { font-size: 1.1em; }
 .swdm-chart td:nth-child(2), .swdm-chart td:nth-child(3) { text-align: left; }

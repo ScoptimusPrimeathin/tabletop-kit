@@ -1,8 +1,8 @@
 // =============================================================
-// views/swfield.js — Geomancer and Tactician cards on the sheet
+// views/swfield.js — Geomancer, Tactician and Bard cards on the sheet
 // -------------------------------------------------------------
 // Qi, Aspects and random targets; Edge, Stratagems and Maneuvers.
-// Rules live in ../swfield.js.
+// Rhythm, songs and pets. Rules live in ../swfield.js and ../swrhythm.js.
 // =============================================================
 
 import { ui, emit } from '../state.js';
@@ -12,24 +12,26 @@ import * as SW from '../swordworld.js';
 import * as B from '../swbuilder.js';
 import * as L from '../swlibrary.js';
 import * as D from '../swfield.js';
+import * as R from '../swrhythm.js';
 import { entryBody } from './swlibrary.js';
+import { doCheck } from './swrolls.js';
 
 const done = (c) => { B.touch(c); emit(); };
 const chip = (act, label, more = '') => `<button class="chip" data-act="${act}" ${more}>${label}</button>`;
 const entry = (id) => L.library().entries.find((e) => e.id === id);
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-/** Both cards, for the classes this character has. Nothing without the data for them. */
+/** The cards, for the classes this character has. Nothing without the data for them. */
 export function fieldCards(c) {
   const b = c.build;
   if (!L.library()) return '';
-  return (b.classes.Geomancer && B.classByName('Geomancer') ? geomancer(b) : '') + (b.classes.Tactician && B.classByName('Tactician') ? tactician(b) : '');
+  return (b.classes.Geomancer && B.classByName('Geomancer') ? geomancer(b) : '') + (b.classes.Tactician && B.classByName('Tactician') ? tactician(b) : '') + (b.classes.Bard && B.classByName('Bard') ? bard(b) : '');
 }
 const endButton = (b) => (D.active(b) ? '<button class="wide" data-act="swdEnd">End of combat</button>' : '');
 const empty = (cls, what) => `<p class="muted small">Nothing learned yet. ${chip('swbEdit', `Choose ${what}`, 'data-id="feats"')}</p>`;
 /** One thing to use, opening to its full text. */
-const usable = (e, why, act, label) => `<details class="ref"><summary><span class="row spread swb-buy"><span><b>${esc(L.mark(e))}${esc(e.name)}</b> <span class="muted small">${esc(e.rankText || e.cost || '')}${e.edge ? ` · ${e.edge} Edge` : ''}</span></span>
-  <button class="chip ${why ? '' : 'primary'}" data-act="${act}" data-id="${esc(e.id)}" ${why ? 'disabled' : ''}>${label}</button></span><span class="small">${esc(e.sum)}</span>${why ? `<br><span class="muted small">${esc(why)}</span>` : ''}</summary>${entryBody(e)}</details>`;
+const usable = (e, why, act, label, off = !!why) => `<details class="ref"><summary><span class="row spread swb-buy"><span><b>${esc(L.mark(e))}${esc(e.name)}</b> <span class="muted small">${esc(e.rankText || e.cost || '')}${e.edge ? ` · ${e.edge} Edge` : ''}</span></span>
+  <button class="chip ${off ? '' : 'primary'}" data-act="${act}" data-id="${esc(e.id)}" ${off ? 'disabled' : ''}>${label}</button></span><span class="small">${esc(e.sum)}</span>${why ? `<br><span class="muted small">${esc(why)}</span>` : ''}</summary>${entryBody(e)}</details>`;
 
 function geomancer(b) {
   const geo = D.geograph(b);
@@ -64,6 +66,34 @@ function tactician(b) {
     <p class="small">${cur ? `This round: <b>${esc(cur.name)}</b> (${esc(cur.rankText)}).` : last ? `Last round: <b>${esc(last.name)}</b> (${esc(last.rankText)}).` : 'The first Stratagem has to be rank 1.'}${(f.man || []).length ? `<br>Maneuvers this round: ${f.man.map((id) => esc(entry(id)?.name || '')).join(', ')}` : ''}${D.famedFree(b) && last && !cur ? '<br><span class="muted">Your famed insignia can keep the rank through one change of type.</span>' : ''}</p>
     <button class="wide ${cur ? 'primary' : ''}" data-act="swdRound">Next round</button>
     ${list.length ? kinds.map(([kind, name]) => { const of = list.filter((e) => e.kind === kind); return of.length ? `<details class="help" open><summary>${name} (${of.length})</summary>${of.map((e) => usable(e, D.orderBlock(b, e), 'swdOrder', 'Use')).join('')}</details>` : ''; }).join('') : empty('Tactician', 'Stratagems and Maneuvers')}
+    ${endButton(b)}</section>`;
+}
+
+function bard(b) {
+  const f = D.field(b); const now = R.have(b);
+  const list = R.songs(b); const own = R.instruments(b); const g = R.played(b);
+  const pet = R.petSong(b); const song = f.song && list.find((e) => e.id === f.song);
+  const sign = (i) => L.RHYTHM[i][0];
+  const sv = (R.check(b)?.sv || 0) + R.penalty(b);
+  const row = (e) => {
+    const cost = R.show(R.needs(b, e)); const why = R.block(b, e);
+    const line = e.kind === 'finale' ? { ...e, rankText: `costs ${cost}` } : { ...e, rankText: `+${e.base}${e.extra ? `, from ${R.flourish(b, e)} also +${e.extra}` : ''}` };
+    return usable(line, why || (cost && e.kind !== 'finale' && !R.enough(b, e) ? `No effect yet: needs ${cost}. Playing it still builds Rhythm` : ''), 'swdPlay', '🎲 Play', !!why);
+  };
+  const kinds = [['spellsong', 'Spellsongs'], ['finale', 'Finales']];
+  return `<section class="card" id="rhythm"><h3>Rhythm</h3>
+    <div class="swd-qi">${R.NAMES.map((name, i) => `<div><span class="small">${name}</span><br><b>${esc(sign(i))} ${now[i]}</b><div class="row"><button class="chip" data-act="swdRhythm" data-i="${i}" data-n="-1" aria-label="${name} Rhythm down">−</button><button class="chip" data-act="swdRhythm" data-i="${i}" data-n="1" aria-label="${name} Rhythm up">＋</button></div></div>`).join('')}</div>
+    ${f.said ? `<p class="swd-hit"><b>${esc(f.said)}</b></p>` : ''}
+    ${song ? `<p class="small">Playing <b>${esc(song.name)}</b> until your next turn.</p>` : ''}
+    ${R.petCan(b) ? `<button class="wide" data-act="swdPet">🐸 A pet joins in and carries it on <span class="muted small">(${esc(song.pet)})</span></button>` : ''}
+    ${pet ? `<div class="row spread"><span class="small">🐸 A pet carries on <b>${esc(pet.name)}</b></span>${chip('swdPet', 'Stop it')}</div>` : ''}
+    ${b.now?.pets ? `<p class="muted small">Songs joined by pets today: ${b.now.pets}. Each pet can join 3 a day, for up to 3 minutes (18 rounds).</p>` : ''}
+    <button class="wide ${R.holds(b) ? 'primary' : ''}" data-act="swdBeat">My next turn <span class="small">${R.holds(b) ? '(Rhythm holds)' : '(no song playing: −1 each)'}</span></button>
+    ${R.made(b).length ? `<div class="chip-row">${R.made(b).map((m) => chip('swdMade', `${esc(m.name)}, ${m.what}: +${esc(sign(m.kind))}1`, `data-i="${m.kind}"`)).join('')}</div>` : ''}
+    ${own.length ? `<label>Instrument<select data-swb="instrument"><option value="">A plain one</option>${own.map((x) => `<option value="${esc(x.uid)}" ${x === g ? 'selected' : ''}>${esc(B.itemOf(x).name)}</option>`).join('')}</select></label>` : ''}
+    ${g?.id === 'fabled-lute' ? `<label>Which lute<select data-swb="lute"><option value="">Choose…</option>${['Passion', 'Peace', 'Elegance'].map((n, i) => `<option value="${i}" ${String(g.lute) === String(i) ? 'selected' : ''}>Lute of ${n}: ${esc(sign(i))} costs 1 less</option>`).join('')}</select></label>` : ''}
+    <p class="muted small">Performance ${SW.signed(sv)}${R.penalty(b) ? ` with the −4 of ${esc(B.itemOf(g).name)}, which can't play a melody` : ''}. Playing is a Major Action and allows only a Limited Move. Changed a roll afterwards? Set Rhythm right with − and ＋.</p>
+    ${list.length ? kinds.map(([kind, name]) => { const of = list.filter((e) => e.kind === kind); return of.length ? `<details class="help" open><summary>${name} (${of.length})</summary>${of.map(row).join('')}</details>` : ''; }).join('') : empty('Bard', 'Spellsongs and Finales')}
     ${endButton(b)}</section>`;
 }
 
@@ -104,6 +134,22 @@ export const actions = {
     addLog('track', `${c.name}: ${e.name}`, `${e.sum}. ${plural(D.edge(b), 'point')} of Edge`);
     done(c);
   },
+  swdRhythm: (el) => { const c = me(); R.add(c.build, [0, 1, 2].map((i) => (i === +el.dataset.i ? +el.dataset.n : 0))); done(c); },
+  swdMade: (el) => { const c = me(); R.add(c.build, [0, 1, 2].map((i) => +(i === +el.dataset.i))); done(c); },
+  swdBeat: () => { const c = me(); R.nextTurn(c.build); done(c); },
+  swdPet: () => { const c = me(); if (R.petSong(c.build)) R.petStop(c.build); else if (R.petCan(c.build)) R.petStart(c.build); done(c); },
+  swdPlay: (el, ev) => {
+    ev?.preventDefault();
+    const c = me(); const b = c.build; const e = entry(el.dataset.id); const k = R.check(b);
+    if (!k || R.block(b, e)) return;
+    const r = doCheck(`${e.name}: Performance`, k.sv, k.kind, { mod: R.penalty(b) });
+    const { text, horn } = R.perform(b, e, r);
+    addLog('track', `${c.name}: ${e.name}`, `${text} Now ${R.show(R.have(b)) || 'no Rhythm'}`);
+    done(c);
+    if (!horn.length) return;
+    const box = sheet('Horn of the Muse', `<p class="small">One more Rhythm of a kind this song makes:</p>${horn.map((i) => `<button class="wide" data-i="${i}">${esc(L.RHYTHM[i][0])}1 ${R.NAMES[i]}</button>`).join('')}`);
+    box.addEventListener('click', (x) => { const t = x.target.closest('[data-i]'); if (t) { closeSheet(); actions.swdMade(t); } });
+  },
   swdRound: () => { const c = me(); D.nextRound(c.build); done(c); },
-  swdEnd: () => { const c = me(); D.endCombat(c.build); toast('Edge and Qi are back to 0'); done(c); },
+  swdEnd: () => { const c = me(); D.endCombat(c.build); toast('Everything built up is back to 0'); done(c); },
 };

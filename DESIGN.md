@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.84 (Any number by hand)
+**Version:** 0.8.85 (Rhythm)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -74,6 +74,7 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/swcond.js`, `js/views/swcond.js` | Invisible, blind, deaf, in water and more, as reminders in a fight |
 | `js/swarena.js`, `js/views/swarena.js` | The Arena: matches without a GM from tables, ranks, Glory Points and Glory Items |
 | `js/swworld.js`, `js/views/swworld.js` | The world in the Library: gods, history, regions, famous people; links to characters, places and NPCs |
+| `js/swrhythm.js` | A Bard's Rhythm: three kinds, songs, Finales, pets, special instruments |
 | `js/swhand.js`, `js/views/swhand.js` | Changing any number of a character by hand: what to store so that it comes out as typed |
 | `js/swdisgrace.js`, `js/views/swdisgrace.js` | Disgrace, Dishonor Marks and Infamous Jockey titles: what they cost, how they come and go |
 | `js/swmade.js`, `js/views/swmade.js` | Golems with Enhancing Items, undead and familiars: making them, their numbers, bringing them into a fight |
@@ -1284,6 +1285,17 @@ Scott asked to be able to edit any stat on the sheet, money included.
 - **Not in it:** MP of a race that has none, numbers of a single weapon (✎ on Rolls), Full Move (always 3 × Movement).
 - **Rhythm signs:** ⮭ and ⮯ are missing on iPad and looked the same there. `esc()` in `js/ui.js` shows ↑ and ↓ instead, everywhere, and the Library adds the names. The private data keeps the book's signs, so nothing needs importing.
 - **Data (per campaign):** all of it is on the character. Older versions ignore the new keys.
+
+## v0.8.85 — Rhythm
+Core Rulebook II p. 100-109 and 230-232. A card for every Bard, on Rolls and in a fight, beside the ones for Geomancers and Tacticians. No switch of its own, like those two.
+- **Counted apart:** Uplifting, Calming, Enchanting, each with − and ＋. From 0 up, no maximum, back to 0 when combat ends.
+- **Play** on a learned song or Finale rolls Performance and does the rest: Base Rhythm, Extra Rhythm from the Flourish Value or on double 6s, nothing on double 1s. A Finale needs its cost, and the cost is gone also when the roll fails. A conditional song tells you when it has no effect yet; it looks at what earlier songs built up.
+- **My next turn:** every kind goes down by 1, unless you played a song or a Finale since the last one or a pet carries a song on.
+- **Pets** from level 3. The app counts songs joined today but doesn't block, since it doesn't know how many pets there are.
+- **Instruments:** choose which one you play. −4 for those without a melody, Akane's Flute, Fabled Lute (say which one) and Horn of the Muse count. Maraca, flail, cymbal and String Bow in use get buttons for the Rhythm they make.
+- **Read as:** the cost of a Finale is paid on an automatic failure, because the book says "immediately". "3 a day" is for each pet.
+- **By hand:** resistance of the targets, damage of a Finale (its Power button), and Rhythm after Change Fate or Sword's Grace changed a roll.
+- **Data (per campaign):** `build.now.field.rhy|song|finale|pet|said`, `build.now.pets`, `build.instrument`, `gear[].lute`. No new private data file.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.
