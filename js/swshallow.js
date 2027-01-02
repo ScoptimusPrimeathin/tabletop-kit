@@ -624,6 +624,6 @@ export function rewards(z) {
     goal: z.phase === 'won' ? 'met' : 'missed',
     levels: foes.reduce((a, f) => a + (f.level || 0) * f.sections * f.beaten, 0),
     g: (z.phase === 'won' ? d.reward[column(z)] : 0) + Math.floor(z.money / (z.n + A.along().length)), // each Fellow counts as one (Core I p. 198)
-    shards: foes.reduce((a, f) => a + (f.beaten && f.shards || 0), 0),
+    shards: z.paid?.length ? 0 : foes.reduce((a, f) => a + (f.beaten && f.shards || 0), 0), // the party's, so only once
   };
 }

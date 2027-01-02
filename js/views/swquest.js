@@ -101,7 +101,7 @@ const field = (key, label, value) => `<label>${label}<input type="text" data-que
 function finishCard(q) {
   const got = Q.rewards(q);
   const pcs = B.builtPcs();
-  return `<h4>Finished</h4><p class="small">Add the rewards to each character. Monster levels, Sword Shards and money are filled in for you, and you can change them first.${got.shards ? ` The party found ${got.shards} Sword Shards together, so split them if you have more than one character.` : ''}</p>
+  return `<h4>Finished</h4><p class="small">Add the rewards to each character. Monster levels, Sword Shards and money are filled in for you, and you can change them first.${got.shards ? ` The party found ${got.shards} Sword Shards together, filled in for the first character you reward. If you donate them, everyone gets the same reputation.` : ''}</p>
     ${pcs.map((c) => `<button class="wide ${q.paid?.includes(c.id) ? '' : 'primary'}" data-act="questPay" data-id="${c.id}">${q.paid?.includes(c.id) ? '✓ ' : ''}Rewards for ${esc(c.name)}</button>`).join('')}
     <button class="wide" data-act="questClose">Close this scenario</button>
     <p class="muted small">Before the next one, rest to full HP and MP, level up, and shop.</p>`;

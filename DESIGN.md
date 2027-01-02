@@ -1297,6 +1297,14 @@ Core Rulebook II p. 100-109 and 230-232. A card for every Bard, on Rolls and in 
 - **By hand:** resistance of the targets, damage of a Finale (its Power button), and Rhythm after Change Fate or Sword's Grace changed a roll.
 - **Data (per campaign):** `build.now.field.rhy|song|finale|pet|said`, `build.now.pets`, `build.instrument`, `gear[].lute`. No new private data file.
 
+## v0.8.88 — Sword Shards are the party's
+Core Rulebook I p. 192: 1d reputation for each shard turned in, and all PCs get the same number of points. Before, only the character who donated got it.
+- **Donate** in End of session and Wrap up rolls once (`turnIn()` in `js/swplay.js`) and writes "Sword Shards turned in" in the History of every finished character of the campaign. Fellows ticked in the form get the same reputation (p. 198).
+- **Where they are:** still on the character who found them. Donating takes that character's first, then the others', so shards kept from before all count. Selling is as it was: your own, and the money is yours.
+- **Undo:** the lines share a `pile` id. Removing one removes it for everyone and the shards come back. A Fellow's part is removed on their card, as before.
+- **Quests and Shallow Abysses** fill in the shards for the first character you reward only, no longer for each.
+- **Data (per campaign):** `ledger[].pile` on the characters. Older versions ignore it. Lines from before stay as they are.
+
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.
   Exceptional thresholds default to the 1/5 rule (50% → 1–10 / 91–100) unless the pasted chart gives explicit triplets.
