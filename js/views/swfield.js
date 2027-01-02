@@ -1,5 +1,5 @@
 // =============================================================
-// views/swfield.js — Geomancer, Tactician and Bard cards on the sheet
+// views/swfield.js — Geomancer, Tactician, Bard and Alchemist cards on the sheet
 // -------------------------------------------------------------
 // Qi, Aspects and random targets; Edge, Stratagems and Maneuvers.
 // Rhythm, songs and pets. Rules live in ../swfield.js and ../swrhythm.js.
@@ -15,17 +15,24 @@ import * as D from '../swfield.js';
 import * as R from '../swrhythm.js';
 import { entryBody } from './swlibrary.js';
 import { doCheck } from './swrolls.js';
+import { alchemist } from './swcards.js';
 
 const done = (c) => { B.touch(c); emit(); };
 const chip = (act, label, more = '') => `<button class="chip" data-act="${act}" ${more}>${label}</button>`;
 const entry = (id) => L.library().entries.find((e) => e.id === id);
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
+const has = (b, cls) => b.classes[cls] && B.classByName(cls);
+/** [class, what it counts, its card] */
+const CARDS = [['Geomancer', 'Qi', (b) => geomancer(b)], ['Tactician', 'Edge', (b) => tactician(b)], ['Bard', 'Rhythm', (b) => bard(b)], ['Alchemist', 'Material Cards', (b) => alchemist(b, empty, endButton)]];
+/** "Qi and Rhythm": what this character counts. */
+export const fieldNames = (b) => CARDS.filter((x) => has(b, x[0])).map((x) => x[1]).join(', ').replace(/, ([^,]*)$/, ' and $1');
+
 /** The cards, for the classes this character has. Nothing without the data for them. */
 export function fieldCards(c) {
   const b = c.build;
   if (!L.library()) return '';
-  return (b.classes.Geomancer && B.classByName('Geomancer') ? geomancer(b) : '') + (b.classes.Tactician && B.classByName('Tactician') ? tactician(b) : '') + (b.classes.Bard && B.classByName('Bard') ? bard(b) : '');
+  return CARDS.filter((x) => has(b, x[0])).map((x) => x[2](b)).join('');
 }
 const endButton = (b) => (D.active(b) ? '<button class="wide" data-act="swdEnd">End of combat</button>' : '');
 const empty = (cls, what) => `<p class="muted small">Nothing learned yet. ${chip('swbEdit', `Choose ${what}`, 'data-id="feats"')}</p>`;

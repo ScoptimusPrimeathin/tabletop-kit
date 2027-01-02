@@ -72,6 +72,7 @@ const GROUPS = {
   Mounts: 'mount', 'Mount Armor': 'mount', 'Mount Items': 'mount', 'Mount Weapons': 'mount', 'Work Animals': 'mount',
 };
 export function typeOf(item) {
+  if (item.card) return 'use'; // an Alchemist's cards, crude ones too
   if (item.sell && GROUPS[item.group] !== 'material') return 'loot'; // Abyss Shards sell too, but they are mostly for using
   if (item.kind === 'shield') return 'armor';
   if (item.kind !== 'item') return item.kind;

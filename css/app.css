@@ -991,3 +991,11 @@ button.win.jr-money { background: linear-gradient(var(--w1), var(--w2)); border:
 .ar-ware p { margin: 4px 0; }
 .ar-ware .row { align-items: flex-start; flex-wrap: nowrap; }
 .sf-arena { margin-bottom: 8px; }
+
+/* An Alchemist's card case: ranks down, colors across */
+.card-case { display: grid; grid-template-columns: 24px repeat(5, minmax(0, 1fr)); gap: 6px; align-items: center; text-align: center; margin: 8px 0; }
+.card-case button { padding: 0; min-width: 0; min-height: 44px; font-weight: 700; }
+.card-case .none { opacity: .55; font-weight: 400; }
+.card-ranks { display: grid; gap: 6px; margin: 8px 0; }
+.card-ranks button { text-align: left; white-space: normal; }
+.card-loot { margin: 12px 0; }
