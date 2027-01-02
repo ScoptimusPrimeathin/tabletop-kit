@@ -19,7 +19,9 @@ import { waiting } from '../swloot.js';
 import { itemBody, itemLine, itemOptions, openShop, onChange as buildChange } from './swbuilder.js';
 import { bagCards, openPurse, openAdd, act } from './swbag.js';
 import { openUse, stoneNote } from './swuse.js';
-import { gemNote, gemChip } from './swfairy.js';
+import { gemNote, gemPart } from './swfairy.js';
+import { nameGem, settled } from '../swfairy.js';
+import * as H from '../swgems.js';
 import { swordCard } from './swforms.js';
 import { lootCard } from './swloot.js';
 import { star } from './swfavs.js';
@@ -28,6 +30,9 @@ import { esc, sheet, closeSheet } from '../ui.js';
 
 const G = (n) => `${Number(n).toLocaleString('en-US')}G`;
 const times = (n) => (n > 1 ? ` ×${n}` : '');
+const gearOf = (place) => (place === 'bag' ? I.bag().gear : pcBy(place).build.gear);
+/** The gems in a Gem Case, as pictures after its name. */
+const gemsIn = (place, g) => { const s = H.pictures(gearOf(place), g); return s && ` <span class="gem-row">${s}</span>`; };
 const pcBy = (id) => SW.play().pcs.find((c) => c.id === id);
 
 // Category: [id, icon, name, the types of ../swbag.js in it]
@@ -37,7 +42,7 @@ const CATS = [
   ['tool', '🧰', 'Tools and other things', ['tool', 'material', 'mount']], ['loot', '💎', 'Loot to sell', ['loot']],
 ];
 const ICONS = { use: '🧪', weapon: '⚔️', ammo: '🏹', armor: '🛡️', accessory: '💍', tool: '🧰', material: '🪨', mount: '🐎', loot: '💎' };
-const icon = (g) => ICONS[I.typeOf(B.itemOf(g))] || '🧰';
+const icon = (g) => (H.isGem(g) ? `<span class="gem-row">${H.ICONS[g.fairy] || '💎'}</span>` : ICONS[I.typeOf(B.itemOf(g))] || '🧰');
 
 /**
  * Where the cursor stands:
@@ -56,6 +61,7 @@ const set = (x) => { Object.assign(at(), x); emit(); };
 // =============================================================
 export function render() {
   const c = SW.pc(); const s = at();
+  I.people().forEach((x) => settled(x.build)); // gems from before v0.8.87
   B.splitWorn(c.build); // characters from before v0.8.23 could have a whole stack in one place
   const mode = (id, label) => `<button class="grow" data-act="gearMode" data-id="${id}" aria-pressed="${s.mode === id}">${label}</button>`;
   return `<div class="jr"><div class="jr-top"><div class="win jr-row">${mode('items', 'Items')}${mode('equip', 'Equip')}</div>${moneyWindow(c, s)}</div>
@@ -90,7 +96,7 @@ function itemsMode(c, s) {
     <div class="win jr-row">${CATS.map(([id, ic, name]) => `<button class="grow jr-ic" data-act="gearCat" data-id="${id}" aria-pressed="${s.cat === id}" aria-label="${name}">${ic}</button>`).join('')}</div></div>
   <div class="jr-two"><div class="win jr-list" data-keep="items ${esc(`${s.pc} ${s.who} ${s.cat}`)}">
     ${lists.map((t) => `<p class="dim">${t.label}</p>${t.rows.map((r) => line(`data-act="gearItem" data-place="${esc(r.held[0].place)}" data-id="${esc(r.held[0].g.uid)}"`, r === row,
-    `<span aria-hidden="true">${ICONS[t.type]}</span><span class="grow">${esc(r.name)}${worn(r)}${tag(r) ? `<br><span class="mark">${esc(tag(r))}</span>` : ''}</span><b>${r.n > 1 ? `×${r.n}` : ''}</b>`)).join('')}`).join('')
+    `<span aria-hidden="true">${icon(r.held[0].g)}</span><span class="grow">${esc(r.name)}${gemsIn(r.held[0].place, r.held[0].g)}${worn(r)}${tag(r) ? `<br><span class="mark">${esc(tag(r))}</span>` : ''}</span><b>${r.n > 1 ? `×${r.n}` : ''}</b>`)).join('')}`).join('')
     || `<p class="dim">${types[2]}</p><p>${s.cat !== 'all' ? 'Nothing here.' : s.who === 'bag' ? 'The bag is empty. Pick an item from someone and tap Give to put it here.' : 'Nothing yet.'}</p>`}</div>
   <div class="win jr-info">${row ? itemInfo(c, s, row, held) : '<p class="dim">Pick an item to see what you can do with it.</p>'}</div></div>`;
 }
@@ -105,18 +111,20 @@ function itemInfo(c, s, row, { place, g }) {
   const notes = [stoneNote(g), gemNote(g)].filter(Boolean).join(', ');
   const btn = (name, label, more = '') => `<button class="grow" data-act="${name}" ${more}>${label}</button>`;
   const to = I.places().filter((p) => p !== place);
+  const gems = H.inside(gearOf(place), g).length;
+  const along = (text) => (gems ? `<p class="dim">${text}</p>` : '');
   const many = have > 1 ? `<div class="jr-row"><span class="grow">How many of ${have}</span>${btn('gearN', '−', `data-d="-1" aria-label="One less" ${n <= 1 ? 'disabled' : ''}`)}<b class="jr-n">${n}</b>${btn('gearN', '＋', `data-d="1" aria-label="One more" ${n >= have ? 'disabled' : ''}`)}${btn('gearN', 'All', `data-d="${have}"`)}</div>` : '';
   const back = btn('gearAsk', '‹ Back', 'data-id=""');
   const use = U.useOf(g);
-  const acts = !why && s.ask === 'give' ? `${many}<div class="jr-acts">${to.map((p) => btn('gearGive', `To ${esc(p === 'bag' ? 'the bag' : I.placeName(p))}`, `data-id="${esc(p)}"`)).join('')}${back}</div>`
-    : !why && s.ask === 'sell' ? `${many}<div class="jr-acts">${btn('gearSell', `Sell for ${G(I.price(g) * n)}${place === 'bag' ? ', into the purse' : ''}`)}${btn('gearGone', 'Used up or lost')}${place !== 'bag' && !g.found ? btn('gearUnbuy', `Undo the purchase (${G(B.unitPrice(g) * n)} back)`) : ''}${back}</div>${lossNote(place === 'bag' ? pcBy(g.owner)?.build : pcBy(place).build, g, n)}`
+  const acts = !why && s.ask === 'give' ? `${many}<div class="jr-acts">${to.map((p) => btn('gearGive', `To ${esc(p === 'bag' ? 'the bag' : I.placeName(p))}`, `data-id="${esc(p)}"`)).join('')}${back}</div>${along('The gems inside go along.')}`
+    : !why && s.ask === 'sell' ? `${many}<div class="jr-acts">${btn('gearSell', `Sell for ${G(I.price(g) * n)}${place === 'bag' ? ', into the purse' : ''}`)}${btn('gearGone', 'Used up or lost')}${place !== 'bag' && !g.found ? btn('gearUnbuy', `Undo the purchase (${G(B.unitPrice(g) * n)} back)`) : ''}${back}</div>${lossNote(place === 'bag' ? pcBy(g.owner)?.build : pcBy(place).build, g, n)}${along('The gems inside stay, as loose gems.')}`
       : `<div class="jr-acts">${use ? btn('gearUse', use.stone ? 'Use its points' : 'Use') : ''}
         ${g.eq ? (g.sword ? '' : btn('gearOff', 'Take off')) : wearable(c, g).length ? btn('gearTry', 'Equip') : ''}
         ${why ? '' : `${to.length ? btn('gearAsk', 'Give', 'data-id="give"') : ''}${btn('gearAsk', 'Sell', 'data-id="sell"')}`}${btn('gearMore', 'Details')}</div>
         ${why && !g.eq ? `<p class="dim">${esc(why)}</p>` : ''}`;
   return `<div class="jr-row"><span class="jr-pic" aria-hidden="true">${icon(g)}</span><span class="grow"><b>${esc(item.name)}</b><br><span class="dim">${esc(where)}${notes ? `, ${esc(notes)}` : ''}</span></span>${place === c.id ? star('gear', g.uid, item.name) : ''}</div>
     ${row.held.length > 1 ? `<div class="jr-acts">${row.held.map((h) => `<button data-act="gearItem" data-place="${esc(h.place)}" data-id="${esc(h.g.uid)}" aria-pressed="${h.g === g}">${esc(h.place === 'bag' ? 'Bag' : I.placeName(h.place))}${times(h.n)}${h.g.eq ? ' <span class="mark">E</span>' : ''}</button>`).join('')}</div>` : ''}
-    <p>${[itemLine(item), item.note, item.desc].filter(Boolean).map(esc).join('<br>') || '<span class="dim">Nothing more is written about it.</span>'}</p>${acts}`;
+    <p>${[itemLine(item), item.note, item.desc].filter(Boolean).map(esc).join('<br>') || '<span class="dim">Nothing more is written about it.</span>'}</p>${s.ask ? '' : gemPart(place, g)}${acts}`;
 }
 
 // ---------- equip ----------
@@ -126,10 +134,10 @@ function equipMode(c, s) {
   const list = I.fitting(c, slot.id);
   const pick = list.find((x) => x.g.uid === s.pick) || list[0];
   const by = (x) => (x.g === slot.g ? ' <span class="mark">E</span>' : x.place === c.id ? '' : ` <span class="mark">${esc(x.place === 'bag' ? 'Bag' : I.placeName(x.place))}</span>`);
-  const part = (r) => line(`data-act="gearSlot" data-id="${esc(r.id)}"`, r === slot, `<span class="dim jr-slot">${esc(r.label)}</span><span class="grow">${r.g ? esc(B.itemOf(r.g).name) : '<span class="dim">—</span>'}</span>`);
+  const part = (r) => line(`data-act="gearSlot" data-id="${esc(r.id)}"`, r === slot, `<span class="dim jr-slot">${esc(r.label)}</span><span class="grow">${r.g ? esc(B.itemOf(r.g).name) + gemsIn(c.id, r.g) : '<span class="dim">—</span>'}</span>`);
   return `<div class="jr-two"><div class="win jr-list slots" data-keep="slots ${esc(s.pc)}"><p class="dim">${esc(c.name)} wears and holds</p>${rows.map(part).join('')}</div>
   <div class="win jr-info"><p class="dim">${esc(slot.label)}: what fits</p>
-    ${list.length ? `<div class="jr-fits" data-keep="fits ${esc(`${s.pc} ${slot.id}`)}">${list.map((x) => line(`data-act="gearPick" data-id="${esc(x.g.uid)}"`, x === pick, `<span aria-hidden="true">${icon(x.g)}</span><span class="grow">${esc(B.itemOf(x.g).name)}${times(x.g.qty)}${by(x)}</span>`)).join('')}</div>${compare(c, slot, pick)}`
+    ${list.length ? `<div class="jr-fits" data-keep="fits ${esc(`${s.pc} ${slot.id}`)}">${list.map((x) => line(`data-act="gearPick" data-id="${esc(x.g.uid)}"`, x === pick, `<span aria-hidden="true">${icon(x.g)}</span><span class="grow">${esc(B.itemOf(x.g).name)}${gemsIn(x.place, x.g)}${times(x.g.qty)}${by(x)}</span>`)).join('')}</div>${compare(c, slot, pick)}`
     : '<p>Nothing fits here yet. The shop or the party bag may have something.</p>'}</div></div>`;
 }
 
@@ -190,7 +198,7 @@ const doIt = (fn) => (el) => { const x = current(); if (x) { Object.assign(at(),
 /** Everything about an item, and for the character on top also its price, its number and its extras. */
 function openMore({ c, place, g, item }) {
   const mine = place === c.id;
-  const el = sheet(item.name, `${itemBody(item)}${mine ? gemChip(c, g) + itemOptions(c.build, B.derive(c.build), g) : ''}`);
+  const el = sheet(item.name, `${itemBody(item)}${mine ? itemOptions(c.build, B.derive(c.build), g) : ''}`);
   // A pop-up looks after its own taps (see app.js).
   el.addEventListener('click', (e) => {
     const t = e.target.closest('[data-act]');
@@ -245,6 +253,20 @@ export const actions = {
     s.pick = '';
     if (pick.g === slot.g) act(`${name}: taken off`, () => I.takeOff(c.id, pick.g.uid));
     else act(`${c.name}: ${name} is on`, () => I.putOn(c, slot.id, pick));
+  },
+  /** Say which element a gem is. Tapping the same one again takes it back. */
+  gemType: (el) => {
+    const { place, uid, type } = el.dataset; let now;
+    const off = gearOf(place).find((x) => x.uid === uid).fairy === type;
+    act(off ? 'Gem: no element set' : `Gem: ${type}`, () => { now = I.gems(place, (b) => nameGem(b, uid, 0, off ? '' : type)); });
+    set({ place, uid: now.uid });
+  },
+  /** One gem into a case. The cursor stays with the rest of the stack, or goes to the case. */
+  gemPut: (el) => {
+    const { place, uid, case: id } = el.dataset; const gear = gearOf(place);
+    const g = gear.find((x) => x.uid === uid); const h = gear.find((x) => x.uid === id); const had = new Set(gear.map((x) => x.uid));
+    act(`${B.itemOf(g).name}: in the ${B.itemOf(h).name}`, () => I.gems(place, (b) => H.put(b, h, g)));
+    set({ place, uid: gearOf(place).find((x) => H.isGem(x) && !had.has(x.uid))?.uid || id, n: 1 });
   },
   gearPurse: () => openPurse(),
   gearShop: () => { const bag = at().mode === 'items' && at().who === 'bag'; openShop({ c: bag ? I.carrier() : SW.pc(), bag, purse: bag }); },

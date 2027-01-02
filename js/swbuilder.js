@@ -49,6 +49,7 @@ import * as S from './swschools.js';
 import * as A from './swabyss.js';
 import * as U from './swupgrade.js';
 import * as AR from './swarcane.js';
+import * as H from './swgems.js';
 import { shown } from './swbooks.js';
 
 /** Ability scores: key, name, which base score they start from. */
@@ -146,8 +147,8 @@ export function gemGrade(g) {
   const paid = g.custom ? (g.custom.sell || 0) * 2 : g.paid ?? base;
   return base ? Math.min(GEM_GRADES, Math.floor(paid / base)) : 0;
 }
-/** The entry as one grade, or as it stands in the book for grade 0. */
-export const gemOf = (item, grade) => (grade ? { ...item, grade, name: `${item.name} (${gradeText(grade)})`, price: item.price * grade, priceFrom: false, priceText: '', note: `Fairy Magic up to Fairy Tamer level ${gemReach(grade)}` } : item);
+/** The entry as one grade and element, or as it stands in the book for grade 0. */
+export const gemOf = (item, grade, type = '') => (!grade ? (type ? { ...item, name: `${item.name} (${type})` } : item) : { ...item, grade, name: `${item.name} (${type ? `${type}, ` : ''}${gradeText(grade)})`, price: item.price * grade, priceFrom: false, priceText: '', note: `Fairy Magic up to Fairy Tamer level ${gemReach(grade)}` });
 /** The items to buy or add: everything in the books, with the gems grade by grade. */
 export const stock = () => book().gear.flatMap((g) => (g.id === GEM ? Array.from({ length: GEM_GRADES }, (_, i) => gemOf(g, i + 1)) : [g]));
 /** One of them by the key its button carries. */
@@ -160,6 +161,7 @@ export const itemOf = (g) => A.enhanced(U.upgraded(plainItem(g), g), g);
 const plainItem = (g) => {
   const item = g.custom || gearById(g.id) || { id: g.id, name: g.id, kind: 'item', missing: true };
   if (g.flex && flexRule()) return { ...item, name: `${item.name} with Flex Grip`, min: (item.min || 0) + flexRule().min };
+  if (g.fairy && H.isGem({ id: g.id, custom: g.custom })) return gemOf(item, item.id === GEM ? gemGrade(g) : 0, g.fairy);
   if (item.id === GEM) return gemOf(item, gemGrade(g));
   if (item.mimic && g.as) return shaped(item, gearById(g.as));
   return g.sword && !item.missing ? F.swordItem(item, g) : item;
@@ -206,7 +208,7 @@ export function newBuild() {
   };
 }
 
-export const touch = (c) => { splitWorn(c.build); tidySlots(c.build); F.tidySword(c.build); c.build.updatedAt = Date.now(); if (c.build.done) syncRolls(c); save('swPlay'); };
+export const touch = (c) => { splitWorn(c.build); tidySlots(c.build); H.tidy(c.build); F.tidySword(c.build); c.build.updatedAt = Date.now(); if (c.build.done) syncRolls(c); save('swPlay'); };
 
 // ---------- dice ----------
 /** "2d+6" → { n: 2, plus: 6 }, "1d-2" → { n: 1, plus: -2 } */
@@ -512,7 +514,7 @@ export function buy(b, item, d = derive(b)) {
   if (item.custom) g.custom = item;
   if (item.grade) g.grade = item.grade;
   if (item.up?.length) g.up = item.up; // bought with the work done, see swupgrade.js
-  const stack = !item.custom && ['item', 'ammo'].includes(item.kind) && b.gear.find((x) => x.id === item.id && !x.eq && x.paid == null && x.pts == null && !x.fairy && !x.up && (!item.grade || gemGrade(x) === item.grade));
+  const stack = !item.custom && ['item', 'ammo'].includes(item.kind) && b.gear.find((x) => x.id === item.id && !x.eq && x.paid == null && x.pts == null && !x.fairy && !x.in && !x.own && !x.up && !H.inside(b.gear, x).length && (!item.grade || gemGrade(x) === item.grade));
   if (stack) { stack.qty = (stack.qty || 1) + 1; return stack; }
   b.gear.push(g);
   // Put weapons, armor and shields straight on when nothing is in the way.
@@ -646,9 +648,10 @@ export function splitWorn(b) {
 /** Something you took off goes back on the stack of the same item. */
 export function restack(b, g) {
   if (g.eq || !['item', 'ammo'].includes(itemOf(g).kind)) return g;
+  if (g.in || H.inside(b.gear, g).length) return g; // a gem in its case, or a case with gems in it
   if (JSON.stringify(b.now || {}).includes(g.uid)) return g; // a form or fall will put this very one back on
   const plain = (x) => JSON.stringify(Object.entries({ ...x, uid: 0, qty: 0, eq: 0 }).filter(([, v]) => v != null && v !== false).sort());
-  const stack = b.gear.find((x) => x !== g && !x.eq && plain(x) === plain(g));
+  const stack = b.gear.find((x) => x !== g && !x.eq && plain(x) === plain(g) && !H.inside(b.gear, x).length);
   if (!stack) return g;
   stack.qty = (stack.qty || 1) + (g.qty || 1);
   b.gear = b.gear.filter((x) => x !== g);

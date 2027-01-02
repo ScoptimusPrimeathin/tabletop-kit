@@ -30,6 +30,7 @@ import * as SWD from './swdisgrace.js';
 import * as SWF from './swforms.js';
 import * as SWS from './swschools.js';
 import * as SWA from './swabyss.js';
+import { home as gemHome } from './swgems.js';
 import * as SWAR from './swarcane.js';
 
 export const VAULT_DEFAULTS = {
@@ -241,7 +242,7 @@ export function characterNote(c) {
     ...section('Arcane Magic', SWAR.known(b).map(({ k, s, ready }) => `- **${cell(s.name)}** (rank ${s.rank}): ${ready ? 'prepared' : k.wait ? 'being analyzed by the Guild' : k.found ? 'found Grimoire' : 'learned'}`)),
     ...section('Abyss Corruption', (b.corrupt || []).map((x) => `- ${[SWA.corruptionRow(x)?.text, x.note].filter(Boolean).join(' ')}`)),
     ...section('Languages', SWB.languages(b).list.map((l) => `- ${l.name} (${l.speak && l.write ? 'speak, write' : l.speak ? 'speak' : 'write'})`)),
-    ...section('Gear', [...b.gear.map((g) => `- ${cell(SWB.itemOf(g).name)}${g.qty > 1 ? ` ×${g.qty}` : ''}${g.eq ? ' (in use)' : ''}`), `- Money: ${m.left}G`]),
+    ...section('Gear', [...b.gear.map((g) => `- ${cell(SWB.itemOf(g).name)}${g.qty > 1 ? ` ×${g.qty}` : ''}${g.eq ? ' (in use)' : ''}${gemHome(b.gear, g) ? ` (in the ${SWB.itemOf(gemHome(b.gear, g)).name})` : ''}`), `- Money: ${m.left}G`]),
     ...section('Progress', [
       `- **Now:** HP ${v.hp}/${v.maxHp}${v.mp == null ? '' : `, MP ${v.mp}/${v.maxMp}`}${v.dead ? ', dead' : v.out ? ', unconscious' : ''}`,
       `- **XP to spend:** ${SWB.xp(b).left}`,

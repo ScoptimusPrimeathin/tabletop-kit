@@ -949,6 +949,10 @@ button.win.jr-money { background: linear-gradient(var(--w1), var(--w2)); border:
 .jr-row > button[data-act="gearN"] { flex: none; min-width: 48px; }
 .jr-n { min-width: 24px; text-align: center; }
 .jr-fits { max-height: 190px; overflow-y: auto; overscroll-behavior: contain; }
+.gem-places { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 4px; }
+.win .gem-places .empty { border-style: dashed; color: var(--wd); }
+.win .gem-places button[aria-pressed="false"] { border-color: var(--wl); }
+.win .gem-row { filter: drop-shadow(0 0 1px #ffffffb0); } /* the dark one shows on a dark window */
 .jr-diff { border-top: 1px solid var(--wl); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
 .jr-diff .now { min-width: 52px; }
 @media (max-width: 699px) {
