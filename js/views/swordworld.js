@@ -26,6 +26,7 @@ import * as buildView from './swbuilder.js';
 import * as extraView from './swextras.js';
 
 import { actions as fieldActions, fieldCards } from './swfield.js';
+import { actions as cardActions } from './swcards.js';
 import * as daemonView from './swdaemon.js';
 import * as abyssView from './swabyss.js';
 import * as upgradeView from './swupgrade.js';
@@ -163,7 +164,7 @@ export const actions = {
   ...storyView.actions,
   ...extraView.actions,
   ...formActions,
-  ...fieldActions,
+  ...fieldActions, ...cardActions,
   ...daemonView.actions,
   ...abyssView.actions,
   ...upgradeView.actions,
