@@ -190,7 +190,7 @@ export function newBuild() {
     home: '',          // a race's "parents' language" choice
     langs: {},         // { Sage: [{ name, mode: 's'|'w' }], … }
     gear: [],          // { uid, id, qty, paid, eq, pick, implement, custom }
-    adj: {},           // hand corrections: { hp: 2, … }
+    adj: {},           // hand corrections: { hp: 2, … }, see swhand.js
     evadeWith: '',     // class used for Evasion ('' = the best one)
     attackWith: {},    // { uid: class } when you don't want the best one
     info: {},          // name-tag details: gender, age, looks, story…
@@ -788,7 +788,7 @@ export function derive(b) {
     for (const [k, n] of [[order[0], -1], [order[5], 2]]) { scores[k] += n; scoreParts[k].push(['Level Ring', n]); }
   }
   // Some effects raise only the modifier (`strMod`), not the score behind it.
-  for (const [key] of ABILITIES) mods[key] = Math.floor(scores[key] / 6) + sum(total(fx, `${key}Mod`));
+  for (const [key] of ABILITIES) mods[key] = Math.floor(scores[key] / 6) + sum(total(fx, `${key}Mod`)) + (b.adj[`${key}Mod`] || 0);
 
   const d = { race, level, cls, scores, mods, scoreParts, known, slots, bonus, fx, stats: {} };
   const ready = !!(b.bg && dice);

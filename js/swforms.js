@@ -114,7 +114,8 @@ export function parts(b) {
 const partNow = (b, name) => b.now?.parts?.[name] || {};
 const values = (b, table) => data().values[table][Math.min(B.MAX_LEVEL, heritor(b))];
 const others = (b, key) => add(fxOf(b, 'other'), key);
-const partMax = (b, p) => values(b, p.table)[0] + others(b, 'hp');
+const byHand = (b, p, key) => b.adj[`part:${p.name}:${key}`] || 0; // see swhand.js
+const partMax = (b, p) => values(b, p.table)[0] + others(b, 'hp') + byHand(b, p, 'hp');
 const down = (b, name) => {
   const p = parts(b).find((x) => x.name === name);
   return !!p && (!!partNow(b, name).off || partMax(b, p) - (partNow(b, name).hurt || 0) <= 0);
@@ -329,15 +330,16 @@ export function sections(b, d) {
   const tidy = (list) => list.filter(([, n]) => n);
   return parts(b).map((p) => {
     const st = partNow(b, p.name);
-    const [, mp, def] = values(b, p.table);
+    const [, bookMp, def] = values(b, p.table);
+    const mp = Math.max(0, bookMp + byHand(b, p, 'mp'));
     const up = states(b).filter((s) => s.on && (!s.parts || s.parts.includes(p.name)));
     const given = (stat) => up.flatMap((s) => s.fx.filter((e) => e.stat === stat).map((e) => [s.name, e.n]));
     const held = p.holds ? heldGear(b) : [];
     const shield = held.map(B.itemOf).find((i) => i.kind === 'shield');
     const dodge = classes((c) => c.evade)[0];
     const eva = tidy([[dodge ? `${dodge.name} level` : '', dodge?.level || 0], ['Agility modifier', dodge ? d.mods.agi : 0], ['Infusions', bonus.eva],
-      [p.name, p.eva || 0], ['Titanic Physique', p.table === 'Evil Eye' ? titanic(b) : 0], ...given('eva'), ...(shield ? [[shield.name, shield.eva || 0]] : [])]);
-    const defs = tidy([[`${p.name}, Heritor level ${level}`, def], ['Infusions', bonus.def], ...given('def'), ...(shield ? [[shield.name, shield.def || 0]] : [])]);
+      [p.name, p.eva || 0], ['Titanic Physique', p.table === 'Evil Eye' ? titanic(b) : 0], ...given('eva'), ...(shield ? [[shield.name, shield.eva || 0]] : []), ['Your change', byHand(b, p, 'eva')]]);
+    const defs = tidy([[`${p.name}, Heritor level ${level}`, def], ['Infusions', bonus.def], ...given('def'), ...(shield ? [[shield.name, shield.def || 0]] : []), ['Your change', byHand(b, p, 'def')]]);
     const maxHp = partMax(b, p);
     const weapons = [...held.filter((g) => B.itemOf(g).kind === 'weapon'), ...(p.weapon ? [{ uid: innateId(b, p.weapon), id: innateId(b, p.weapon) }] : [])];
     const attacks = weapons.flatMap((g) => {
@@ -375,6 +377,8 @@ export function hitPart(b, d, name, amount, physical) {
   return { dealt, hp: s.hp - dealt, maxHp: s.maxHp };
 }
 function own(b, name) { const n = now(b); n.parts ??= {}; return (n.parts[name] ??= {}); }
+/** So much HP or MP is missing now. */
+export function setPart(b, name, kind, missing) { const st = own(b, name); st[kind === 'hp' ? 'hurt' : 'spent'] = missing; if (kind === 'hp' && missing >= partMax(b, parts(b).find((p) => p.name === name))) st.out = true; }
 export function healPart(b, name, amount) { const st = own(b, name); if (!st.off) st.hurt = Math.max(0, (st.hurt || 0) - amount); }
 export function spendPart(b, d, name, amount) {
   const s = d.sections.find((x) => x.name === name);

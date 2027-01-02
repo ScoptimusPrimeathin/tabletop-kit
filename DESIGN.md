@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.83 (Disgrace)
+**Version:** 0.8.84 (Any number by hand)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -74,6 +74,7 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/swcond.js`, `js/views/swcond.js` | Invisible, blind, deaf, in water and more, as reminders in a fight |
 | `js/swarena.js`, `js/views/swarena.js` | The Arena: matches without a GM from tables, ranks, Glory Points and Glory Items |
 | `js/swworld.js`, `js/views/swworld.js` | The world in the Library: gods, history, regions, famous people; links to characters, places and NPCs |
+| `js/swhand.js`, `js/views/swhand.js` | Changing any number of a character by hand: what to store so that it comes out as typed |
 | `js/swdisgrace.js`, `js/views/swdisgrace.js` | Disgrace, Dishonor Marks and Infamous Jockey titles: what they cost, how they come and go |
 | `js/swmade.js`, `js/views/swmade.js` | Golems with Enhancing Items, undead and familiars: making them, their numbers, bringing them into a fight |
 | `js/swabyss.js` | Abyss Enhancement and its curses, Abyss Corruption, Essence Weaving, materials for Abyssal Magic |
@@ -1272,6 +1273,17 @@ Core Rulebook II p. 118-120 and III p. 100-102. Own switch in Settings, Sword Wo
 - **Paying:** general Disgrace one for one. A title is paid whole, the worst first, with the Disgrace of that title. A line and the ledger line it goes with disappear together.
 - **Read as:** the numbers in the title table before the brackets are added each time, those in brackets are the sum. After the worst title nothing more is added.
 - **Not in it:** the higher rent every session, prices of services and of work done later, the names a Guild may use instead, and Glory Ranks in Barbarous society.
+
+## v0.8.84 — Any number by hand
+Scott asked to be able to edit any stat on the sheet, money included.
+- **Where:** tap a number on Profile, or "Change any number" below them for one window with everything: HP and MP now, money and rewards, abilities and their modifiers, maximums, defenses, Magic Power, every attack, skill checks, class levels, sections of the body. Money on Gear opens its own small window. The HP and MP pad has "Set HP" and "Set MP".
+- **You type the total**, not a difference. `make()` in `js/swhand.js` finds the difference that gives it, also where the rules halve a number. That difference goes in `build.adj`, so gear and level-ups still count on top. New keys: `strMod` and so on, `part:<section>:hp|mp|eva|def`.
+- **Money, reputation, XP, shards, growths, Work XP and rank** become a "Changed by hand" line in History, so removing the line undoes it. Soulscars get an entry with `hand: true`.
+- **All or nothing:** one box that can't be read changes nothing and keeps the window open. An emptied box goes back to the rulebook's number.
+- **Class levels** typed here skip the limits (race, XP, no going back) and use XP as the book has it, so XP can go below 0.
+- **Not in it:** MP of a race that has none, numbers of a single weapon (✎ on Rolls), Full Move (always 3 × Movement).
+- **Rhythm signs:** ⮭ and ⮯ are missing on iPad and looked the same there. `esc()` in `js/ui.js` shows ↑ and ↓ instead, everywhere, and the Library adds the names. The private data keeps the book's signs, so nothing needs importing.
+- **Data (per campaign):** all of it is on the character. Older versions ignore the new keys.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.

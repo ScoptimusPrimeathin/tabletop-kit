@@ -269,7 +269,7 @@ export function entryBody(e) {
   const rolls = (e.rolls || []).map((x) => (plan?.power == null ? x : { ...x, power: plan.power }));
   const powerChips = rolls.map((x, i) => (critOf(x) == null ? '' : `<button class="chip" data-act="libPower" data-id="${esc(e.id)}" data-i="${i}">${healOf(e, x) ? `💚 Restore ${healOf(e, x)}, Power` : '💥 Power'} ${x.power}</button>`)).join('');
   const sing = L.bardic(c.build, e);
-  return `${factList(L.FACTS.filter(([k]) => e[k]).map(([k, label]) => [label, e[k]]))}
+  return `${factList(L.FACTS.filter(([k]) => e[k]).map(([k, label]) => [label, L.factText(k, e[k])]))}
     ${e.text ? `<p class="small">${para(e.text)}</p>` : ''}
     ${(e.ranks || []).map((x) => `<p class="small">${x.rank ? `<b>${/^(B|A|S|SS)$/.test(x.rank) ? 'Rank ' : ''}${esc(x.rank)}:</b> ` : ''}${esc(x.sum)}${x.mp ? ` <span class="muted">(${x.mp} MP${x.each ? ' for each target' : ''})</span>` : x.hp ? ` <span class="muted">(${x.hp} HP)</span>` : ''}<br>${para(x.text)}</p>`).join('')}
     ${rolls.length ? `<p class="small">${rolls.map((x) => `${x.label ? `<b>${esc(x.label)}:</b> ` : ''}Power ${x.power}, ${/^\d/.test(x.crit) || critOf(x) == null ? `Crit Value ${esc(x.crit)}` : 'never crits'}${x.mp ? `, MP ${x.mp}` : ''}`).join('<br>')}</p>` : ''}

@@ -10,8 +10,8 @@ import { ui } from './state.js';
  * "<" in your notes could break the page.
  */
 export function esc(s) {
-  return String(s ?? '').replace(/[&<>"']/g, (c) => (
-    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  return String(s ?? '').replace(/[&<>"'⮭⮯]/g, (c) => (
+    { '⮭': '↑', '⮯': '↓', '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
 /** Escape + turn line breaks into <br> and **bold** into <b>. */

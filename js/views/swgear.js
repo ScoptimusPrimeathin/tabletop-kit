@@ -68,7 +68,7 @@ export function render() {
 function moneyWindow(c, s) {
   if (s.mode === 'items' && s.who !== 'me' && I.isOn()) return `<button class="win jr-money" data-act="gearPurse" aria-label="Party purse, ${G(I.bag().g)}. Put in or take out"><span class="dim">Purse</span> <b>${G(I.bag().g)}</b> <span class="dim" aria-hidden="true">±</span></button>`;
   const m = B.money(c.build);
-  return `<div class="win jr-money"><span class="dim">Money</span> <b class="${m.left < 0 ? 'down' : ''}">${G(m.left)}</b>${m.rep || m.repSpent ? ` <span class="dim">Reputation</span> <b>${m.repLeft}</b>` : ''}</div>`;
+  return `<button class="win jr-money" data-act="handOpen" data-id="money" aria-label="Money ${G(m.left)}. Change it"><span class="dim">Money</span> <b class="${m.left < 0 ? 'down' : ''}">${G(m.left)}</b>${m.rep || m.repSpent ? ` <span class="dim">Reputation</span> <b>${m.repLeft}</b>` : ''} <span class="dim" aria-hidden="true">✎</span></button>`;
 }
 
 const cursor = (on) => `<span class="cur" aria-hidden="true">${on ? '▶' : ''}</span>`;

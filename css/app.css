@@ -923,8 +923,9 @@ body:has(.roll-bar) #toast { bottom: calc(150px + env(safe-area-inset-bottom)); 
 .win button[aria-pressed] { border-color: transparent; }
 .win button[aria-pressed="true"] { background: #ffffff24; border-color: var(--gold); }
 .win button.star { width: 44px; height: 44px; font-size: 1.3rem; border: 0; background: none; color: var(--gold); }
-.jr-top { display: flex; gap: 6px; align-items: stretch; }
-.jr-top > .jr-row { flex: 1; }
+.jr-top { display: flex; gap: 6px; align-items: stretch; flex-wrap: wrap; }
+.jr-top > .jr-row { flex: 1 0 150px; }
+.jr-top > .jr-money { flex-grow: 1; justify-content: center; }
 .jr-row { display: flex; align-items: center; gap: 6px; }
 .jr-row.wrap { flex-wrap: wrap; }
 .jr-row.wrap > button { flex: 1 1 auto; }

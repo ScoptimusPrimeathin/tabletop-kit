@@ -45,6 +45,8 @@ import { lootCard } from './swloot.js';
 import * as gear from './swgear.js';
 import * as I from '../swbag.js';
 import { star } from './swfavs.js';
+import * as H from '../swhand.js';
+import { handChip } from './swhand.js';
 import { openMaker, aboutLines } from './people.js';
 import { hasAbout } from '../people.js';
 
@@ -174,7 +176,7 @@ function scoreStep(c, b, d) {
   const grown = b.growth.reduce((n, x) => n + x, 0);
   const allowed = B.growthsAllowed(b);
   const canRoll = b.free || b.sets.length < 3;
-  const played = !!b.ledger?.length;
+  const played = b.done && !!b.ledger?.length;
   // In play the starting dice are history, so growth comes first.
   const sets = `<section class="card"><h3>Roll three sets, keep one</h3>
     ${b.sets.length ? `<div class="mon-scroll"><table class="mon-table"><tr><th></th>${B.ABILITIES.map(([, n]) => `<th>${n.slice(0, 3)}</th>`).join('')}<th></th></tr>
@@ -320,7 +322,7 @@ function gearStep(c, b, d) {
   const m = B.money(b);
   const worn = b.gear.filter((g) => ['weapon', 'armor', 'shield'].includes(B.itemOf(g).kind));
   const rest = b.gear.filter((g) => !worn.includes(g));
-  return `<section class="card"><div class="row spread"><span>Money left: <b class="${m.left < 0 ? 'warn' : ''}">${G(m.left)}</b> of ${G(m.start)}</span>${m.rep || m.repSpent ? `<span>Reputation: <b>${m.repLeft}</b></span>` : `<span class="muted small">Hands in use: ${B.handsUsed(b)}</span>`}</div>
+  return `<section class="card"><div class="row spread"><span>Money left: <b class="${m.left < 0 ? 'warn' : ''}">${G(m.left)}</b> of ${G(m.start)} ${handChip('money', '✎')}</span>${m.rep || m.repSpent ? `<span>Reputation: <b>${m.repLeft}</b></span>` : `<span class="muted small">Hands in use: ${B.handsUsed(b)}</span>`}</div>
     <div class="row"><button class="grow primary" data-act="swbShop">＋ Buy from the book</button><button class="grow" data-act="swbCustom">＋ Something else</button></div></section>
   ${swordCard(b)}
   ${b.done && waiting().length ? lootCard() : ''}
@@ -536,7 +538,8 @@ function profilePart(c) {
     <div class="swb-grid">${tile('hp', 'HP', st.hp.value)}${tile('mp', 'MP', st.mp.value)}${tile('fort', 'Fortitude', st.fort.value)}${tile('will', 'Willpower', st.will.value)}
       ${tile('eva', 'Evasion', st.eva.value, st.eva.cls)}${tile('def', 'Defense', st.def.value)}${tile('move', 'Movement', `${st.move.value}m`, d.fullMove == null ? 'no Full Move' : `Full ${d.fullMove}m`)}
       ${d.magic.map((x) => tile(x.key, x.magic, x.power, 'Magic Power')).join('')}</div>
-    <p class="muted small">Tap a number to see where it comes from or change it by hand.</p></section>
+    <p class="muted small">Tap a number to see where it comes from or change it.</p>
+    <button class="wide" data-act="handOpen">✎ Change any number</button></section>
   <section class="card"><div class="row spread"><h3>About</h3>${editChip('finish')}</div>
     <p class="small">${b.bg ? `Background: ${esc(b.bg.name)}<br>` : ''}${[...INFO, ...PERSONALITY].filter(([k]) => b.info[k]).map(([k, l]) => `${l}: ${esc(k === 'creed' ? ST.creedText(b.info.creed) : b.info[k])}<br>`).join('')}</p>${godChip(b.info.god) && `<div class="chip-row">${godChip(b.info.god)}</div>`}
     ${aboutLines(who(c))}
@@ -612,19 +615,26 @@ function openStat(key) {
   const ability = B.ABILITIES.find(([k]) => k === key);
   const s = ability ? { name: ability[1], value: d.scores[key], parts: d.scoreParts[key].filter(([, n]) => n) } : d.stats[key];
   if (!s) return;
+  const field = (id, label, value) => `<label>${label}<input type="text" inputmode="${id === 'mod' || value < 0 ? 'text' : 'numeric'}" autocomplete="off" id="swb-${id}" value="${value}"></label>`;
+  const byHand = b.adj[key] || (ability && b.adj[`${key}Mod`]);
   const el = sheet(s.name, `<table class="mon-table swb-sum">${s.parts.map(([label, n], i) => `<tr><td>${esc(label)}</td><td>${i ? signed(n) : n}</td></tr>`).join('')}
       <tr><td><b>Total</b></td><td><b>${s.value ?? '—'}</b></td></tr></table>
     ${s.note ? `<p class="muted small">${esc(s.note)}</p>` : ''}
     ${s.options?.length ? `<label>Dodge with<select id="swb-evade">${option('', 'The best one', !b.evadeWith)}${s.options.map((o) => option(o.cls, `${o.cls}${o.why ? ` (${o.why})` : ''}`, b.evadeWith === o.cls)).join('')}</select></label>` : ''}
-    ${s.value == null ? '' : `<label>Change by hand <span class="small">(added to the total)</span><input type="number" id="swb-adj" value="${b.adj[key] || ''}" placeholder="0"></label>
-    <button class="primary wide" data-ok>Save</button>`}`);
+    ${s.value == null ? '' : `<div class="sw-fields">${field('adj', 'Change it to', s.value)}${ability ? field('mod', 'Modifier', d.mods[key]) : ''}</div>
+    <p class="muted small">Gear and level-ups still count on top of it later.</p>
+    ${byHand ? '<button class="wide" data-book>Back to the rulebook\'s number</button>' : ''}<button class="primary wide" data-ok>Save</button>`}`);
+  const close = () => { closeSheet(); changed(c); };
   el.querySelector('[data-ok]')?.addEventListener('click', () => {
-    const n = num(el.querySelector('#swb-adj').value);
-    if (n) b.adj[key] = n; else delete b.adj[key];
+    const typed = { [`adj:${key}`]: el.querySelector('#swb-adj').value };
+    if (ability) typed[`adj:${key}Mod`] = el.querySelector('#swb-mod').value;
+    const no = H.change(c, typed);
+    if (no) { toast(no); return; }
     const ev = el.querySelector('#swb-evade');
-    if (ev) b.evadeWith = ev.value;
-    closeSheet(); changed(c);
+    if (ev) c.build.evadeWith = ev.value;
+    close();
   });
+  el.querySelector('[data-book]')?.addEventListener('click', () => { delete b.adj[key]; delete b.adj[`${key}Mod`]; close(); });
 }
 
 function openAttack(key) {

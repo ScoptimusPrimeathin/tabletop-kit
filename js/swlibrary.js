@@ -60,6 +60,11 @@ export const FACTS = [
   ['sing', 'Singing'], ['pet', 'Pet'], ['cond', 'Condition'], ['base', 'Base Rhythm'], ['flourish', 'Flourish Value'], ['extra', 'Extra Rhythm'],
 ];
 
+/** The three kinds of Rhythm (Core Rulebook II p. 101): the book's sign, and its name. esc() in ui.js shows arrows an iPad has. */
+export const RHYTHM = [['⮭', 'Uplifting'], ['⮯', 'Calming'], ['♡', 'Enchanting']];
+/** A fact in words: "⮯1" becomes "⮯1 Calming". */
+export const factText = (key, v) => (['rhythm', 'cond', 'base', 'extra'].includes(key) ? String(v).replace(/([⮭⮯♡])(\d+)(?=(.?))/gu, (_, sign, n, more) => `${sign}${n} ${RHYTHM.find(([x]) => x === sign)[1]}${more ? ', ' : ''}`) : v);
+
 /** Replace the library with the one in an import file. Returns the entry count, or 0. */
 export function importLibrary(lib) {
   if (!Array.isArray(lib?.entries) || !lib.entries.length) return 0;

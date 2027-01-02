@@ -25,6 +25,7 @@ import { due } from '../swfairy.js';
 import * as Fate from '../swfate.js';
 import { canUse } from './swuse.js';
 import { lossNote } from './swdisgrace.js';
+import { handChip } from './swhand.js';
 import * as Along from '../swalong.js';
 import { restTicks, mateTicks, ticked, payMates } from './swalong.js';
 
@@ -83,7 +84,7 @@ function openPad(kind) {
   if (v.dead || at?.off) { toast(v.dead ? `${c.name} is dead. Bring them back first.` : `The ${at.name} is disabled. Restore it first.`); return; }
   const hp = kind === 'hp';
   const convert = hp && !at && B.raceOf(c.build)?.convert;
-  const acts = hp ? [['swpHit', 'Physical hit'], ['swpHitM', 'Magic hit'], ['swpHeal', 'Heal']] : [['swpSpend', 'Spend'], ['swpGain', 'Regain']];
+  const acts = hp ? [['swpHit', 'Physical hit'], ['swpHitM', 'Magic hit'], ['swpHeal', 'Heal'], ['swpSet', 'Set HP']] : [['swpSpend', 'Spend'], ['swpGain', 'Regain'], ['swpSet', 'Set MP']];
   const el = sheet(`${c.name}${at ? `, ${at.name}` : ''}: ${hp ? `HP ${v.hp} / ${v.maxHp}` : `MP ${v.mp} / ${v.maxMp}`}`, `
     <input class="pad-n" type="text" inputmode="none" maxlength="4" autocomplete="off" aria-label="Amount" placeholder="0">
     <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-n="${n}">${n}</button>`).join('')}<button data-n="c" aria-label="Clear">C</button><button data-n="0">0</button><button data-n="b" aria-label="Delete the last digit">⌫</button></div>
@@ -98,11 +99,24 @@ function openPad(kind) {
     if (!t) return;
     const { n, pad } = t.dataset;
     if (n) { box.value = n === 'c' ? '' : n === 'b' ? box.value.slice(0, -1) : (box.value + n).slice(0, 4); return; }
+    if (pad === 'swpSet') { if (setPool(kind, box.value)) closeSheet(); return; }
     if (!(num(box.value) > 0)) { toast('Type an amount first'); return; }
     ui.drafts.swpAmt = box.value;
     closeSheet();
     actions[pad]();
   });
+}
+
+/** HP or MP is exactly this now, whatever it was. Returns false when it can't be. */
+function setPool(kind, text) {
+  const c = SW.pc(); const b = c.build; const d = B.derive(b); const at = partOf(d);
+  const v = at || P.vitals(b, d); const most = kind === 'hp' ? v.maxHp : v.maxMp; const n = num(text, NaN);
+  const no = Number.isNaN(n) ? 'Type what it should be first' : n > most ? `The maximum is ${most}. Change it on Profile` : '';
+  if (no) { toast(no); return false; }
+  if (at) F.setPart(b, at.name, kind, most - n); else { P.now(b)[kind === 'hp' ? 'hurt' : 'spent'] = most - n; if (kind === 'hp' && n <= 0) b.now.out = true; }
+  addLog('track', `${c.name}${at ? `, ${at.name}` : ''}: ${kind.toUpperCase()} set to ${n}/${most}`);
+  done(c);
+  return true;
 }
 
 /** The amount from the number pad. */
@@ -175,7 +189,7 @@ export function progress(c) {
   const r = P.rank(b);
   const scars = P.soulscars(b);
   const row = (text, step, label) => `<div class="row spread"><span>${text}</span>${step ? `<button class="chip primary" data-act="swbEdit" data-id="${step}">${label}</button>` : ''}</div>`;
-  return `<section class="card"><h3>Growth and rewards</h3>
+  return `<section class="card"><div class="row spread"><h3>Growth and rewards</h3>${handChip('own')}</div>
     ${row(`XP to spend: <b>${N(x.left)}</b>`, 'classes', 'Level up')}
     ${grow > 0 ? row(`Ability growth${grow > 1 ? 's' : ''} to roll: <b>${grow}</b>`, 'scores', '🎲 Grow') : ''}
     ${B.derive(b).slots.some((s) => !s.feat) ? row('A combat feat to choose', 'feats', 'Choose') : ''}
