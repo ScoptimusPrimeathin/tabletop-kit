@@ -29,6 +29,7 @@ import { stuck } from './swabyss.js';
 import { fees, reps } from './swupgrade.js';
 import * as A from './swalong.js';
 import * as D from './swdisgrace.js';
+import * as H from './swgems.js';
 
 const KEEP = 60; // lines of purse history
 
@@ -71,6 +72,7 @@ const GROUPS = {
   Mounts: 'mount', 'Mount Armor': 'mount', 'Mount Items': 'mount', 'Mount Weapons': 'mount', 'Work Animals': 'mount',
 };
 export function typeOf(item) {
+  if (item.card) return 'use'; // an Alchemist's cards, crude ones too
   if (item.sell && GROUPS[item.group] !== 'material') return 'loot'; // Abyss Shards sell too, but they are mostly for using
   if (item.kind === 'shield') return 'armor';
   if (item.kind !== 'item') return item.kind;
@@ -79,13 +81,16 @@ export function typeOf(item) {
 /**
  * What these places hold, by type and name:
  * [{ type, label, rows: [{ name, n, held: [{ place, g, n }] }] }]
+ * Gems in a Gem Case are not in it: they show with the case, which has a row of its own then.
  */
 export function listed(where) {
   const all = new Map();
   for (const place of where) {
-    for (const g of (place === 'bag' ? bag() : pcOf(place)?.build)?.gear || []) {
+    const gear = (place === 'bag' ? bag() : pcOf(place)?.build)?.gear || [];
+    for (const g of gear) {
+      if (H.home(gear, g)) continue;
       const item = B.itemOf(g); const type = typeOf(item); const n = g.qty || 1;
-      const key = `${type} ${item.name}`;
+      const key = `${type} ${item.name}${H.inside(gear, g).length ? ` ${g.uid}` : ''}`;
       if (!all.has(key)) all.set(key, { type, name: item.name, n: 0, held: [] });
       const row = all.get(key);
       row.n += n; row.held.push({ place, g, n });
@@ -94,6 +99,9 @@ export function listed(where) {
   const rows = [...all.values()].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
   return TYPES.map(([type, label]) => ({ type, label, rows: rows.filter((r) => r.type === type) })).filter((t) => t.rows.length);
 }
+
+/** The gems in something. */
+export const gemsIn = (place, g) => H.inside((place === 'bag' ? bag() : pcOf(place)?.build)?.gear || [], g);
 
 // ---------- moving ----------
 /** Why this can't leave where it is ('' = it can). */
@@ -110,21 +118,29 @@ export function blocked(place, g) {
 function settle(b, g, n, sign) {
   b.used = { ...b.used, g: (b.used?.g || 0) + sign * B.unitPrice(g) * n, rep: (b.used?.rep || 0) + sign * B.unitRep(g) * n };
 }
-const keep = (place) => { if (place === 'bag') save('swPlay'); else B.touch(pcOf(place)); };
+const keep = (place) => { if (place === 'bag') { H.tidy(open()); save('swPlay'); } else B.touch(pcOf(place)); };
 
-/** Move n of something. Returns the id of the stack it is in now, or false when it can't. */
+/** Move n of something; what is in a Gem Case goes along. Returns the id of the stack it is in now, or false when it can't. */
 export function move(from, to, id, n = Infinity) {
   const g = find(from, id); const a = holder(from); const z = holder(to);
   if (!g || !z || from === to || blocked(from, g)) return false;
   const have = g.qty || 1; const k = Math.max(1, Math.min(n, have));
-  const it = { ...structuredClone(g), qty: k };
-  if (g.id === B.GEM && B.gemGrade(g)) it.grade = B.gemGrade(g); // its price may stay behind
+  const copy = (x, qty) => ({ ...structuredClone(x), qty, ...(x.id === B.GEM && B.gemGrade(x) ? { grade: B.gemGrade(x) } : {}) }); // its price may stay behind
+  const along = H.inside(a.gear, g);
+  const it = copy(g, k);
   if (from !== 'bag') settle(a, g, k, 1);
   if (k === have) a.gear = a.gear.filter((x) => x !== g); else { g.qty = have - k; it.uid = uid(); }
-  delete it.eq; delete it.owner;
+  delete it.eq; delete it.owner; delete it.in;
   if (to === 'bag' && B.unitRep(g)) it.owner = from; // whose Disgrace it is when it is lost
   z.gear.push(it);
   if (to !== 'bag') settle(z, it, k, -1);
+  for (const x of along) {
+    const y = copy(x, x.qty || 1);
+    if (from !== 'bag') settle(a, x, y.qty, 1);
+    a.gear = a.gear.filter((q) => q !== x);
+    z.gear.push(y);
+    if (to !== 'bag') settle(z, y, y.qty, -1);
+  }
   const now = B.restack(z, it);
   keep(from); keep(to);
   return now.uid;
@@ -168,7 +184,7 @@ export function remove(place, id, n = 1, sold = false) {
   const who = g.owner && pcOf(g.owner);
   if (who?.build) { D.lost(who.build, g, Math.min(n, g.qty || 1), sold); B.touch(who); }
   if (n >= (g.qty || 1)) open().gear = bag().gear.filter((x) => x !== g); else g.qty -= n;
-  save('swPlay');
+  keep('bag');
 }
 /** What one brings when sold. */
 export const price = (g) => Math.floor(B.saleValue(g) / 2);
@@ -181,7 +197,7 @@ export function sell(place, id, n = 1) {
   remove('bag', id, k, true);
   return got;
 }
-export const lootInBag = () => bag().gear.filter((g) => typeOf(B.itemOf(g)) === 'loot');
+export const lootInBag = () => bag().gear.filter((g) => typeOf(B.itemOf(g)) === 'loot' && !H.home(bag().gear, g));
 export const sellLoot = () => lootInBag().reduce((n, g) => n + sell('bag', g.uid, g.qty || 1), 0);
 
 /** Take a purchase back: the money returns in full. */
@@ -194,8 +210,8 @@ export function unbuy(place, id, n = 1) { const g = find(place, id); if (!g || p
  */
 export function fitting(c, id) {
   const b = c.build; const at = B.outfit(b).find((r) => r.id === id)?.g || null;
-  const own = b.gear.filter((g) => B.markFor(b, g, id) && (!g.eq || g === at));
-  const rest = places().filter((p) => p !== c.id).flatMap((p) => (p === 'bag' ? bag() : pcOf(p).build).gear.filter((g) => !g.eq && !blocked(p, g) && B.markFor(b, g, id)).map((g) => ({ place: p, g })));
+  const own = b.gear.filter((g) => B.markFor(b, g, id) && (!g.eq || g === at) && !H.home(b.gear, g));
+  const rest = places().filter((p) => p !== c.id).flatMap((p) => (p === 'bag' ? bag() : pcOf(p).build).gear.filter((g, _, gear) => !g.eq && !H.home(gear, g) && !blocked(p, g) && B.markFor(b, g, id)).map((g) => ({ place: p, g })));
   return [...own.sort((x, y) => (y === at) - (x === at)).map((g) => ({ place: c.id, g })), ...rest];
 }
 /** The character with this on (or off, when it is on there now), to compare. Nothing is saved. */
@@ -206,6 +222,8 @@ export function trying(c, id, { place, g }) {
   if (it.eq && B.outfit(b).find((r) => r.id === id)?.g === it) { it.eq = null; B.tidySlots(b); } else B.equip(b, it, id);
   return b;
 }
+/** Change the gems of a character or the bag: fn(b), where b has the gear list. */
+export function gems(place, fn) { const r = fn(holder(place)); keep(place); return r; }
 /** Put it on. Something from the bag or someone else changes hands first, one of it. */
 export function putOn(c, id, { place, g }) {
   let at = g.uid;

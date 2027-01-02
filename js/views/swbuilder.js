@@ -371,7 +371,7 @@ function gearRow(b, d, g) {
   const why = B.equipProblems(b, g, d);
   const slots = B.slotsFor(b, item, g);
   const battle = ['weapon', 'armor', 'shield'].includes(item.kind);
-  return `<div class="swb-item"><details class="swb-more"><summary><b>${esc(item.name)}</b>${g.qty > 1 ? ` ×${g.qty}` : ''} <span class="muted small">${gemNote(g) ? `${gemNote(g)} · ` : ''}${g.found ? 'treasure' : g.sword ? 'your own' : G(B.unitPrice(g) * (g.qty || 1))}</span></summary>${itemBody(item)}
+  return `<div class="swb-item"><details class="swb-more"><summary><b>${esc(item.name)}</b>${g.qty > 1 ? ` ×${g.qty}` : ''} <span class="muted small">${gemNote(g, b.gear) ? `${esc(gemNote(g, b.gear))} · ` : ''}${g.found ? 'treasure' : g.sword ? 'your own' : G(B.unitPrice(g) * (g.qty || 1))}</span></summary>${itemBody(item)}
       ${itemOptions(b, d, g)}
       ${g.sword ? '' : `<button class="chip danger" data-act="swbSell" data-id="${g.uid}">Remove${b.done ? ' or sell' : ''}</button>`}</details>
     ${battle ? `<div class="muted small">${esc(itemLine(item))}</div><label class="toggle"><input type="checkbox" data-act="swbEquip" data-id="${g.uid}" ${g.eq ? 'checked' : ''}> In use</label>` : ''}

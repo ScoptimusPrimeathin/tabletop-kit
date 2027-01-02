@@ -126,6 +126,7 @@ function characters(add) {
   for (const r of BAG.listed(BAG.places()).flatMap((t) => t.rows)) {
     const who = [...new Set(r.held.map((h) => BAG.placeName(h.place)))].join(', ');
     add('chars', '🎒', r.name, ['gear', r.held[0].place, r.held[0].g.uid, r.held.length > 1 ? 'many' : ''], { sub: inline(who, r.n > 1 && `×${r.n}`) });
+    for (const { place, g } of r.held) for (const x of BAG.gemsIn(place, g)) add('chars', '💎', B.itemOf(x).name, ['gear', place, g.uid, ''], { sub: inline(BAG.placeName(place), `in the ${r.name}`) });
   }
 }
 

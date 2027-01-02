@@ -3,7 +3,7 @@
 Offline solo-TTRPG toolkit, built as a PWA for iPhone/iPad. Personal use only.
 Update this file with every change so the project can be picked up by anyone (or any AI).
 
-**Version:** 0.8.85 (Rhythm)
+**Version:** 0.8.87 (Gems in their cases)
 
 ## Goals
 - Works fully offline once installed (vacation use).
@@ -75,6 +75,7 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/swarena.js`, `js/views/swarena.js` | The Arena: matches without a GM from tables, ranks, Glory Points and Glory Items |
 | `js/swworld.js`, `js/views/swworld.js` | The world in the Library: gods, history, regions, famous people; links to characters, places and NPCs |
 | `js/swrhythm.js` | A Bard's Rhythm: three kinds, songs, Finales, pets, special instruments |
+| `js/swcards.js`, `js/views/swcards.js` | An Alchemist's Material Cards: card case, buying, crude cards from loot, paying for Evocations |
 | `js/swhand.js`, `js/views/swhand.js` | Changing any number of a character by hand: what to store so that it comes out as typed |
 | `js/swdisgrace.js`, `js/views/swdisgrace.js` | Disgrace, Dishonor Marks and Infamous Jockey titles: what they cost, how they come and go |
 | `js/swmade.js`, `js/views/swmade.js` | Golems with Enhancing Items, undead and familiars: making them, their numbers, bringing them into a fight |
@@ -111,6 +112,7 @@ Update this file with every change so the project can be picked up by anyone (or
 | `js/swrare.js`, `js/views/swrare.js` | Rare and Legendary enemies: chances, traits, a borrowed skill, extra rewards |
 | `js/swfate.js`, `js/views/swfate.js` | Change Fate: who has it, used today, the button and its preview |
 | `js/swfairy.js`, `js/views/swfairy.js` | Fairy Tamer: types of the day, contract patterns, gems, the picker |
+| `js/swgems.js` | What holds Fairy Tamer's Gems, putting them in and out, getting the right ones ready |
 | `js/swuse.js`, `js/views/swuse.js` | Using items up: what each does, taking it out of the gear and back, Mako Stones paying for spells |
 | `js/swdeclare.js` | Declared combat feats as numbers: which fit an attack or spell, what they add up to |
 | `js/swbag.js`, `js/views/swbag.js`, `js/views/swgear.js` | Party bag and purse, moving things between characters, everything by type; the Gear screen (items and equipment) |
@@ -1296,6 +1298,26 @@ Core Rulebook II p. 100-109 and 230-232. A card for every Bard, on Rolls and in 
 - **Read as:** the cost of a Finale is paid on an automatic failure, because the book says "immediately". "3 a day" is for each pet.
 - **By hand:** resistance of the targets, damage of a Finale (its Power button), and Rhythm after Change Fate or Sword's Grace changed a roll.
 - **Data (per campaign):** `build.now.field.rhy|song|finale|pet|said`, `build.now.pets`, `build.instrument`, `gear[].lute`. No new private data file.
+
+## v0.8.86 — Material Cards
+Core Rulebook III p. 108-113 and 190-198. A card for every Alchemist, on Rolls and in a fight. First of four releases that count what each class uses up; the others follow: Enhancer techniques, limited uses, ammunition.
+- **Card case:** five colors by four ranks. Tap a number to buy (also from the party purse), add found ones, take away or undo a purchase. Cards are things in the gear, so money, handing over, selling and the party bag work as always.
+- **Use** on a learned Evocation: how (Major, Minor, Combat Preparation, as its icons allow), which rank, how many targets. It shows what will be taken. Cards of the chosen rank go first, crude ones before bought ones, then better ones, because the lowest rank decides. A Major Action rolls the check; on an automatic failure the cards are lost. With too few cards you can still go on.
+- **Counted:** Card Reduction, Distant Evocations, Combine Materials and Deluxe Materials while they last.
+- **Crude cards:** from loot with a color in its data, one card from each piece, also out of the party bag. They sell for what the loot was worth.
+- **Plain Material Cards** from the shop, a starting pack or treasure stay as they are until you choose color and rank, or roll the color.
+- **Read as:** "None" in an Evocation's list means that rank can't be used. Card Reduction does nothing for an Evocation that takes one card of each of two colors. With Distant Evocations, a Touch Evocation takes its cards once for each target, like any other. Loot you typed in yourself can become any color.
+- **By hand:** one Evocation a turn, what it does to the target, how long it lasts, and the curse Slipping Through Fingers.
+- **Data (per campaign):** `gear[].custom.card`, `build.now.field.evo`. No new private data file.
+
+## v0.8.87 — Gems in their cases
+Scott asked for the Gem Case and the like to hold the gems themselves. Code: `js/swgems.js`, screens in `js/views/swfairy.js` (`gemPart`).
+- **Gear screen:** something that holds gems shows its places. Tap an empty one to put a loose gem in, a filled one to set the element or take it out, or fill it in one go. Gems inside leave the list of items; the case shows their pictures and has a row of its own. A gem has its element in its name and six buttons to set it.
+- **Places by the book:** Gem Case 4 (Core II p. 223), Snow, Moon, Flower Jewelry six different or two each of three (Battle Mastery p. 89), Shield of the Great Sacred Tree 6 (Daemon's Line p. 111).
+- **Ornate Jewelry, unclear:** Core II p. 223 says "made with 6", p. 96 "can be equipped with 6". It still counts as having its six, of any level. A button makes it hold six of your own instead.
+- **Only what is worn counts:** a gem works when it is worn, or inside something worn. Before, every loose gem counted as inside. Choosing the day's elements puts their gems in the case (`pack()`), and swaps out only what is in the way. The warning about gems has a button that does the same.
+- **Going along:** giving a case away takes its gems along, and nobody's money changes. Sold, lost or undone, its gems stay behind as loose ones.
+- **Data (per campaign):** `gear.in`, `gear.own`, `build.gemsIn`, explained at the top of `js/swgems.js`. Characters from before get their loose gems put in the case they wear, once (`settle()`). Older versions ignore the keys. No new private data file.
 
 ## Decisions
 - Mythic tables (and Fate Check modifiers) are **user-supplied** (pasted from the user's own copy) so the code works with 1e or 2e and ships no copyrighted text.
