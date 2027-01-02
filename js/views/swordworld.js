@@ -49,6 +49,7 @@ import { openPlace } from './places.js';
 import * as arenaView from './swarena.js';
 import * as worldView from './swworld.js';
 import * as disgraceView from './swdisgrace.js';
+import { actions as handActions } from './swhand.js';
 
 export const title = 'Sword World';
 export const visible = () => gameOn('swordworld');
@@ -182,6 +183,7 @@ export const actions = {
   ...arenaView.actions,
   ...worldView.actions,
   ...disgraceView.actions,
+  ...handActions,
   ...dataActions,
   ...checksView.actions, ...gmView.actions,
   swTab: (el) => { ui.swTab = el.dataset.id; ui.monId = ui.monFrom = null; ui.swbEdit = false; document.getElementById('main').scrollTop = 0; emit(); },
