@@ -169,6 +169,6 @@ export function rewards(q) {
     levels: beaten.reduce((a, f) => a + (f.level || 0) * f.n, 0),
     g: (q.steps.at(-1).done ? q.reward || 0 : 0) + (q.found || 0),
     xp: q.xp || 0,
-    shards: beaten.reduce((a, f) => a + (f.shards || 0), 0),
+    shards: q.paid?.length ? 0 : beaten.reduce((a, f) => a + (f.shards || 0), 0), // the party's, so only once
   };
 }

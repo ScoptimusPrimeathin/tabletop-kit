@@ -7,7 +7,7 @@
 // =============================================================
 
 import { ui, emit } from '../state.js';
-import { addLog } from '../log.js';
+import { addLog, currentSession } from '../log.js';
 import { esc, toast, sheet, closeSheet, askConfirm, askText } from '../ui.js';
 import * as SW from '../swordworld.js';
 import * as B from '../swbuilder.js';
@@ -218,7 +218,10 @@ const field = (id, label, value = '', type = 'number') => `<label>${label}<input
  * words, or '' when something doesn't fit.
  */
 export function rewardForm(c, from = {}) {
-  const kept = B.earned(c.build, 'shards');
+  const kept = P.shardPile();
+  const since = currentSession()[0]?.ts || 0;
+  const turned = (c.build.ledger || []).filter((l) => l.pile && l.ts >= since).reduce((n, l) => n + (l.rep || 0), 0);
+  const many = B.builtPcs().length > 1;
   const won = c.won || { levels: 0, shards: 0 }; // from the fight screen (swfight.js)
   const goal = (id, label) => `<option value="${id}" ${from.goal === id ? 'selected' : ''}>${label}</option>`;
   const html = `<div class="reward-form">
@@ -228,7 +231,8 @@ export function rewardForm(c, from = {}) {
     ${won.levels ? `<p class="muted small">${won.levels} of the levels come from your fights since the last session.</p>` : ''}
     <h4>Sword Shards</h4>
     <div class="sw-fields">${field('shards', 'Found', (from.shards || 0) + won.shards || '')}${field('sell', `Sell for ${P.SHARD_PRICE}G each`)}${field('donate', 'Donate for 1d reputation each')}</div>
-    <p class="muted small">${kept ? `You kept ${kept} from before. ` : ''}Shards you don't hand in are kept.</p>
+    ${turned ? `<p class="small">✓ ${esc(c.name)} already has the <b>+${turned} reputation</b> for the Sword Shards donated this session.</p>` : ''}
+    <p class="muted small">${many ? 'Donated shards are rolled once, and every character gets that same reputation. ' : ''}${kept.length ? `Kept from before: ${many ? kept.map((x) => `${esc(x.c.name)} ${x.n}`).join(', ') : kept[0].n}. ${many ? 'You can donate all of those from here. ' : ''}` : ''}Shards you don't hand in are kept.</p>
     <label class="toggle"><input type="checkbox" id="swp-growth" ${from.growth === false ? '' : 'checked'}> One ability growth</label>
     ${mateTicks(from.what)}
     <p><b id="swp-sum"></b></p></div>`;
@@ -244,12 +248,14 @@ export function rewardForm(c, from = {}) {
   const apply = () => {
     let r; const o = read(); const mates = ticked(el);
     try { r = P.endSession(c, o); } catch (e) { toast(e.message); return ''; }
-    addLog('track', `${c.name}: ${r.line.what} done, ${lineText(r.line)}`, r.dice.length ? `Sword Shards donated: ${r.dice.join(' + ')} reputation` : '');
-    toast(r.dice.length ? `Shards: ${r.dice.join(' + ')} reputation` : `${N(r.line.xp || 0)} XP added`);
-    // Their own automatic failures, Sword Shards and growth stay with the character.
-    payMates(mates, { what: r.line.what, xp: P.GOAL_XP[o.goal] + Math.max(0, num(o.levels)) * P.XP_PER_MONSTER_LEVEL + num(o.xp), g: num(o.g), rep: num(o.rep) });
+    const t = r.turned;
+    const gave = t ? `+${t.rep} reputation${t.all.length > 1 ? ' for everyone' : ''}` : '';
+    addLog('track', `${c.name}: ${r.line.what} done, ${lineText(r.line)}`, t ? `${t.dice.length} Sword Shard${t.dice.length === 1 ? '' : 's'} donated: ${t.dice.join(' + ')}${t.dice.length > 1 ? ` = ${t.rep}` : ''} reputation${t.all.length > 1 ? ` each for ${t.all.map((x) => x.name).join(', ')}` : ''}` : '');
+    toast(t ? `Sword Shards: ${gave}` : `${N(r.line.xp || 0)} XP added`);
+    // Their own automatic failures, kept shards and growth stay with the character. Reputation is always the same for a Fellow (p. 198).
+    payMates(mates, { what: r.line.what, xp: P.GOAL_XP[o.goal] + Math.max(0, num(o.levels)) * P.XP_PER_MONSTER_LEVEL + num(o.xp), g: num(o.g), rep: num(o.rep) + (t?.rep || 0) });
     done(c);
-    return lineText(r.line);
+    return [lineText(r.line), t && `${gave} from Sword Shards`].filter(Boolean).join(', ');
   };
   return { html, start, read, apply };
 }
@@ -352,7 +358,7 @@ export const actions = {
     const c = SW.pc();
     const l = c.build.ledger.find((x) => x.id === el.dataset.id);
     if (P.unpostBlock(l)) { toast(P.unpostBlock(l)); return; }
-    if (!(await askConfirm(`Remove "${l.what}" (${lineText(l)})? Its rewards go too.`, 'Remove'))) return;
+    if (!(await askConfirm(`Remove "${l.what}" (${lineText(l)})? Its rewards go too.${l.pile && B.builtPcs().length > 1 ? ' That goes for every character, and the shards come back.' : ''}`, 'Remove'))) return;
     P.unpost(c.build, l.id);
     done(c);
   },

@@ -227,7 +227,7 @@ function ending(z) {
   const d = S.data(); const r = S.rewards(z); const won = z.phase === 'won';
   return `<section class="card" id="sh-now"><h3>${won ? 'The Shallow Abyss is gone' : 'Rescued'}</h3>${bookText(won ? d.ending : d.lost)}
     ${won ? `<p class="small">The core left <b>${z.core} Abyss Shards</b> for the whole party.</p>` : ''}
-    <h4>Rewards</h4><p class="small">${won ? 'Hand out what you found first, then add' : 'Add'} the rewards to each character.${r.shards ? ` The party also found ${r.shards} Sword Shard${r.shards > 1 ? 's' : ''} together, so split them if you have more than one character.` : ''}</p>
+    <h4>Rewards</h4><p class="small">${won ? 'Hand out what you found first, then add' : 'Add'} the rewards to each character.${r.shards ? ` The party also found ${r.shards} Sword Shard${r.shards > 1 ? 's' : ''} together, filled in for the first character you reward. If you donate them, everyone gets the same reputation.` : ''}</p>
     ${S.party(z).map((c) => wide('shPay', `${z.paid?.includes(c.id) ? '✓ ' : ''}Rewards for ${esc(c.name)}`, `data-id="${c.id}"`, z.paid?.includes(c.id) ? '' : 'primary')).join('')}
     ${wide('shClose', 'Close this adventure')}</section>
     ${haulCard(z)}${partyCard(z)}`;

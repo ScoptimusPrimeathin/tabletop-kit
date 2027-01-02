@@ -15,6 +15,7 @@
 //     ledger = [{ id, ts, what, xp, g, rep, shards, growths, rank,
 //                workXp, workUp, to, job, tie, stage (see swextras.js) }]
 //              purse: what it put in the party purse (see swbag.js);
+//              pile: Sword Shards turned in, the same id on everyone's line;
 //              everything gained or paid since creation. Totals are
 //              added up each time, so deleting a line undoes it.
 //     used   = { g, rep }  what used-up or sold items had cost
@@ -203,6 +204,9 @@ export function post(b, entry) {
 }
 export function unpost(b, id) {
   const l = (b.ledger || []).find((x) => x.id === id);
+  if (l?.pile) { // one roll for everyone, so it goes for everyone
+    for (const c of play().pcs) if (c.build && c.build !== b && c.build.ledger?.some((x) => x.pile === l.pile)) { c.build.ledger = c.build.ledger.filter((x) => x.pile !== l.pile); B.touch(c); }
+  }
   if (l?.purse && play().bag) play().bag.g -= l.purse; // money that went in or out of the party purse goes back
   b.ledger = (b.ledger || []).filter((x) => x.id !== id);
   if (l) D.unposted(b, l);
@@ -210,20 +214,46 @@ export function unpost(b, id) {
 /** Why a line can't be removed on its own ('' = it can). */
 export const unpostBlock = (l) => (l.workUp ? `Lower ${l.workUp} on the sheet instead` : l.purse > (play().bag?.g || 0) ? 'That money is no longer in the party purse' : '');
 
+// ---------- Sword Shards (p. 192) ----------
+const shardsOf = (c) => Math.max(0, B.earned(c.build, 'shards'));
+/** Everyone who still has some: [{ c, n }]. To the Guild they are one pile. */
+export const shardPile = () => B.builtPcs().map((c) => ({ c, n: shardsOf(c) })).filter((x) => x.n);
+/**
+ * Turn in `n` shards of the party: 1d reputation each, rolled once, and every
+ * character gets that same total. They come from `c` first, then the others.
+ */
+export function turnIn(c, n) {
+  const all = [c, ...B.builtPcs().filter((x) => x !== c)];
+  const dice = Array.from({ length: n }, () => rollDie(6));
+  const rep = dice.reduce((a, x) => a + x, 0);
+  const pile = uid();
+  let left = n;
+  for (const x of all) {
+    const k = Math.min(left, shardsOf(x));
+    left -= k;
+    post(x.build, { what: 'Sword Shards turned in', rep, shards: -k, pile });
+    if (x !== c) B.touch(x);
+  }
+  return { dice, rep, all };
+}
+
 /**
  * Close a session (p. 188–192, 361, 384).
  *   goal     'met' | 'missed' | 'none'
  *   levels   levels of all defeated monsters, added up
- *   shards   found; `sell` and `donate` say how many go to the Guild
+ *   shards   found; `sell` and `donate` say how many go to the Guild.
+ *            Selling takes this character's own, donating the whole party's (turnIn)
  * Automatic failures are paid out and set back to 0. One ability
  * growth comes with every session, whatever happened in it.
  */
 export function endSession(c, o) {
   const b = c.build;
   const have = B.earned(b, 'shards') + num(o.shards);
+  const others = shardPile().reduce((n, x) => n + (x.c === c ? 0 : x.n), 0);
   const sell = Math.max(0, num(o.sell)); const donate = Math.max(0, num(o.donate));
-  if (sell + donate > have) throw new Error(`Only ${have} Sword Shard${have === 1 ? '' : 's'} to hand in`);
-  const dice = Array.from({ length: donate }, () => rollDie(6));
+  const few = (n) => `Only ${n} Sword Shard${n === 1 ? '' : 's'}`;
+  if (sell && sell > have) throw new Error(`${few(have)} to sell`);
+  if (donate && donate > Math.max(0, have - sell) + others) throw new Error(`${few(Math.max(0, have - sell) + others)} to donate`);
   const parts = {
     goal: GOAL_XP[o.goal] || 0, monsters: Math.max(0, num(o.levels)) * XP_PER_MONSTER_LEVEL,
     fails: (c.fails || 0) * XP_PER_FAIL, bonus: num(o.xp),
@@ -232,8 +262,8 @@ export function endSession(c, o) {
     what: o.what?.trim() || 'Session', session: true,
     xp: parts.goal + parts.monsters + parts.fails + parts.bonus,
     g: num(o.g) + sell * SHARD_PRICE,
-    rep: num(o.rep) + dice.reduce((n, x) => n + x, 0),
-    shards: num(o.shards) - sell - donate,
+    rep: num(o.rep),
+    shards: num(o.shards) - sell,
     growths: o.growth === false ? 0 : 1,
   });
   c.fails = 0;
@@ -241,7 +271,8 @@ export function endSession(c, o) {
   if (c.grace) c.grace = {}; // Sword's Grace comes back, but never adds up
   forgetCrit(b);
   b.floor = { ...b.classes };
-  return { line, parts, dice };
+  const turned = donate ? turnIn(c, donate) : null;
+  return { line, parts, turned };
 }
 
 // ---------- Adventurer Rank (Core II p. 114) ----------
